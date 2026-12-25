@@ -14,7 +14,7 @@ if (-not $env:CI) { throw 'This installs OddConverter. It is only for Actions.' 
 $data = Join-Path $env:APPDATA 'OddConverter'
 $app = Join-Path $env:LOCALAPPDATA 'JasperDevs.OddConverter'
 $program = Join-Path $app 'current\OddConverter.exe'
-$cli = Join-Path $app 'current\cli\oddconverter.exe'
+$cli = Join-Path $app 'current\command\oddconverter.exe'
 $work = Join-Path $env:RUNNER_TEMP 'try files'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 New-Item -ItemType Directory -Force $Pictures, $work | Out-Null
@@ -81,12 +81,12 @@ oddconverter *.png --to jpg
 Check 'takes wildcards' (Test-Path picture.jpg)
 cmd /c 'oddconverter - --to jpg < picture.png > piped.jpg'
 Check 'reads and writes pipes' ((Get-FileHash piped.jpg).Hash -eq (Get-FileHash picture.jpg).Hash)
-Check 'answers in JSON' ((oddconverter picture.png --to bmp --json | ConvertFrom-Json).converted -eq 1)
+Check 'answers in JSON' ((oddconverter picture.png --to bmp --json | ConvertFrom-Json).state -eq 'converted')
 oddconverter settings remove-location on
 Check 'knows settings' ((oddconverter settings remove-location) -eq 'on')
 oddconverter settings remove-location off
-Check 'says where help is' ((oddconverter about) -match 'discord.gg')
-Check 'has completions' ((oddconverter completions powershell) -match 'remove-location')
+Check 'says where help is' ([bool]((oddconverter about) -match 'discord.gg'))
+Check 'has completions' ([bool]((oddconverter completions powershell) -match 'remove-location'))
 Check 'knows that it is in the terminal' ((oddconverter settings terminal) -eq 'on')
 oddconverter settings terminal off
 Check 'can be taken out of PATH' ([Environment]::GetEnvironmentVariable('Path', 'User') -notlike '*OddConverter*')
@@ -133,7 +133,7 @@ Stop-App
 $server = Start-Process python -ArgumentList '-m http.server 8765 --bind 127.0.0.1' -WorkingDirectory (Resolve-Path $Updates) -WindowStyle Hidden -PassThru
 Start-Sleep 2
 $env:ODDCONVERTER_UPDATES = 'http://127.0.0.1:8765'
-Check 'finds the update from a terminal' ((oddconverter update --dry-run) -match '99.0.0')
+Check 'finds the update from a terminal' ([bool]((oddconverter update --check) -match '99.0.0'))
 $run = Start-Process $program -ArgumentList '--quit-when-updated' -Wait -PassThru
 Check 'downloads the update' ($run.ExitCode -eq 0)
 for ($i = 0; $i -lt 60 -and (Get-Process Update -ErrorAction Ignore); $i++) { Start-Sleep 1 }
@@ -153,7 +153,7 @@ $run = Start-Process (Join-Path $portable 'OddConverter.exe') -PassThru
 for ($i = 0; $i -lt 60 -and -not (Test-Path (Join-Path $portable 'OddConverter Data\settings.json')); $i++) { Start-Sleep 1 }
 Check 'the portable version keeps its settings beside it' (Test-Path (Join-Path $portable 'OddConverter Data'))
 Stop-App
-& (Join-Path $portable 'current\cli\oddconverter.exe') update
+& (Join-Path $portable 'current\command\oddconverter.exe') update
 for ($i = 0; $i -lt 60 -and (Get-Process Update -ErrorAction Ignore); $i++) { Start-Sleep 1 }
 Start-Sleep 2
 Check 'the portable version updates itself, from a terminal' ((Get-Content (Join-Path $portable 'current\sq.version') -Raw) -like '*99.0.0*')

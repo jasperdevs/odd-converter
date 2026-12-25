@@ -206,7 +206,8 @@
   "OddConverter Settings": "การตั้งค่า OddConverter",
   "Copy as command": "คัดลอกเป็นคำสั่ง",
   "Command line": "บรรทัดคำสั่ง",
-  "Use OddConverter in a terminal": "ใช้ OddConverter ในเทอร์มินัล",
-  "Every new terminal knows the command oddconverter then.": "จากนั้นเทอร์มินัลใหม่ทุกหน้าต่างจะรู้จักคำสั่ง oddconverter",
-  "Copied": "คัดลอกแล้ว"
+  "Copied": "คัดลอกแล้ว",
+  "Use in the terminal": "ใช้ในเทอร์มินัล",
+  "Type oddconverter in any new terminal.": "พิมพ์ oddconverter ในเทอร์มินัลใหม่ใดก็ได้",
+  "Type oddconverter in any new terminal. This adds one line to {0}.": "พิมพ์ oddconverter ในเทอร์มินัลใหม่ใดก็ได้ การทำเช่นนี้จะเพิ่มหนึ่งบรรทัดใน {0}"
 }

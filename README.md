@@ -82,7 +82,7 @@ oddconverter *.jpg -o album.pdf
 oddconverter - --to jpg < photo.heic > photo.jpg
 ```
 
-It works with pipes, gives answers as JSON for scripts, and never overwrites a file unless you say `--yes`. `oddconverter --help` shows the rest. [All commands, side by side with the window](docs/COMMAND-LINE.md).
+It works with pipes, gives answers as JSON for scripts, and never overwrites a file unless you say `--yes`. `oddconverter --help` shows the rest. [All commands](docs/COMMANDS.md), and the same [side by side with the window](docs/FEATURES.md).
 
 ## Build from source
 

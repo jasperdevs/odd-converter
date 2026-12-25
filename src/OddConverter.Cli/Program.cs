@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using OddConverter.Engine;
 
-return CommandLine.Run(args, AskAppAsync);
+return Commands.Run(args, AskAppAsync);
 
 // The right-click menu, updates and windows belong to the app, which is beside this program.
 static async Task<(int, string)> AskAppAsync(string[] question, CancellationToken stop)

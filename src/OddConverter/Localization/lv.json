@@ -206,7 +206,8 @@
   "OddConverter Settings": "OddConverter iestatījumi",
   "Copy as command": "Kopēt kā komandu",
   "Command line": "Komandrinda",
-  "Use OddConverter in a terminal": "Lietot OddConverter terminālī",
-  "Every new terminal knows the command oddconverter then.": "Tad katrs jauns terminālis pazīst komandu oddconverter.",
-  "Copied": "Nokopēts"
+  "Copied": "Nokopēts",
+  "Use in the terminal": "Lietot terminālī",
+  "Type oddconverter in any new terminal.": "Ierakstiet oddconverter jebkurā jaunā terminālī.",
+  "Type oddconverter in any new terminal. This adds one line to {0}.": "Ierakstiet oddconverter jebkurā jaunā terminālī. Tas pievieno vienu rindu failam {0}."
 }

@@ -28,7 +28,7 @@ public partial class App : Application
         {
             if (args is [_, "update", ..])
                 VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
-            return CommandLine.Run(args[1..], AppCommands.RunAsync);
+            return Commands.Run(args[1..], AppCommands.RunAsync);
         }
 
         // Velopack starts the program for a moment while it installs, updates or removes it.
@@ -42,7 +42,7 @@ public partial class App : Application
             .Run();
         Ffmpeg.Folder = AppPaths.Parts;
 
-        // cli\oddconverter.exe asks for something that only the app can do.
+        // command\oddconverter.exe asks for something that only the app can do.
         if (args is ["--command", ..])
         {
             Preferences.Load();
@@ -156,7 +156,7 @@ public partial class App : Application
 #if !WINDOWS
             // Nothing installs OddConverter here, so the first start does what the installer does on Windows.
             if (_isNewHere && Updates.CanUpdate)
-                TerminalCommand.TrySet(true);
+                TerminalCommand.MakeCommand();
             else
                 TerminalCommand.RefreshIfMoved();
 #endif

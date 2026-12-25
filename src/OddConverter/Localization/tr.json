@@ -206,7 +206,8 @@
   "OddConverter Settings": "OddConverter Ayarları",
   "Copy as command": "Komut olarak kopyala",
   "Command line": "Komut satırı",
-  "Use OddConverter in a terminal": "OddConverter'ı terminalde kullan",
-  "Every new terminal knows the command oddconverter then.": "Böylece her yeni terminal oddconverter komutunu tanır.",
-  "Copied": "Kopyalandı"
+  "Copied": "Kopyalandı",
+  "Use in the terminal": "Terminalde kullan",
+  "Type oddconverter in any new terminal.": "Yeni bir terminalde oddconverter yazın.",
+  "Type oddconverter in any new terminal. This adds one line to {0}.": "Yeni bir terminalde oddconverter yazın. Bu, {0} dosyasına bir satır ekler."
 }

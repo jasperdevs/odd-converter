@@ -206,7 +206,8 @@
   "OddConverter Settings": "OddConverter Beállítások",
   "Copy as command": "Másolás parancsként",
   "Command line": "Parancssor",
-  "Use OddConverter in a terminal": "Az OddConverter használata terminálban",
-  "Every new terminal knows the command oddconverter then.": "Ezután minden új terminál ismeri az oddconverter parancsot.",
-  "Copied": "Másolva"
+  "Copied": "Másolva",
+  "Use in the terminal": "Használat a terminálban",
+  "Type oddconverter in any new terminal.": "Írja be az oddconverter parancsot bármelyik új terminálba.",
+  "Type oddconverter in any new terminal. This adds one line to {0}.": "Írja be az oddconverter parancsot bármelyik új terminálba. Ez egy sort ad hozzá ehhez: {0}."
 }

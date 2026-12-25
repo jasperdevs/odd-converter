@@ -206,7 +206,8 @@
   "OddConverter Settings": "Configuració d'OddConverter",
   "Copy as command": "Copia com a ordre",
   "Command line": "Línia d'ordres",
-  "Use OddConverter in a terminal": "Fes servir OddConverter en un terminal",
-  "Every new terminal knows the command oddconverter then.": "Llavors cada terminal nou coneix l'ordre oddconverter.",
-  "Copied": "Copiat"
+  "Copied": "Copiat",
+  "Use in the terminal": "Fes servir al terminal",
+  "Type oddconverter in any new terminal.": "Escriu oddconverter en qualsevol terminal nou.",
+  "Type oddconverter in any new terminal. This adds one line to {0}.": "Escriu oddconverter en qualsevol terminal nou. Això afegeix una línia a {0}."
 }

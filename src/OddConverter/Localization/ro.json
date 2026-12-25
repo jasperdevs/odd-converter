@@ -206,7 +206,8 @@
   "OddConverter Settings": "Setări OddConverter",
   "Copy as command": "Copiază ca o comandă",
   "Command line": "Linia de comandă",
-  "Use OddConverter in a terminal": "Folosește OddConverter într-un terminal",
-  "Every new terminal knows the command oddconverter then.": "Atunci fiecare terminal nou cunoaște comanda oddconverter.",
-  "Copied": "Copiat"
+  "Copied": "Copiat",
+  "Use in the terminal": "Folosește în terminal",
+  "Type oddconverter in any new terminal.": "Scrie oddconverter în orice terminal nou.",
+  "Type oddconverter in any new terminal. This adds one line to {0}.": "Scrie oddconverter în orice terminal nou. Aceasta adaugă un rând în {0}."
 }

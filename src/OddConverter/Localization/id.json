@@ -206,7 +206,8 @@
   "OddConverter Settings": "Pengaturan OddConverter",
   "Copy as command": "Salin sebagai perintah",
   "Command line": "Baris perintah",
-  "Use OddConverter in a terminal": "Gunakan OddConverter di terminal",
-  "Every new terminal knows the command oddconverter then.": "Setelah itu setiap terminal baru mengenal perintah oddconverter.",
-  "Copied": "Disalin"
+  "Copied": "Disalin",
+  "Use in the terminal": "Gunakan di terminal",
+  "Type oddconverter in any new terminal.": "Ketik oddconverter di terminal baru mana pun.",
+  "Type oddconverter in any new terminal. This adds one line to {0}.": "Ketik oddconverter di terminal baru mana pun. Ini menambahkan satu baris ke {0}."
 }

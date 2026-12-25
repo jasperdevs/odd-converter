@@ -206,7 +206,8 @@
   "OddConverter Settings": "Ρυθμίσεις OddConverter",
   "Copy as command": "Αντιγραφή ως εντολή",
   "Command line": "Γραμμή εντολών",
-  "Use OddConverter in a terminal": "Χρήση του OddConverter σε τερματικό",
-  "Every new terminal knows the command oddconverter then.": "Τότε κάθε νέο τερματικό γνωρίζει την εντολή oddconverter.",
-  "Copied": "Αντιγράφηκε"
+  "Copied": "Αντιγράφηκε",
+  "Use in the terminal": "Χρήση στο τερματικό",
+  "Type oddconverter in any new terminal.": "Γράψτε oddconverter σε οποιοδήποτε νέο τερματικό.",
+  "Type oddconverter in any new terminal. This adds one line to {0}.": "Γράψτε oddconverter σε οποιοδήποτε νέο τερματικό. Αυτό προσθέτει μία γραμμή στο {0}."
 }

@@ -206,7 +206,8 @@
   "OddConverter Settings": "OddConverter 設定",
   "Copy as command": "複製為命令",
   "Command line": "命令列",
-  "Use OddConverter in a terminal": "在終端機中使用 OddConverter",
-  "Every new terminal knows the command oddconverter then.": "之後每個新開啟的終端機都能使用 oddconverter 命令。",
-  "Copied": "已複製"
+  "Copied": "已複製",
+  "Use in the terminal": "在終端機中使用",
+  "Type oddconverter in any new terminal.": "在任何新的終端機中輸入 oddconverter。",
+  "Type oddconverter in any new terminal. This adds one line to {0}.": "在任何新的終端機中輸入 oddconverter。這會在 {0} 中加入一行。"
 }

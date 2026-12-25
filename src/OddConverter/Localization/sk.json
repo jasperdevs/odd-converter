@@ -206,7 +206,8 @@
   "OddConverter Settings": "Nastavenia OddConverter",
   "Copy as command": "Kopírovať ako príkaz",
   "Command line": "Príkazový riadok",
-  "Use OddConverter in a terminal": "Používať OddConverter v termináli",
-  "Every new terminal knows the command oddconverter then.": "Každý nový terminál potom pozná príkaz oddconverter.",
-  "Copied": "Skopírované"
+  "Copied": "Skopírované",
+  "Use in the terminal": "Používať v termináli",
+  "Type oddconverter in any new terminal.": "Napíšte oddconverter v ktoromkoľvek novom termináli.",
+  "Type oddconverter in any new terminal. This adds one line to {0}.": "Napíšte oddconverter v ktoromkoľvek novom termináli. Do súboru {0} sa pridá jeden riadok."
 }

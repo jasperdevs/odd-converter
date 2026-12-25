@@ -206,7 +206,8 @@
   "OddConverter Settings": "Cài đặt OddConverter",
   "Copy as command": "Sao chép dưới dạng lệnh",
   "Command line": "Dòng lệnh",
-  "Use OddConverter in a terminal": "Dùng OddConverter trong terminal",
-  "Every new terminal knows the command oddconverter then.": "Khi đó mọi terminal mới đều biết lệnh oddconverter.",
-  "Copied": "Đã sao chép"
+  "Copied": "Đã sao chép",
+  "Use in the terminal": "Dùng trong terminal",
+  "Type oddconverter in any new terminal.": "Gõ oddconverter trong bất kỳ terminal mới nào.",
+  "Type oddconverter in any new terminal. This adds one line to {0}.": "Gõ oddconverter trong bất kỳ terminal mới nào. Việc này thêm một dòng vào {0}."
 }

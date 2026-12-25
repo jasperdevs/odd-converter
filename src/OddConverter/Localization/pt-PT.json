@@ -206,7 +206,8 @@
   "OddConverter Settings": "Definições do OddConverter",
   "Copy as command": "Copiar como comando",
   "Command line": "Linha de comandos",
-  "Use OddConverter in a terminal": "Usar o OddConverter num terminal",
-  "Every new terminal knows the command oddconverter then.": "Assim, cada novo terminal conhece o comando oddconverter.",
-  "Copied": "Copiado"
+  "Copied": "Copiado",
+  "Use in the terminal": "Usar no terminal",
+  "Type oddconverter in any new terminal.": "Escreva oddconverter em qualquer novo terminal.",
+  "Type oddconverter in any new terminal. This adds one line to {0}.": "Escreva oddconverter em qualquer novo terminal. Isto adiciona uma linha a {0}."
 }

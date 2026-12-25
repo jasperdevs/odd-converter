@@ -31,3 +31,9 @@ Where it is different, or where the rules left something open:
 - The frame around the first screen shows only while a file is dragged over the page.
 - `scripts/texts/words.py` holds all English texts against `design/words.md`.
 - It is built with .NET 9, like OddSnap. Microsoft ended support for .NET 9 in November 2026, so the family should move to .NET 10 together.
+
+## The command line
+
+`cli/Odd.Commands` is a copy of `cli/Odd.Commands` in OddSuite at commit 5d32958. It is changed only there, and copied again. Our commands are in `src/OddConverter.Engine/Commands`. After changing one, run the tests once with `UPDATE_COMMANDS=1`, which writes `docs/COMMANDS.md`.
+
+Two things are our own. On Mac and Linux the command is a small script instead of a link, because there the app itself is the program and needs `--cli`. And the app asks before it adds a line to the file of a shell.

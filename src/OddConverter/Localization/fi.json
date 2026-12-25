@@ -206,7 +206,8 @@
   "OddConverter Settings": "OddConverterin asetukset",
   "Copy as command": "Kopioi komentona",
   "Command line": "Komentorivi",
-  "Use OddConverter in a terminal": "Käytä OddConverteria päätteessä",
-  "Every new terminal knows the command oddconverter then.": "Sen jälkeen jokainen uusi pääte tuntee komennon oddconverter.",
-  "Copied": "Kopioitu"
+  "Copied": "Kopioitu",
+  "Use in the terminal": "Käytä päätteessä",
+  "Type oddconverter in any new terminal.": "Kirjoita oddconverter mihin tahansa uuteen päätteeseen.",
+  "Type oddconverter in any new terminal. This adds one line to {0}.": "Kirjoita oddconverter mihin tahansa uuteen päätteeseen. Tämä lisää yhden rivin tiedostoon {0}."
 }

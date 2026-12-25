@@ -206,7 +206,8 @@
   "OddConverter Settings": "OddConverter-indstillinger",
   "Copy as command": "Kopiér som kommando",
   "Command line": "Kommandolinje",
-  "Use OddConverter in a terminal": "Brug OddConverter i en terminal",
-  "Every new terminal knows the command oddconverter then.": "Så kender hver ny terminal kommandoen oddconverter.",
-  "Copied": "Kopieret"
+  "Copied": "Kopieret",
+  "Use in the terminal": "Brug i terminalen",
+  "Type oddconverter in any new terminal.": "Skriv oddconverter i en ny terminal.",
+  "Type oddconverter in any new terminal. This adds one line to {0}.": "Skriv oddconverter i en ny terminal. Det tilføjer én linje i {0}."
 }

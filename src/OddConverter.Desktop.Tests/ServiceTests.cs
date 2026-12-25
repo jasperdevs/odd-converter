@@ -110,18 +110,23 @@ public class ServiceTests
         string? before = Environment.GetEnvironmentVariable("SHELL");
         In("terminal-" + Path.GetFileName(shell), folder =>
         {
-            TerminalCommand.Root = folder;
+            (TerminalCommand.Root, TerminalCommand.QuestionOfTests) = (folder, null);
             Environment.SetEnvironmentVariable("SHELL", shell);
             try
             {
                 string own = Path.Combine(folder, read);
                 Directory.CreateDirectory(Path.GetDirectoryName(own)!);
                 File.WriteAllText(own, "alias ll='ls -l'"); // without a line end, as some have it
+                Assert.Null(TerminalCommand.Question);
+                TerminalCommand.MakeCommand(); // what the first start does, without touching the file of the shell
                 Assert.False(TerminalCommand.IsOn);
+                Assert.Equal("alias ll='ls -l'", File.ReadAllText(own));
+                Assert.Equal("~/" + (OperatingSystem.IsMacOS() ? read.Replace("shrc", "profile", StringComparison.Ordinal) : read), TerminalCommand.Question?.Replace('\\', '/'));
                 Assert.True(TerminalCommand.TrySet(true));
                 Assert.True(TerminalCommand.TrySet(true));
                 Assert.True(TerminalCommand.IsOn);
                 Assert.Equal(2, File.ReadAllLines(own).Length);
+                Assert.Null(TerminalCommand.Question);
                 Assert.Contains("--cli", File.ReadAllText(TerminalCommand.Script), StringComparison.Ordinal);
                 Assert.True(TerminalCommand.TrySet(false));
                 Assert.False(TerminalCommand.IsOn);

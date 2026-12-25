@@ -18,10 +18,10 @@
     <ProjectReference Include="..\OddConverter.Engine\OddConverter.Engine.csproj" />
   </ItemGroup>
 
-  <!-- What people start is cli\oddconverter.exe, in a folder of its own for PATH. It uses the files above it. -->
+  <!-- What people start is command\oddconverter.exe, in a folder of its own for PATH. It uses the files above it. -->
   <Target Name="MakeCommand" AfterTargets="Publish" Condition="$(RuntimeIdentifier.StartsWith('win-'))">
-    <MakeDir Directories="$(PublishDir)cli" />
-    <CreateAppHost AppHostSourcePath="$(AppHostSourcePath)" AppHostDestinationPath="$([System.IO.Path]::GetFullPath('$(PublishDir)cli\oddconverter.exe'))" AppBinaryName="..\oddconverter-cli.dll" IntermediateAssembly="@(IntermediateAssembly->'%(FullPath)')" WindowsGraphicalUserInterface="false" />
+    <MakeDir Directories="$(PublishDir)command" />
+    <CreateAppHost AppHostSourcePath="$(AppHostSourcePath)" AppHostDestinationPath="$([System.IO.Path]::GetFullPath('$(PublishDir)command\oddconverter.exe'))" AppBinaryName="..\oddconverter-cli.dll" IntermediateAssembly="@(IntermediateAssembly->'%(FullPath)')" WindowsGraphicalUserInterface="false" />
     <Delete Files="$(PublishDir)oddconverter-cli.exe" />
   </Target>
 

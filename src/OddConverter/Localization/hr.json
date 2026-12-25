@@ -206,7 +206,8 @@
   "OddConverter Settings": "Postavke OddConvertera",
   "Copy as command": "Kopiraj kao naredbu",
   "Command line": "Naredbeni redak",
-  "Use OddConverter in a terminal": "Koristi OddConverter u terminalu",
-  "Every new terminal knows the command oddconverter then.": "Svaki novi terminal tada poznaje naredbu oddconverter.",
-  "Copied": "Kopirano"
+  "Copied": "Kopirano",
+  "Use in the terminal": "Koristi u terminalu",
+  "Type oddconverter in any new terminal.": "Upišite oddconverter u bilo koji novi terminal.",
+  "Type oddconverter in any new terminal. This adds one line to {0}.": "Upišite oddconverter u bilo koji novi terminal. To dodaje jedan redak u {0}."
 }

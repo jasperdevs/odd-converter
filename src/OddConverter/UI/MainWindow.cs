@@ -185,10 +185,9 @@ internal sealed partial class MainWindow : Window
         page.Children.Add(place);
         if (_leftOut.Count > 0)
             page.Children.Add(LeftOut());
-        if (!Preferences.Current.AskedAboutFileMenu)
+        if (Question() is { } question)
         {
             place.Margin = new Thickness(0, 0, 0, 12);
-            var question = MenuQuestion();
             Grid.SetRow(question, 2);
             page.Children.Add(question);
         }
@@ -196,18 +195,26 @@ internal sealed partial class MainWindow : Window
         return page;
     }
 
-    /// <summary>The only thing OddConverter asks, once, and in a place where it can be ignored.</summary>
-    private Border MenuQuestion()
+    /// <summary>What OddConverter asks, each only once, one after the other, and in a place where it can be ignored.</summary>
+    private Border? Question()
     {
-        var answers = WindowParts.Row(8, WindowParts.InOrder(WindowParts.Answer("No thanks", () => Answer(false)), WindowParts.Answer("Turn on", () => Answer(true))));
-        return Parts.Setting('\uE962', "Convert from the right-click menu too", FileMenu.Note, answers);
+        if (!Preferences.Current.AskedAboutFileMenu)
+            return Parts.Setting('\uE962', "Convert from the right-click menu too", FileMenu.Note, Answers(FileMenu.TrySet, asked => asked.AskedAboutFileMenu = true));
+        if (TerminalCommand.Question is { } file)
+            return Parts.Setting('\uE756', "Use in the terminal", Parts.T("Type oddconverter in any new terminal. This adds one line to {0}.", file), Answers(TerminalCommand.TrySet, asked => asked.AskedAboutTerminal = true));
+        return null;
 
-        void Answer(bool on)
+        StackPanel Answers(Func<bool, bool> turn, Action<Preferences> remember)
         {
-            if (on)
-                FileMenu.TrySet(true);
-            Preferences.Change(preferences => preferences.AskedAboutFileMenu = true);
-            Show(null);
+            return WindowParts.Row(8, WindowParts.InOrder(WindowParts.Answer("No thanks", () => Answer(false)), WindowParts.Answer("Turn on", () => Answer(true))));
+
+            void Answer(bool on)
+            {
+                if (on)
+                    turn(true);
+                Preferences.Change(remember);
+                Show(null);
+            }
         }
     }
 
@@ -300,7 +307,7 @@ internal sealed partial class MainWindow : Window
         Button button = null!;
         return button = Parts.IconButton('\uE756', "Copy as command", async () =>
         {
-            string text = string.Join(Environment.NewLine, _groups.Where(group => group.IsReady).Select(group => CommandLine.Write([.. group.Items.Select(item => item.Source)], group.Target, group.Options(), Preferences.Current)));
+            string text = string.Join(Environment.NewLine, _groups.Where(group => group.IsReady).Select(group => Commands.Write([.. group.Items.Select(item => item.Source)], group.Target, group.Options(), Preferences.Current)));
             if (!await Copier.TryCopyAsync(text))
                 return;
             button.Content = Parts.Glyph('\uE73E');

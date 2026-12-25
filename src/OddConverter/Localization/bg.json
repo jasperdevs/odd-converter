@@ -206,7 +206,8 @@
   "OddConverter Settings": "Настройки на OddConverter",
   "Copy as command": "Копиране като команда",
   "Command line": "Команден ред",
-  "Use OddConverter in a terminal": "Използване на OddConverter в терминал",
-  "Every new terminal knows the command oddconverter then.": "След това всеки нов терминал познава командата oddconverter.",
-  "Copied": "Копирано"
+  "Copied": "Копирано",
+  "Use in the terminal": "Използване в терминала",
+  "Type oddconverter in any new terminal.": "Напишете oddconverter във всеки нов терминал.",
+  "Type oddconverter in any new terminal. This adds one line to {0}.": "Напишете oddconverter във всеки нов терминал. Това добавя един ред в {0}."
 }

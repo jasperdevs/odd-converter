@@ -206,7 +206,8 @@
   "OddConverter Settings": "OddConverter nustatymai",
   "Copy as command": "Kopijuoti kaip komandą",
   "Command line": "Komandų eilutė",
-  "Use OddConverter in a terminal": "Naudoti OddConverter terminale",
-  "Every new terminal knows the command oddconverter then.": "Tada kiekvienas naujas terminalas žino komandą oddconverter.",
-  "Copied": "Nukopijuota"
+  "Copied": "Nukopijuota",
+  "Use in the terminal": "Naudoti terminale",
+  "Type oddconverter in any new terminal.": "Įrašykite oddconverter bet kuriame naujame terminale.",
+  "Type oddconverter in any new terminal. This adds one line to {0}.": "Įrašykite oddconverter bet kuriame naujame terminale. Tai prideda vieną eilutę į {0}."
 }

@@ -63,13 +63,17 @@ echo "memory: $(ps -axo rss=,comm= | awk '/OddConverter$/ { print int($1 / 1024)
 look 2-files 4
 stop
 
-# The first start made the command. Asked for like a person does, in a new terminal.
+# The first start made the command, and left the files of the shell alone.
+check "the first start makes the command" test -x ~/.local/bin/oddconverter
+check "changes no file without a question" bash -c "! grep -qs '# OddConverter' ~/.bashrc ~/.zshrc ~/.zprofile ~/.bash_profile ~/.profile"
+"$program" --cli settings terminal on
+check "knows that it is in the terminal" test "$("$program" --cli settings terminal)" = on
 if [ "$(uname)" = Darwin ]; then new=(-lic); else new=(-ic); fi
 terminal() { "${SHELL:-/bin/bash}" "${new[@]}" "cd '$work' && $1"; }
 check "every new terminal knows oddconverter" terminal 'oddconverter --version'
 check "takes wildcards" terminal 'oddconverter "*.png" --to jpg && test -s picture.jpg'
 check "reads and writes pipes" terminal 'cat picture.png | oddconverter - --to jpg > piped.jpg && cmp piped.jpg picture.jpg'
-check "answers in JSON" terminal 'oddconverter picture.png --to bmp --json | python3 -c "import json, sys; assert json.load(sys.stdin)[\"converted\"] == 1"'
+check "answers in JSON" terminal 'oddconverter picture.png --to bmp --json | python3 -c "import json, sys; assert json.loads(sys.stdin.readline())[\"state\"] == \"converted\""'
 check "a pipe that closes is no problem" terminal 'oddconverter formats | head -1'
 check "knows settings" terminal 'oddconverter settings remove-location on && test "$(oddconverter settings remove-location)" = on && oddconverter settings remove-location off'
 check "says where help is" terminal 'oddconverter about | grep -q discord.gg'
@@ -112,7 +116,7 @@ else
     copy=$work/Copy.AppImage
 fi
 before=$(cksum < "$copy")
-ODDCONVERTER_UPDATES=http://127.0.0.1:8765 "$copy" --cli update --dry-run | grep -q 99.0.0 && echo "ok    finds the update from a terminal" || failed=1
+ODDCONVERTER_UPDATES=http://127.0.0.1:8765 "$copy" --cli update --check | grep -q 99.0.0 && echo "ok    finds the update from a terminal" || failed=1
 ODDCONVERTER_UPDATES=http://127.0.0.1:8765 "$copy" --cli update || failed=1
 for _ in $(seq 60); do pgrep -f 'UpdateMac|UpdateNix|squashfs-root/usr/bin/Update' > /dev/null || break; sleep 1; done
 sleep 3
@@ -141,7 +145,7 @@ check "runs after the update" running
 stop
 
 "$program" --cli settings terminal off
-check "the command is gone again" bash -c "! test -e ~/.local/bin/oddconverter && ! grep -qs '# OddConverter' ~/.bashrc ~/.zshrc ~/.bash_profile"
+check "the command is gone again" bash -c "! test -e ~/.local/bin/oddconverter && ! grep -qs '# OddConverter' ~/.bashrc ~/.zshrc ~/.zprofile ~/.bash_profile ~/.profile"
 
 cp -R "$data/logs" "$out/logs" 2> /dev/null || true
 cat "$data"/logs/*.log 2> /dev/null | grep -E 'ERROR|WARN' || true

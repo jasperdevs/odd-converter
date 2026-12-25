@@ -106,7 +106,11 @@ public sealed partial class SettingsWindow : Window
                 Preferences.Change(to => to.AskedAboutFileMenu = true);
             })),
             WindowParts.Heading("Command line"),
-            Parts.Setting('\uE756', "Use OddConverter in a terminal", "Every new terminal knows the command oddconverter then.", Parts.Switch(TerminalCommand.IsOn, on => TerminalCommand.TrySet(on))));
+            Parts.Setting('\uE756', "Use in the terminal", "Type oddconverter in any new terminal.", Parts.Switch(TerminalCommand.IsOn, on =>
+            {
+                TerminalCommand.TrySet(on);
+                Preferences.Change(to => to.AskedAboutTerminal = true);
+            })));
     }
 
     private static StackPanel Converting()

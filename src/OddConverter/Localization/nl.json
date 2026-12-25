@@ -206,7 +206,8 @@
   "OddConverter Settings": "OddConverter-instellingen",
   "Copy as command": "Als opdracht kopiëren",
   "Command line": "Opdrachtregel",
-  "Use OddConverter in a terminal": "OddConverter in een terminal gebruiken",
-  "Every new terminal knows the command oddconverter then.": "Elke nieuwe terminal kent dan de opdracht oddconverter.",
-  "Copied": "Gekopieerd"
+  "Copied": "Gekopieerd",
+  "Use in the terminal": "In de terminal gebruiken",
+  "Type oddconverter in any new terminal.": "Typ oddconverter in een nieuwe terminal.",
+  "Type oddconverter in any new terminal. This adds one line to {0}.": "Typ oddconverter in een nieuwe terminal. Dit voegt één regel toe aan {0}."
 }

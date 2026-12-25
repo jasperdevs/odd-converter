@@ -13,12 +13,13 @@ namespace OddConverter.WindowTests;
 /// <summary>Every window in every state worth looking at, with files made for it. Both versions of the app are tested with these.</summary>
 internal static class Scenes
 {
-    public static readonly string[] Names = ["Empty", "Files", "Options", "Damaged", "Working", "Done", "Message", "Settings", "Converting", "About", "Narrow", "WhatsNew", "Sure"];
+    public static readonly string[] Names = ["Empty", "Terminal", "Files", "Options", "Damaged", "Working", "Done", "Message", "Settings", "Converting", "About", "Narrow", "WhatsNew", "Sure"];
 
     /// <param name="wait">Lets the windows work until this is true.</param>
     public static Window Open(string name, Action<Func<bool>> wait)
     {
         Preferences.Change(to => (to.AskedAboutFileMenu, to.Folder, to.LastTargets, to.ShowMessageWhenDone) = (name != "Empty", null, [], false));
+        TerminalCommand.QuestionOfTests = name == "Terminal" ? "~/.zprofile" : null;
         string folder = Path.Combine(AppPaths.Data, "files");
         Directory.CreateDirectory(folder);
         switch (name)
@@ -40,7 +41,7 @@ internal static class Scenes
         }
 
         var window = Shown(new MainWindow());
-        if (name == "Empty")
+        if (name is "Empty" or "Terminal")
             return window;
         window.Add(name switch
         {

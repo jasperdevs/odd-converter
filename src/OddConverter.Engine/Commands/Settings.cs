@@ -1,5 +1,5 @@
 using System.Globalization;
-using System.Text.Json.Nodes;
+using Odd.Commands;
 using OddConverter.Services;
 
 namespace OddConverter.Engine;
@@ -59,103 +59,55 @@ internal sealed record Setting(string Name, string? Property, string About, stri
     }
 }
 
-public static partial class CommandLine
+internal static partial class Commands
 {
-    internal static IReadOnlyList<Setting> Settings => Setting.All;
-
-    private static async Task<int> SettingsAsync(Asked asked, Terminal terminal, CancellationToken stop)
+    private static async Task SettingsAsync(Run run, AskApp app)
     {
         Preferences.Load();
-        if (asked.Words.Count == 0)
+        if (run.Words.Count == 0)
         {
-            var values = new List<(Setting Setting, string Value)>();
-            foreach (var one in Settings)
-                values.Add((one, await ValueOf(one, terminal, stop).ConfigureAwait(false)));
-            if (asked.Has("--json"))
-            {
-                var all = new JsonObject();
-                foreach (var (one, value) in values)
-                    all[one.Name] = value;
-                terminal.Out.WriteLine(all.ToJsonString(Readable));
-            }
-            else
-            {
-                foreach (var (one, value) in values)
-                    terminal.Out.WriteLine($"{one.Name,-16} {value}");
-            }
-
-            return Done;
+            foreach (var one in Setting.All)
+                run.Result(new(one.Name, await ValueOf(one, run, app).ConfigureAwait(false)), Plain.NameAndValue, now => $"{now.Name,-16} {now.Value,-9} {one.About} {one.Values}");
+            return;
         }
 
-        var setting = Settings.FirstOrDefault(setting => setting.Name == asked.Words[0]) ?? throw new UsageException($"There is no setting {asked.Words[0]}. \"oddconverter settings\" shows all of them.");
-        if (asked.Words.Count == 1)
+        var setting = Setting.All.FirstOrDefault(setting => setting.Name == run.Words[0]) ?? throw new Mistake($"There is no setting {run.Words[0]}. \"oddconverter settings\" shows all of them.");
+        if (run.Words.Count == 1)
         {
-            string value = await ValueOf(setting, terminal, stop).ConfigureAwait(false);
-            terminal.Out.WriteLine(asked.Has("--json") ? new JsonObject { [setting.Name] = value }.ToJsonString(Readable) : value);
-            return Done;
+            run.Result(new(setting.Name, await ValueOf(setting, run, app).ConfigureAwait(false)), Plain.NameAndValue, now => now.Value);
+            return;
         }
 
-        if (asked.Words.Count > 2)
-            throw new UsageException("One value at a time. Put it in quotes if it has spaces.");
-        string wanted = asked.Words[1];
+        string wanted = run.Words[1];
+        var wrong = new Mistake($"{setting.Name} can be {setting.Values}");
         if (setting.Set is null)
-            return Setting.IsOn(wanted) is { } on ? await AskApp(terminal, stop, setting.Name, on ? "on" : "off").ConfigureAwait(false) : throw Wrong();
-        if (!setting.Set(Preferences.Current, wanted))
-            throw Wrong();
-        if (!Preferences.Change(_ => { }))
-        {
-            terminal.Errors.WriteLine($"The settings could not be saved in {AppPaths.Data}.");
-            return NotAll;
-        }
-
-        return Done;
-
-        UsageException Wrong() => new($"{setting.Name} can be {setting.Values}");
+            await TellAsync(run, app, setting.Name, (Setting.IsOn(wanted) ?? throw wrong) ? "on" : "off").ConfigureAwait(false);
+        else if (!setting.Set(Preferences.Current, wanted))
+            throw wrong;
+        else if (!Preferences.Change(_ => { }))
+            throw new NotDone($"The settings could not be saved in {AppPaths.Data}.");
     }
 
-    private static async Task<string> ValueOf(Setting setting, Terminal terminal, CancellationToken stop) =>
-        setting.Get is { } get ? get(Preferences.Current) : (await terminal.App([setting.Name, "status"], stop).ConfigureAwait(false)) is (Done, var text) ? text.Trim() : "unknown";
+    private static async Task<string> ValueOf(Setting setting, Run run, AskApp app) =>
+        setting.Get is { } get ? get(Preferences.Current) : await app([setting.Name, "status"], run.Stop).ConfigureAwait(false) is (0, var text) ? text.Trim() : "unknown";
 
-    /// <summary>Lets the app do it, and passes on what it says.</summary>
-    private static async Task<int> AskApp(Terminal terminal, CancellationToken stop, params string[] question)
+    private static async Task OpenAsync(Run run, AskApp app)
     {
-        var (code, text) = await terminal.App(question, stop).ConfigureAwait(false);
-        if (text.Trim().Length > 0)
-            (code == Done ? terminal.Out : terminal.Errors).WriteLine(text.Trim());
-        return code;
+        var files = run.Files().Select(Path.GetFullPath).ToLookup(Path.Exists);
+        foreach (var file in files[false])
+            run.Fail(file, NoSuch.ToString());
+        if (files[true].Any() || run.Words.Count == 0)
+            await TellAsync(run, app, ["open", .. files[true]]).ConfigureAwait(false);
     }
 
-    private static Task<int> OpenAsync(Asked asked, Terminal terminal, CancellationToken stop)
+    private static Task About(Run run)
     {
-        var refused = new List<Refused>();
-        string[] files = [.. asked.Words.SelectMany(word => Expand(word, refused)).Select(Path.GetFullPath)];
-        foreach (var file in files.Where(file => !Path.Exists(file)))
-            refused.Add(new(file, NoSuch));
-        foreach (var (path, reason) in refused)
-            terminal.Errors.WriteLine($"{path}: {reason}");
-        return refused.Count > 0 ? Task.FromResult(NotAll) : AskApp(terminal, stop, ["open", .. files]);
-    }
-
-    private static Task<int> AboutAsync(Asked asked, Terminal terminal, CancellationToken stop)
-    {
-        (string Name, string Key, string Value)[] lines =
-        [
-            ("Version", "version", Version), ("Website", "website", Links.Website), ("Code", "code", Links.Code), ("Report a bug", "report", Links.Report), ("Discord", "discord", Links.Discord),
-            ("Donate", "donate", Links.Donate), ("Privacy", "privacy", Links.Privacy), ("Licenses", "licenses", Links.Notices), ("Settings", "settings", AppPaths.SettingsFile), ("Logs", "logs", Log.Folder),
-        ];
-        if (asked.Has("--json"))
-        {
-            var all = new JsonObject();
-            foreach (var (_, key, value) in lines)
-                all[key] = value;
-            terminal.Out.WriteLine(all.ToJsonString(Readable));
-        }
-        else
-        {
-            foreach (var (name, _, value) in lines)
-                terminal.Out.WriteLine($"{name,-13} {value}");
-        }
-
-        return Task.FromResult(Done);
+        foreach (var (name, value) in new[]
+                 {
+                     ("version", Version), ("website", Links.Website), ("code", Links.Code), ("report", Links.Report), ("discord", Links.Discord), ("donate", Links.Donate),
+                     ("privacy", Links.Privacy), ("licenses", Links.Notices), ("settings", AppPaths.SettingsFile), ("logs", Log.Folder),
+                 })
+            run.Result(new(name, value), Plain.NameAndValue, one => $"{one.Name,-9} {one.Value}");
+        return Task.CompletedTask;
     }
 }

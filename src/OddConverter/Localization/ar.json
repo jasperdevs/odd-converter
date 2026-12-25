@@ -206,7 +206,8 @@
   "OddConverter Settings": "إعدادات OddConverter",
   "Copy as command": "نسخ كأمر",
   "Command line": "سطر الأوامر",
-  "Use OddConverter in a terminal": "استخدام OddConverter في الطرفية",
-  "Every new terminal knows the command oddconverter then.": "بعدها تعرف كل نافذة طرفية جديدة الأمر oddconverter.",
-  "Copied": "تم النسخ"
+  "Copied": "تم النسخ",
+  "Use in the terminal": "الاستخدام في الطرفية",
+  "Type oddconverter in any new terminal.": "اكتب oddconverter في أي نافذة طرفية جديدة.",
+  "Type oddconverter in any new terminal. This adds one line to {0}.": "اكتب oddconverter في أي نافذة طرفية جديدة. يضيف هذا سطرًا واحدًا إلى {0}."
 }

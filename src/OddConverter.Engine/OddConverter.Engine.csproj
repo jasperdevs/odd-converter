@@ -23,6 +23,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\cli\Odd.Commands\Odd.Commands.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- 14 is the last one that runs on Macs with an Intel processor. -->
     <PackageReference Include="Magick.NET-Q16-AnyCPU" Version="15.1.2" Condition="'$(RuntimeIdentifier)' != 'osx-x64'" />
     <PackageReference Include="Magick.NET-Q16-AnyCPU" Version="14.17.2" Condition="'$(RuntimeIdentifier)' == 'osx-x64'" />

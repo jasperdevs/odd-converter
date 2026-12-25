@@ -206,7 +206,8 @@
   "OddConverter Settings": "OddConverter 設定",
   "Copy as command": "コマンドとしてコピー",
   "Command line": "コマンドライン",
-  "Use OddConverter in a terminal": "ターミナルで OddConverter を使う",
-  "Every new terminal knows the command oddconverter then.": "新しく開いたターミナルで oddconverter コマンドが使えるようになります。",
-  "Copied": "コピーしました"
+  "Copied": "コピーしました",
+  "Use in the terminal": "ターミナルで使う",
+  "Type oddconverter in any new terminal.": "新しいターミナルで oddconverter と入力します。",
+  "Type oddconverter in any new terminal. This adds one line to {0}.": "新しいターミナルで oddconverter と入力します。{0} に 1 行追加されます。"
 }

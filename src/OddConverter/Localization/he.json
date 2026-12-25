@@ -206,7 +206,8 @@
   "OddConverter Settings": "הגדרות OddConverter",
   "Copy as command": "העתקה כפקודה",
   "Command line": "שורת הפקודה",
-  "Use OddConverter in a terminal": "שימוש ב־OddConverter במסוף",
-  "Every new terminal knows the command oddconverter then.": "לאחר מכן כל מסוף חדש מכיר את הפקודה oddconverter.",
-  "Copied": "הועתק"
+  "Copied": "הועתק",
+  "Use in the terminal": "שימוש במסוף",
+  "Type oddconverter in any new terminal.": "אפשר להקליד oddconverter בכל מסוף חדש.",
+  "Type oddconverter in any new terminal. This adds one line to {0}.": "אפשר להקליד oddconverter בכל מסוף חדש. זה מוסיף שורה אחת אל {0}."
 }
