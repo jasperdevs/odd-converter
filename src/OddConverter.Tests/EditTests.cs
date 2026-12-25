@@ -161,6 +161,33 @@ public sealed class EditTests(Samples samples)
     }
 
     [Fact]
+    public void Subtitles_come_out_of_a_video()
+    {
+        Assert.Contains("Hällo", File.ReadAllText(Make("words.mkv", Formats.Srt, new Options()).Files[0]), StringComparison.Ordinal);
+        var none = samples.Convert("film.mp4", Formats.Srt, new Options());
+        Assert.Equal(State.Failed, none.State);
+        Assert.Contains("no subtitles", none.Message!.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory, InlineData(12), InlineData(90)]
+    public async Task A_strip_shows_a_video_from_its_beginning_to_its_end(int seconds)
+    {
+        // Red until the middle, then blue. Up to a minute it is read at once, and from then on in single moments.
+        string film = samples[$"strip{seconds}.mp4"];
+        Ffmpeg.Run(["-f", "lavfi", "-i", $"color=red:s=160x90:d={seconds / 2}:r=10", "-f", "lavfi", "-i", $"color=blue:s=160x90:d={seconds / 2}:r=10", "-filter_complex", "[0][1]concat=n=2", "-c:v", "libx264", "-g", "20", "-pix_fmt", "yuv420p", film], null, default);
+        var found = new System.Collections.Concurrent.ConcurrentDictionary<int, byte[]>();
+        await Preview.MomentsAsync(Source.Open(film), TimeSpan.FromSeconds(seconds), 10, 44, (i, png) => found[i] = png, TestContext.Current.CancellationToken);
+        Assert.Equal(Enumerable.Range(0, 10), found.Keys.Order());
+        Assert.Equal("RRRRRBBBBB", string.Concat(found.OrderBy(one => one.Key).Select(one =>
+        {
+            using var picture = new MagickImage(one.Value);
+            Assert.Equal(44u, picture.Height);
+            var color = picture.GetPixels().GetPixel(20, 20).ToColor()!;
+            return color.R > color.B ? 'R' : 'B';
+        })));
+    }
+
+    [Fact]
     public async Task What_a_large_photo_will_take_is_guessed_from_a_part_of_it()
     {
         string photo = samples["grainy.png"];

@@ -51,7 +51,8 @@ public static class Preview
         // A short video is read once from its beginning to its end. In a long one that would take too long.
         if (length < TimeSpan.FromSeconds(60))
         {
-            Media.Small(source, video, length / count / 2, count / length.TotalSeconds, count, height, Path.Combine(folder.Path, "all-%02d.png"), stop);
+            // With so few for each second, FFmpeg takes each from the middle of its time.
+            Media.Small(source, video, TimeSpan.Zero, count / length.TotalSeconds, count, height, Path.Combine(folder.Path, "all-%02d.png"), stop);
             for (int i = 0; i < count; i++)
                 Show(i, Path.Combine(folder.Path, $"all-{i + 1:00}.png"));
             return;
