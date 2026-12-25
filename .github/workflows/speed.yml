@@ -6,7 +6,7 @@ on:
     inputs:
       runs:
         description: How often each is measured
-        default: '3'
+        default: '5'
       only:
         description: Only these, with commas (start, one-heic, heic, webp, png, video, copy, sound, table)
         default: ''
@@ -15,7 +15,52 @@ permissions:
   contents: read
 
 jobs:
+  start:
+    name: Start and memory
+    if: ${{ !inputs.only }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - run: dotnet publish src/OddConverter -c Release -r win-x64 -o ours
+      - name: Measure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ODDCONVERTER_UPDATES: http://127.0.0.1:1
+        run: |
+          choco install -y --no-progress handbrake xnconvert | Select-Object -Last 3
+          gh release download -R jasperdevs/odd-snap -p '*Portable-x64.zip' -O oddsnap.zip
+          Expand-Archive oddsnap.zip oddsnap
+          $programs = @{ OddConverter = "$PWD\ours\OddConverter.exe" }
+          foreach ($other in @{ Name = 'HandBrake'; At = 'C:\Program Files\HandBrake\HandBrake.exe' }, @{ Name = 'XnConvert'; At = 'C:\Program Files\XnConvert\xnconvert.exe' }) {
+            if (Test-Path $other.At) { $programs[$other.Name] = $other.At; "$($other.Name) $((Get-Item $other.At).VersionInfo.ProductVersion)" }
+          }
+          (Get-CimInstance Win32_Processor).Name
+          scripts/speed/start.ps1 $programs -Json start.json
+          # OddSnap sits in the tray, so there is no window to wait for.
+          $snap = Get-ChildItem oddsnap -Recurse -Filter OddSnap.exe | Select-Object -Last 1
+          $times = foreach ($n in 0..5) {
+            $watch = [Diagnostics.Stopwatch]::StartNew()
+            $process = Start-Process $snap.FullName -PassThru
+            $null = $process.WaitForInputIdle(20000)
+            $watch.ElapsedMilliseconds
+            Start-Sleep ($n -eq 5 ? 20 : 2)
+            if ($n -eq 5) { "OddSnap memory: $([Math]::Round((Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "IDProcess=$($process.Id)").WorkingSetPrivate / 1MB, 1)) MB" }
+            Stop-Process $process -ErrorAction Ignore
+          }
+          "OddSnap until it is ready for input: $times"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Speed-start
+          path: start.json
+
   windows:
+    name: Converting
     runs-on: windows-latest
     timeout-minutes: 90
     defaults:
