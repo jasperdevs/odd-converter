@@ -442,8 +442,7 @@ public sealed class EditTests(Samples samples)
                 Assert.StartsWith("2024-05-06T07:08:09", made.Taken, StringComparison.Ordinal);
                 Assert.Equal("iPhone 15", made.Details["com.apple.quicktime.model"]);
                 Assert.Equal(Place, made.Details["com.apple.quicktime.location.ISO6709"]);
-                if (target == Formats.Mp4)
-                    Assert.StartsWith("+52.5200+013.4050", made.Details["location"], StringComparison.Ordinal);
+                Assert.StartsWith("+52.5200+013.4050", made.Details["location"], StringComparison.Ordinal);
             }
 
         foreach (var target in new[] { Formats.Mp4, Formats.Mov, Formats.Mkv })

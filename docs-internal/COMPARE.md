@@ -31,6 +31,7 @@ The order is a judgment. Nobody publishes good numbers. It follows what Smallpdf
 | Play it while cutting | Shutter Encoder (not checked in the research, from memory) | Play button in the editor, or the space bar. "Start here" and "End here" take the moment that is shown |
 | Take the location out of a JPG and leave the picture alone | ExifTool, in a terminal (from memory) | Yes, and that is what it does by itself |
 | Join files | Permute, Shutter Encoder | "Join into one" for videos, sound and PDFs, with arrows for their order |
+| The computer stays usable | HandBrake | Conversions give way to every other program |
 | Expected size | None of the three before converting | For every list and every file. Exact for pictures and documents, "about" for videos |
 | Before and after | Squoosh, one picture at a time | For each picture, also pixel by pixel |
 | Small pictures in the list | XnConvert | Yes, also of videos and PDFs |
@@ -65,6 +66,8 @@ The order is a judgment. Nobody publishes good numbers. It follows what Smallpdf
 | Saying each time that nothing is enlarged | The size in pixels that comes out is shown before converting |
 | A quality choice in the window that compares | It shows what is chosen in the list. Two places for one choice would disagree |
 | Finding a button or a setting that does not exist by its name ("delete", "threads") | The search is for settings, and there are none for these |
+| A word when the format of the whole list replaces that of one file | The row shows the new format at once |
+| Opening the settings during a conversion | The buttons there are "Pause" and "Cancel". A settings window that is open already works, and changes the next conversion |
 | Exact size of long videos before converting | It would take as long as converting. Three short parts are tried, and it says "about" |
 
 ## Still worse than the best other app

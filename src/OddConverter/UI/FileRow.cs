@@ -46,6 +46,9 @@ internal sealed class FileRow
     private State? _shownState;
     private bool _isLocked;
     private TimeLeft? _left;
+
+    /// <summary>How long this one still takes, if it is being converted and that is known.</summary>
+    public TimeSpan? Left { get; private set; }
     private double _began;
 
     public FileRow(FileItem item, RowActions does)
@@ -143,7 +146,7 @@ internal sealed class FileRow
         if (state == State.Working)
             ShowWorking(job!, seconds);
         else
-            _left = null;
+            (_left, Left) = (null, null);
         if (state == _shownState && state is not (State.Waiting or State.Working))
             return;
         bool isNew = state != _shownState;
@@ -199,6 +202,7 @@ internal sealed class FileRow
             (_left, _began) = (new TimeLeft(), seconds);
         _progress.Value = job.Progress;
         var left = _left.Add(seconds - _began, job.Progress);
+        Left = left;
         // At the beginning of a long video, whole percents would look as if nothing happened.
         string percent = job.Progress < 0.1 && seconds - _began > 3 ? (Math.Floor(job.Progress * 1000) / 1000).ToString("0.0%", System.Globalization.CultureInfo.CurrentCulture) : $"{(int)(job.Progress * 100)}%";
         _size.Text = left is { } time ? $"{percent} · {Parts.T(TimeLeft.Say(time))}" : percent;

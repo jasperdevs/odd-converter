@@ -215,6 +215,41 @@ public class MainWindowTests
     });
 
     [Fact]
+    public void What_is_chosen_stays_when_a_file_is_taken_out() => With("Files", window =>
+    {
+        var group = window.Groups.First(group => group.Kind == Kind.Picture);
+        var jpg = group.Items.First(item => item.Source.Format == Formats.Jpg);
+        foreach (var item in group.Items.ToList())
+            item.Target = null;
+        string more = Path.Combine(Services.AppPaths.Data, "files", "Another.png");
+        File.Copy(Path.Combine(Services.AppPaths.Data, "files", "Small.png"), more, overwrite: true);
+        window.Add([more]);
+        AppThread.WaitFor(() => !window.IsBusy);
+        group.Choose(Formats.Jpg);
+        AppThread.Settle();
+        string way = group.Chosen.Way!;
+        foreach (var item in group.Items.Where(item => item != jpg).ToList())
+            group.Remove(item);
+        AppThread.Settle();
+        Assert.Equal((Formats.Jpg, way), (group.Target, group.Chosen.Way));
+        Assert.Equal(Formats.Jpg, (Choice(group, "Convert to").SelectedItem as ComboBoxItem)!.Tag);
+    });
+
+    [Fact]
+    public void The_size_gets_a_line_of_its_own_when_there_is_no_room_beside_the_choices() => With("Files", window =>
+    {
+        var group = window.Groups.First(group => group.Kind == Kind.Picture);
+        group.OpenMore();
+        var size = All(group.View).OfType<TextBlock>().First(text => text.Text.Contains(" MB", StringComparison.Ordinal) || text.Text.Contains(" KB", StringComparison.Ordinal));
+        double before = Top();
+        All(group.View).OfType<TextBox>().First(box => AutomationProperties.GetName(box) == "Names").Text = new string('W', 60);
+        AppThread.Settle();
+        Assert.True(Top() > before + 8);
+        Assert.InRange(size.ActualWidth, 1, group.View.ActualWidth);
+        double Top() => size.TranslatePoint(default, group.View).Y;
+    });
+
+    [Fact]
     public void One_file_shows_the_format_that_it_becomes() => With("Files", window =>
     {
         var group = window.Groups.First(group => group.Kind == Kind.Picture);

@@ -124,7 +124,7 @@ public sealed partial class SettingsWindow : Window
         var now = Preferences.Current;
         var page = Page(
             WindowParts.Heading("New files", first: true),
-            Parts.Setting('\uE8AC', "Names", "{name} is the name of the original, {number} counts, and {date} is when a photo was taken.", NamePattern(now)),
+            Parts.Setting('\uE8AC', "Names", "{name} is the name of the original, {number} counts, and {date} is when it was taken, or else last changed.", NamePattern(now)),
             Parts.Setting('\uE73E', "Leave out what is there already", "Files that were converted before are not converted again.", Parts.Switch(now.SkipExisting, on => Preferences.Change(to => to.SkipExisting = on))),
             Parts.Setting('\uE72E', "Always remove the location", "Where a photo or video was taken is not in the new file.", Parts.Switch(now.RemoveLocation, on => Preferences.Change(to => to.RemoveLocation = on))),
             WindowParts.Heading("When it is done"),

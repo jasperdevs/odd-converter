@@ -22,11 +22,13 @@ public sealed class ConversionException(Message reason, Exception? inner = null)
 /// <summary>The file is fine as it is, so nothing was made of it.</summary>
 public sealed class NothingToDoException(Message reason) : Exception(reason.ToString())
 {
-    public static readonly Message AsSmallAsItGets = "It is as small as it gets already.", FitsAlready = "It is small enough already.", OnlyLarger = "It would only get larger, not better.", IsThere = "There is a result with this name already.";
+    public static readonly Message AsSmallAsItGets = "It is as small as it gets already.", FitsAlready = "It is small enough already.", OnlyLarger = "It would only get larger, not better.", IsThere = "There is a result with this name already.",
+        OnlyWithLoss = "It can't get smaller without losing quality.";
 
     /// <summary>The new file is not smaller than the original, so there is no use for it.</summary>
     internal static NothingToDoException NotSmaller(Source source, Options options) => new(
-        options.MaxBytes >= source.Size ? FitsAlready : options.MaxBytes is null && (options.ExactQuality >= 80 || options.ExactQuality is null && options.Quality == Quality.Best) ? OnlyLarger : AsSmallAsItGets);
+        options.MaxBytes >= source.Size ? FitsAlready : options.MaxBytes is null && (options.ExactQuality >= 80 || options.ExactQuality is null && options.Quality == Quality.Best) ? OnlyLarger
+        : source.Format.Id is "pdf" or "png" && options is { MaxBytes: null, ExactQuality: null } && options.Quality != Quality.Small ? OnlyWithLoss : AsSmallAsItGets);
 
     internal static Message Already(Format format) => new("It is {0} already.", format.Name);
 

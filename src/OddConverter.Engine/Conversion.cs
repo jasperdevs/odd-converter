@@ -119,6 +119,7 @@ public static class Conversion
                 if (!all.IsCancellationRequested)
                     job.Work = Media.WorkFor(job.Source, job.Target, job.Options, default);
             }), CancellationToken.None).ConfigureAwait(false);
+        using var way = GiveWay.While();
         long memory = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes - GC.GetGCMemoryInfo().MemoryLoadBytes;
         // Most of the work on a picture is done by one core.
         int light = Math.Clamp(Environment.ProcessorCount, 1, 16);
@@ -300,8 +301,9 @@ public static class Conversion
         }
     }
 
+    // A number that it only got because of others is not a wish.
     private static bool IsWantedElsewhere(Source source, Format target, Options options) =>
-        !Path.GetFullPath(Path.Combine(FolderOf(source, options), options.NameFor(source) + (options.FileName is { } own ? Path.GetExtension(own) : target.Extension)))
+        !Path.GetFullPath(Path.Combine(FolderOf(source, options), (options with { Among = null }).NameFor(source) + (options.FileName is { } own ? Path.GetExtension(own) : target.Extension)))
             .Equals(Path.ChangeExtension(Path.GetFullPath(source.Path), target.Extension), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Files that would all get the same name are numbered in their order, and not in the one in which they are done.</summary>
@@ -314,6 +316,16 @@ public static class Conversion
 
     /// <summary>What results will be called, with the numbers they get because a name is taken.</summary>
     public static IReadOnlyDictionary<Job, string> NamesOf(IEnumerable<Job> jobs) => Named(jobs).SelectMany(same => same).ToDictionary(one => one.Job, one => one.Name);
+
+    /// <summary>What the one file of all of them will be called.</summary>
+    public static string NameOfAll(IReadOnlyList<Job> jobs)
+    {
+        var (folder, name) = PdfWriter.PlaceFor(jobs);
+        string free = name;
+        for (int number = 2; Path.Exists(Path.Combine(folder, free + jobs[0].Target.Extension)) && jobs[0].Options.Replace is null; number++)
+            free = $"{name} ({number})";
+        return free;
+    }
 
     /// <summary>Those that would all have the same name together, each with its own.</summary>
     private static List<List<(Job Job, string Name)>> Named(IEnumerable<Job> jobs)

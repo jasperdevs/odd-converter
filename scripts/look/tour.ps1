@@ -90,8 +90,11 @@ function Move-To([double] $toX, [double] $toY) {
 }
 
 function Click([string] $name, [int] $after = 700) {
+    $looks = [Diagnostics.Stopwatch]::StartNew()
     $part = Find-Part $name
     if (-not $part) { return }
+    # That is slow because of Windows' way to look through a window, and nobody who uses it waits for this.
+    if ($looks.Elapsed.TotalSeconds -gt 3) { Note "FOUND AFTER $([int]$looks.Elapsed.TotalSeconds) s: $name" }
     $box = $part.Current.BoundingRectangle
     if ($box.IsEmpty) { Note "NOWHERE: $name"; return }
     Move-To ($box.X + $box.Width / 2) ($box.Y + $box.Height / 2)

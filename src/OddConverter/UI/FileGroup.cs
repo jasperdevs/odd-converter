@@ -125,7 +125,7 @@ internal sealed class FileGroup
         _soon.Tick += (_, _) => { _soon.Stop(); _ = GuessAsync(); };
         View = Parts.Card(new StackPanel { Children = { head, _below, _more, _rows } }, new Thickness(16, 4, 8, 4));
         View.Margin = new Thickness(0, 0, 0, 12);
-        View.SizeChanged += (_, _) => NameMore();
+        View.SizeChanged += (_, _) => { NameMore(); PlaceSize(); };
         Add([first]);
     }
 
@@ -183,8 +183,11 @@ internal sealed class FileGroup
             return;
         }
 
-        if (!TakeOver())
+        // What is chosen stays, also when nobody touched it: it was there to be seen.
+        if (!TakeOver() && !Targets().Contains(Target))
             ChooseTarget();
+        else if (!Ways().Any(way => way.Name == _chosen.Way))
+            Fit();
         ShowChoices();
         ShowRows();
         Changed?.Invoke();
@@ -206,7 +209,7 @@ internal sealed class FileGroup
     private void ChooseTarget()
     {
         var targets = Targets();
-        if (_targetWasChosen && targets.Contains(Target))
+        if ((_targetWasChosen || _wayWasChosen) && targets.Contains(Target))
             return;
         // As the last time, but nobody drops a folder of JPGs to get JPGs unless they say so.
         var last = Preferences.Current.LastTargets.TryGetValue(Key, out var id) ? targets.FirstOrDefault(format => format.Id == id) : null;
@@ -419,12 +422,24 @@ internal sealed class FileGroup
             return;
         _saysMore = says;
         _moreButton.Padding = says ? new Thickness(10, 0, 10, 0) : new Thickness(0);
-        // What it says of the size is long, and between the name and the choices nothing of it would be left.
-        _titles.Children.Remove(_guess);
-        _below.Children.Remove(_guess);
-        (says ? _titles : _below).Children.Add(_guess);
-        _below.Visibility = says ? Visibility.Collapsed : Visibility.Visible;
         _moreButton.Content = says ? WindowParts.Row(8, Parts.Glyph('\uE9E9'), Parts.Words(Parts.T("Options"), wraps: false)) : Parts.Glyph('\uE9E9');
+    }
+
+    /// <summary>What it says of the size stands below the name. If it is too long for the room beside the choices, it gets a line of its own.</summary>
+    private void PlaceSize()
+    {
+        if (View.ActualWidth == 0)
+            return;
+        var all = new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity);
+        _guess.Measure(all);
+        _choices.Measure(all);
+        // The edges of the card, the icon, and the space before the choices.
+        bool fits = _guess.TextWrapping == TextWrapping.NoWrap && _guess.DesiredSize.Width <= View.ActualWidth - 26 - 32 - 12 - _choices.DesiredSize.Width;
+        if (fits == _titles.Children.Contains(_guess))
+            return;
+        (fits ? _below : _titles).Children.Remove(_guess);
+        (fits ? _titles : _below).Children.Add(_guess);
+        _below.Visibility = fits ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void ToggleMore()
@@ -599,7 +614,7 @@ internal sealed class FileGroup
         return isRight;
     }, Parts.T("In pixels, or a share such as 50%."));
 
-    private const string MarksOfNames = "{name} is the name of the original, {number} counts, and {date} is when a photo was taken.";
+    private const string MarksOfNames = "{name} is the name of the original, {number} counts, and {date} is when it was taken, or else last changed.";
     private Wpf.Ui.Controls.TextBox? _names;
     private string? _usualPattern = Preferences.Current.NamePattern, _ownPattern;
 
@@ -770,6 +785,7 @@ internal sealed class FileGroup
             _guess.Text = _wrong.Count > 0 ? string.Join(" ", _wrong.Values) : Parts.T("Type a size, for example 10 MB or 500 KB.");
         else if (!_isLocked)
             _soon.Start();
+        PlaceSize();
     }
 
     private string _saidSize = "", _details = "";
@@ -792,7 +808,7 @@ internal sealed class FileGroup
         if (isAll && guesses.TrueForAll(guess => (guess.Pixels, guess.Fps) == (guesses[0].Pixels, guesses[0].Fps)))
             return Describe(guesses[0]);
         // They are not all alike, so it says what is true for each.
-        if (_chosen.Side is not { } side || AsksSize || !guesses.Exists(guess => guess.Pixels is not null))
+        if (_chosen.Side is not { } side || AsksSize || !guesses.Exists(guess => guess is { Pixels: not null, KeepsPixels: false }))
             return "";
         return " · " + (side.EndsWith('%') ? side : Parts.T("{0} at most", Kind == Kind.Video ? side + "p" : side + " px"));
     }
@@ -805,10 +821,12 @@ internal sealed class FileGroup
         text += _details;
         string? pattern = _ownPattern ?? _usualPattern;
         bool isDated = pattern?.Contains("{date}", StringComparison.OrdinalIgnoreCase) == true;
-        _guess.Text = pattern is null ? text : $"{text} · {(_found is { } known && known.Pattern == pattern && known.Of == Items[0].Source.Path ? known.Names : isDated ? pattern : NamesBy(pattern))}";
+        string? names = _found is { } known && known.Pattern == pattern && known.Of == Items[0].Source.Path ? known.Names : pattern is null || isDated ? pattern : NamesBy(pattern);
+        _guess.Text = names is null ? text : $"{text} · {names}";
+        PlaceSize();
     }
 
-    private (string Pattern, string Of, string Names)? _found;
+    private (string? Pattern, string Of, string Names)? _found;
 
     /// <summary>What the first of them will be called, and the others if that is not clear from it.</summary>
     private string NamesBy(string pattern)
@@ -822,18 +840,18 @@ internal sealed class FileGroup
     private async Task FindNamesAsync()
     {
         _found = null;
-        if ((_ownPattern ?? _usualPattern) is not { } pattern)
-            return;
+        string? pattern = _ownPattern ?? _usualPattern;
         var first = Items[0].Source;
         int count = Items.Count;
-        if (BecomesOne)
+        if (pattern is null && !BecomesOne)
+            return;
+        var jobs = Items.Select((item, i) => JobFor(item, i + 1, count)).ToList();
+        if (pattern is null || BecomesOne)
         {
-            if (pattern.Contains("{date}", StringComparison.OrdinalIgnoreCase))
-                _found = (pattern, first.Path, await Task.Run(() => Engine.Names.First(pattern, first, count)));
+            _found = (pattern, first.Path, await Task.Run(() => Conversion.NameOfAll(jobs)) + Target.Extension);
             return;
         }
 
-        var jobs = Items.Select((item, i) => JobFor(item, i + 1, count)).ToList();
         var names = await Task.Run(() => Conversion.NamesOf(jobs));
         string name = names[jobs[0]];
         // Each has its own from the pattern, unless something else is called like that already.
@@ -862,8 +880,8 @@ internal sealed class FileGroup
         long all = Items.Sum(item => item.Source.Size);
         SaySize($"{ByteSize.Show(all)} → …");
         bool takesPictures = EditWindow.IsMoment(Items[0].Source, Target);
-        int most = Kind == Kind.Video && !takesPictures ? 2 : 5;
-        var some = Items.Count <= most ? [.. Items] : Enumerable.Range(0, most).Select(i => Items[i * (Items.Count - 1) / (most - 1)]).ToList();
+        const int Most = 5;
+        List<FileItem> some = Items.Count <= Most ? [.. Items] : [.. Enumerable.Range(0, Most).Select(i => Items[i * (Items.Count - 1) / (Most - 1)])];
         try
         {
             await FindNamesAsync();
@@ -871,10 +889,19 @@ internal sealed class FileGroup
             SaySize($"{ByteSize.Show(all)} → …");
             long before = 0, after = 0;
             bool isExact = some.Count == Items.Count;
+            var began = System.Diagnostics.Stopwatch.StartNew();
             List<Guess> guesses = [];
             List<(FileItem Item, Guess Guess)> sizes = [];
-            foreach (var item in some)
+            foreach (var item in some.ToList())
             {
+                // Videos differ a lot, so it is worth to look at more than one, but not to wait for it.
+                if (sizes.Count > 1 && began.Elapsed > TimeSpan.FromSeconds(9))
+                {
+                    isExact = false;
+                    some.RemoveRange(some.IndexOf(item), some.Count - some.IndexOf(item));
+                    break;
+                }
+
                 var job = JobFor(item, 1);
                 if (await Preview.SizeAsync(job.Source, job.Target, job.Options, guessing.Token) is not { } guess)
                     continue;
@@ -963,6 +990,9 @@ internal sealed class FileGroup
         rest.HorizontalAlignment = System.Windows.HorizontalAlignment.Left;
         _rows.Children.Add(rest);
     }
+
+    /// <summary>How long the slowest of them still takes.</summary>
+    public TimeSpan? LongestLeft => _shown.Values.Max(row => row.Left);
 
     /// <summary>The rows that are there, from the top.</summary>
     public IEnumerable<(FileItem, FrameworkElement)> Rows => _shown.Select(row => (row.Key, (FrameworkElement)row.Value.View));

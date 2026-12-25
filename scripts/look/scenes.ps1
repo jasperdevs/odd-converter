@@ -119,7 +119,11 @@ Scene 'many' {
     Click 'Convert to' 600; Press '{DOWN}'; Press '{ENTER}' 1500
     foreach ($i in 1..15) { [Hand]::Wheel(-360); Start-Sleep -Milliseconds 60 }
     Click 'Convert' 6000
-    Click 'Cancel' 2500
+    # The place of the button is known from "Convert", which was there before. So this is how fast the app itself answers.
+    $answer = [Diagnostics.Stopwatch]::StartNew()
+    [Hand]::Down(); Start-Sleep -Milliseconds 40; [Hand]::Up()
+    Find-Part 'Try again' $null 60 | Out-Null
+    Note "stopped after $([math]::Round($answer.Elapsed.TotalSeconds, 1)) s"; Start-Sleep 2
     Remove-Item -Recurse -Force "$many"
 }
 

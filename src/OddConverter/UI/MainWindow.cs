@@ -688,6 +688,9 @@ internal sealed partial class MainWindow : Window
         if (counted.Count != _leftOf)
             (_left, _leftOf, _leftFrom, _leftHad) = (new TimeLeft(), counted.Count, seconds, Math.Min(done, 0.999));
         var left = _left.Add(seconds - _leftFrom, (done - _leftHad) / (1 - _leftHad));
+        // All of them can't be done before one of them is.
+        if (left is not null && _groups.Max(group => group.LongestLeft) is { } one && one > left)
+            left = one;
         string count = Parts.T("{0} of {1}", finished, counted.Count);
         _status.Text = _running is { IsCancellationRequested: true } ? Parts.T("Stopping...") : _pause is { IsOn: true } ? $"{count} · {Parts.T("Paused")}" : left is { } time ? $"{count} · {Parts.T(TimeLeft.Say(time))}" : count;
         ShowOnTaskbarButton(done);

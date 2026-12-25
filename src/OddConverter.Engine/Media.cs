@@ -652,7 +652,7 @@ internal static partial class Media
                 foreach (var place in info.Details.Keys.Where(IsPlace).Concat(["location", "location-eng", "xyz"]).Distinct())
                     arguments.AddRange(["-metadata", place + "="]);
             }
-            else if (isMp4 && !info.Details.ContainsKey("location") && info.Details.GetValueOrDefault(Apple + "location.ISO6709") is { } where)
+            else if ((isMp4 || target.Kind == Kind.Video) && !info.Details.ContainsKey("location") && info.Details.GetValueOrDefault(Apple + "location.ISO6709") is { } where)
             {
                 arguments.AddRange(["-metadata", "location=" + where]); // where everything else looks for it
             }

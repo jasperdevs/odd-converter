@@ -130,27 +130,29 @@ internal static partial class PdfReader
     private static (string[], Message?) ToPdf(Source source, Options options, Action<double> progress, CancellationToken stop)
     {
         using var file = new SafeFile(Conversion.FolderOf(source, options), ".pdf");
+        Message? note = null;
         bool isSmaller = options.Quality == Quality.Small || options.ExactQuality is not null || options.MaxBytes is not null;
         if (options.Pages is null && options.Edit.Turn == 0)
             File.WriteAllBytes(file.Path, Images.ReadFile(source.Path));
         else
             Put([(source.Path, options.Pages, options.Edit.Turn)], file.Path, done => progress(isSmaller ? done * 0.3 : done), stop);
         if (isSmaller)
-            Shrink(file.Path, options, progress, stop);
+            note = Shrink(file.Path, options, progress, stop);
         if (options.Pages is null && options.Edit.Turn == 0 && new FileInfo(file.Path).Length > source.Size * 0.98)
             throw NothingToDoException.NotSmaller(source, options);
-        return ([file.Keep(source, options, ".pdf", stop)], null);
+        return ([file.Keep(source, options, ".pdf", stop)], note);
     }
 
     /// <summary>The pictures in it lose what nobody sees. When it has to fit into a size, they lose more until it does.</summary>
-    internal static void Shrink(string path, Options options, Action<double> progress, CancellationToken stop)
+    /// <returns>That it can be seen, if it can.</returns>
+    internal static Message? Shrink(string path, Options options, Action<double> progress, CancellationToken stop)
     {
         var bytes = File.ReadAllBytes(path);
         (int Dots, int Quality)[] steps = options.MaxBytes is null ? options.ExactQuality is { } exact ? [(exact < 50 ? 96 : 150, exact)] : [(150, 62), (110, 50)] : [(200, 78), (150, 68), (120, 58), (96, 48), (72, 38), (50, 30)];
         for (int i = 0; i < steps.Length; i++)
         {
             if (bytes.Length <= options.MaxBytes)
-                return;
+                return null;
             double from = 0.3 + 0.65 * i / steps.Length, share = 0.65 / steps.Length;
             byte[] file = Make(steps[i].Dots, steps[i].Quality, new Watching(done => progress(from + share * done)));
             if (options.MaxBytes is { } most ? file.Length > most : file.Length > bytes.Length * 0.8 && i < steps.Length - 1)
@@ -160,7 +162,7 @@ internal static partial class PdfReader
                 file = better;
             if (file.Length < bytes.Length)
                 File.WriteAllBytes(path, file);
-            return;
+            return options.MaxBytes is not null && steps[i].Dots < 150 ? new("Its pictures are less sharp, so that it fits.") : null;
         }
 
         throw new ConversionException(Problems.TooSmall);

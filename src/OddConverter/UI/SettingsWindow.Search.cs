@@ -32,6 +32,7 @@ public sealed partial class SettingsWindow
         ["Leave out what is there already"] = ["overwrite", "replace", "skip", "duplicate"],
         ["Show in the right-click menu"] = ["context menu", "menu", "Explorer", "Finder"],
         ["Use in the terminal"] = ["command", "CLI", "PowerShell", "PATH"],
+        ["UI scale"] = ["font size", "text size", "zoom", "bigger", "larger", "magnify"],
         ["Tell me"] = ["notification", "alert"],
     };
 

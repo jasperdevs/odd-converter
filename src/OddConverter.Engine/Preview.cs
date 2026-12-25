@@ -9,6 +9,9 @@ public readonly record struct Guess(long Bytes, bool IsExact)
     /// <summary>How large the picture will be in pixels, if that is not like the original.</summary>
     public (int Width, int Height)? Pixels { get; init; }
 
+    /// <summary>Whether another size was asked for, and it stays as large as it was, since nothing is enlarged.</summary>
+    public bool KeepsPixels { get; init; }
+
     /// <summary>How many pictures a second a video will have, if they become fewer.</summary>
     public double? Fps { get; init; }
 
@@ -212,7 +215,7 @@ public static class Preview
             }
 
             var (files, note) = Conversion.Convert(source, target, options, _ => { }, stop);
-            return new(files.Sum(file => new FileInfo(file).Length), true) { Pixels = NewPixels(files), Note = note };
+            return new(files.Sum(file => new FileInfo(file).Length), true) { Pixels = NewPixels(files), Note = note, KeepsPixels = NewPixels(files) is { } now && now == PixelsOf(source.Path, source.Format) };
         }
 
         if (!Ffmpeg.IsReady)
@@ -237,7 +240,7 @@ public static class Preview
                 about = files.Sum(file => new FileInfo(file).Length);
             }
 
-            return new(about, false) { Note = Media.BeginsEarlier(options.Edit.Start, begins), Pixels = turned == info.Video.Shown ? null : turned };
+            return new(about, false) { Note = Media.BeginsEarlier(options.Edit.Start, begins), Pixels = turned == info.Video.Shown && options.KeepsSize ? null : turned, KeepsPixels = turned == info.Video.Shown };
         }
 
         var again = target.Kind == Kind.Video && info.Video is not null ? Media.Again(source, info with { Length = length }, target, options) : null;
@@ -274,19 +277,20 @@ public static class Preview
                     Plan(true);
             }
 
-            return new((long)Math.Min(size, most), false) { Pixels = pixels, Fps = fewer, Note = again };
+            return new((long)Math.Min(size, most), false) { Pixels = pixels, Fps = fewer, Note = again, KeepsPixels = pixels is not null && pixels == info.Video?.Shown };
         }
 
         void Plan(bool isTooLarge)
         {
             var (width, height, fps) = Media.Plan(source, info with { Length = length }, target, options, isTooLarge);
-            pixels = (width, height) == info.Video!.Shown ? null : (width, height);
-            fewer = fps;
+            // Who asks for a size or for more pictures has to see it when nothing comes of that.
+            pixels = (width, height) == info.Video!.Shown && options.KeepsSize ? null : (width, height);
+            fewer = fps ?? (options.Fps is null ? null : info.Video.Fps);
         }
 
         (int, int)? NewPixels(string[] files) =>
             files.Length == 1 && target.Kind == Kind.Picture && target != Formats.Ico && !options.KeepPicture && source.Format.Kind is Kind.Picture or Kind.Video
-            && PixelsOf(files[0], target) is { } now && now != PixelsOf(source.Path, source.Format) ? now : null;
+            && PixelsOf(files[0], target) is { } now && (!options.KeepsSize || now != PixelsOf(source.Path, source.Format)) ? now : null;
 
         // A GIF has its first picture whole and of the others only what changed, so one alone says how to count the rest.
         Guess? Moving()
