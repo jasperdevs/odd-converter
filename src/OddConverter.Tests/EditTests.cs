@@ -465,8 +465,36 @@ public sealed class EditTests(Samples samples)
     }
 
     [Theory]
-    [InlineData("Contract", "Tickets", 2, "Contract + Tickets"), InlineData("Page 1", "Page 9", 9, "Page 1 - Page 9"), InlineData("scan", "scan", 3, "scan + 2")]
+    [InlineData("Contract", "Tickets", 2, "Contract + Tickets"), InlineData("Page 1", "Page 9", 9, "Page 1 - Page 9"), InlineData("scan", "scan", 3, "scan + 2"), InlineData("Logo", "DSC_101", 4, "Logo + 3")]
     public void Files_that_become_one_say_what_is_in_it(string first, string last, int count, string name) => Assert.Equal(name, Names.Together(first, last, count));
+
+    [Fact]
+    public void A_picture_of_a_video_can_have_any_format_and_is_as_high_as_someone_says()
+    {
+        var video = MediaInfo.Read(samples["large.mkv"], Stop).Video!.Shown;
+        foreach (var target in new[] { Formats.Png, Formats.Jpg, Formats.WebP, Formats.Tiff })
+            Assert.Equal(video, Preview.PixelsOf(Make("large.mkv", target, new Options { Quality = Quality.Best }).Files[0], target));
+        Make("large.mkv", Formats.Png, new Options { MaxBytes = 100_000_000 });
+        var small = Preview.PixelsOf(Make("large.mkv", Formats.Png, new Options { MaxPixels = 120 }).Files[0], Formats.Png)!.Value;
+        Assert.Equal(120, Math.Min(small.Width, small.Height));
+        Assert.Equal((double)video.Width / video.Height, (double)small.Width / small.Height, 0.02);
+    }
+
+    [Fact]
+    public async Task What_was_converted_before_is_left_out_also_in_the_same_format()
+    {
+        string folder = samples.Empty(), photo = Path.Combine(folder, "photo.jpg");
+        File.Copy(samples["photo.jpg"], photo);
+        Job Again() => new(Source.Open(photo), Formats.Jpg, new Options { SkipExisting = true, MaxPixels = 200 });
+        var first = Again();
+        Assert.Null(Conversion.WhyLeft(first));
+        await Conversion.RunAsync([first], stop: Stop);
+        Assert.Equal(State.Done, first.State);
+        var second = Again();
+        Assert.Equal(NothingToDoException.IsThere, Conversion.WhyLeft(second));
+        await Conversion.RunAsync([second], stop: Stop);
+        Assert.Equal((State.Skipped, 2), (second.State, Directory.GetFiles(folder).Length));
+    }
 
     [Fact]
     public async Task A_pause_holds_everything_and_then_it_goes_on()

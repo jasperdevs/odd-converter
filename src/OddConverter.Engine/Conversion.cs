@@ -432,10 +432,12 @@ public static class Conversion
         };
     }
 
-    /// <summary>Why nothing is made of a file that has the format already, or null if something is.</summary>
+    /// <summary>Why nothing is made of a file that has the format already, or was converted before. Null if something is.</summary>
     public static Message? WhyLeft(Job job)
     {
         var (source, target, options) = (job.Source, job.Target, job.Options);
+        if (options.SkipExisting && !job.IsPart && HasResult(job))
+            return NothingToDoException.IsThere;
         if (!options.LeaveSame || source.Format != target || job.IsPart)
             return null;
         if (target.Kind != Kind.Video)
@@ -447,8 +449,11 @@ public static class Conversion
     {
         string path = Path.Combine(FolderOf(job.Source, job.Options), job.Options.NameFor(job.Source));
         string file = path + (job.Options.FileName is { } own ? Path.GetExtension(own) : job.Target.Extension);
+        // The name of the original is taken by itself, so the result has a number.
+        if (file.Equals(job.Source.Path, StringComparison.OrdinalIgnoreCase))
+            return File.Exists($"{path} (2){Path.GetExtension(file)}");
         // What has many pages became a folder.
-        return File.Exists(file) && !file.Equals(job.Source.Path, StringComparison.OrdinalIgnoreCase) || Directory.Exists(path);
+        return File.Exists(file) || Directory.Exists(path);
     }
 
     /// <summary>Whether someone only wants it to be small enough, and it is.</summary>

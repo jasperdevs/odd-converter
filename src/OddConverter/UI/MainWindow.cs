@@ -32,7 +32,7 @@ internal sealed partial class MainWindow : Window
     private readonly Border _dropping = new() { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private readonly List<(string Path, Message Reason)> _leftOut = [];
-    private bool _showsAllLeftOut, _isStopped, _removesLocation = Preferences.Current.RemoveLocation;
+    private bool _showsAllLeftOut, _isStopped, _removesLocation = Preferences.Current.RemoveLocation, _skipsExisting = Preferences.Current.SkipExisting;
     private int _presets = Preferences.Current.Presets.Count;
     private Task _work = Task.CompletedTask;
     private readonly Thumbnails _small;
@@ -147,9 +147,9 @@ internal sealed partial class MainWindow : Window
     /// <summary>Shows what was changed in the settings.</summary>
     private void Follow(bool keepsDone)
     {
-        if (_removesLocation != Preferences.Current.RemoveLocation || _presets != Preferences.Current.Presets.Count)
+        if (_removesLocation != Preferences.Current.RemoveLocation || _skipsExisting != Preferences.Current.SkipExisting || _presets != Preferences.Current.Presets.Count)
         {
-            (_removesLocation, _presets) = (Preferences.Current.RemoveLocation, Preferences.Current.Presets.Count);
+            (_removesLocation, _skipsExisting, _presets) = (Preferences.Current.RemoveLocation, Preferences.Current.SkipExisting, Preferences.Current.Presets.Count);
             foreach (var group in _groups)
                 group.Rebuild();
         }
@@ -660,13 +660,18 @@ internal sealed partial class MainWindow : Window
             return;
         _wasConverted = true;
         Follow(keepsDone: true);
+        FileGroup? failed = null;
         foreach (var group in _groups)
         {
             group.Lock(false);
             group.IsNext = false;
             group.Update();
-            group.ShowFailedFirst();
+            if (group.ShowFailedFirst())
+                failed ??= group;
         }
+
+        // Among many lists, nobody should have to look for it.
+        failed?.View.BringIntoView();
 
         ShowBottom();
         if (!running.IsCancellationRequested)
@@ -700,7 +705,7 @@ internal sealed partial class MainWindow : Window
         }
 
         // By how much work each is: one long video takes longer than a hundred photos.
-        var counted = _batch.Where(item => item.State != State.Stopped).ToList();
+        var counted = _batch.Where(item => item is { Job: not null, State: not State.Stopped }).ToList();
         double done = counted.Count == 0 ? 0 : counted.Sum(item => item.Job!.Weight * (item.State is State.Waiting ? 0 : item.State is State.Working ? item.Job.Progress : 1)) / counted.Sum(item => item.Job!.Weight);
         int finished = _batch.Count(item => item.State is State.Done or State.Failed or State.Skipped);
         _progress.Value = done;

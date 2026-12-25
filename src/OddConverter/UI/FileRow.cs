@@ -244,7 +244,10 @@ internal sealed class FileRow
         if (_moves is not null)
             _moves.Visibility = _isLocked ? Visibility.Hidden : Visibility.Visible;
         if (_target is not null)
-            _target.IsHitTestVisible = _target.Focusable = !_isLocked;
+        {
+            // Grey like the lists above. Windows would put a box around it if it was off.
+            (_target.IsHitTestVisible, _target.Focusable, _target.Opacity) = (!_isLocked, !_isLocked, _isLocked ? 0.4 : 1);
+        }
 
         // It keeps its place, so that nothing moves.
         static void Turn(Button button, bool on) => button.Opacity = (button.IsEnabled = on) ? 1 : 0;

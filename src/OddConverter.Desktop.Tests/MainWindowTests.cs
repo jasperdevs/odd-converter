@@ -300,6 +300,34 @@ public class MainWindowTests
     });
 
     [Fact]
+    public void The_way_that_was_chosen_comes_back_with_a_format_that_has_it() => With("Files", window =>
+    {
+        var group = window.Groups.First(group => group.Kind == Kind.Picture);
+        group.Choose(Formats.WebP);
+        group.ChooseWay(Services.Preset.Small.Name);
+        foreach (var between in new[] { Formats.Png, Formats.Tiff })
+        {
+            group.Choose(between);
+            Assert.NotEqual(Services.Preset.Small.Name, group.Chosen.Way);
+            group.Choose(Formats.WebP);
+            Assert.Equal(Services.Preset.Small.Name, group.Chosen.Way);
+        }
+    });
+
+    [Fact]
+    public void What_waits_can_not_become_something_else_while_others_are_converted() => With("Files", window =>
+    {
+        var group = window.Groups.First(group => group.Kind == Kind.Picture);
+        var item = group.Items[0];
+        var job = item.Job = group.JobFor(item, 1);
+        group.Lock(true);
+        group.ChooseTarget(item, Formats.Tiff);
+        Assert.Equal((job, null), (item.Job, item.Target));
+        group.Lock(false);
+        item.Job = null;
+    });
+
+    [Fact]
     public void No_locations_from_now_on_is_also_for_what_waits() => With("Files", window =>
     {
         var group = window.Groups.First(group => group.Kind == Kind.Picture);

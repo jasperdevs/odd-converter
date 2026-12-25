@@ -132,7 +132,11 @@ internal sealed class EditWindow : Window
                 _own = format == _usual ? null : format;
                 // Who paused it and now wants a picture wants this one.
                 if (TakesMoment && _bar is not null)
+                {
                     SetMoment(_bar.Position);
+                    _ = DrawAsync(); // at the end, it is one a little before
+                }
+
                 ShowTimes();
                 ShowCut();
                 Changed();
@@ -285,6 +289,11 @@ internal sealed class EditWindow : Window
     }
 
     /// <summary>The picture as it is turned now. While one is made, only the newest wish counts.</summary>
+    /// <summary>The moment to draw. Behind the last picture there is nothing.</summary>
+    private TimeSpan Shown => _bar is null || _about is null ? At : _bar.Position > Last ? Last : _bar.Position;
+
+    private TimeSpan Last => _about!.Length > TimeSpan.FromSeconds(0.1) ? _about.Length - TimeSpan.FromSeconds(0.1) : TimeSpan.Zero;
+
     private async Task DrawAsync()
     {
         if (_source.Format.Kind == Kind.Sound)
@@ -303,7 +312,7 @@ internal sealed class EditWindow : Window
                 _drawAgain = false;
                 bool isVideo = _source.Format.Kind == Kind.Video;
                 if (_original is null || isVideo || _source.Format == Formats.Pdf)
-                    _original = (await Preview.PictureAsync(_source, Pixels, _bar?.Position ?? At, _page, _closing.Token)).Png;
+                    _original = (await Preview.PictureAsync(_source, Pixels, Shown, _page, _closing.Token)).Png;
                 var turned = Edit with { Crop = null };
                 byte[] shown = _original;
                 if (turned.Turn != 0 || turned.Mirror)
@@ -416,10 +425,7 @@ internal sealed class EditWindow : Window
     /// <summary>The picture that is shown is the one that is taken.</summary>
     private void SetMoment(TimeSpan at)
     {
-        // Behind the last picture there is nothing.
-        var last = _about!.Length - TimeSpan.FromSeconds(0.1);
-        at = at > last ? last > TimeSpan.Zero ? last : TimeSpan.Zero : at;
-        Moment = at;
+        Moment = at > Last ? Last : at;
         ShowTimes();
         ShowCut();
         ChangedSoon();
@@ -728,6 +734,7 @@ internal sealed class EditWindow : Window
 
     private void Reset()
     {
+        StopPlaying(draws: false);
         (Edit, Moment, Pages) = (Edit.None, null, null);
         _isTyping = true;
         if (_pages is not null)
@@ -744,7 +751,12 @@ internal sealed class EditWindow : Window
         if (_shapes is not null)
             _shapes.SelectedIndex = 0;
         if (_bar is not null && _about is not null)
+        {
             _bar.Timeline = RecordingTimeline.Whole(_about.Length);
+            _bar.MoveTo(At);
+            ShowNow();
+        }
+
         ShowLength();
         ShowCrop();
         Changed(draw: true);

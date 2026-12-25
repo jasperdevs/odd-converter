@@ -154,10 +154,14 @@ internal static partial class Media
     /// <summary>The picture that someone chose, or the first one.</summary>
     private static (string[], Message?) ConvertToPicture(Source source, MediaInfo info, Format target, Options options, CancellationToken stop)
     {
+        var video = info.Video ?? throw new ConversionException("There is only sound in this file, and no picture.");
         using var folder = new TemporaryFolder();
         string picture = Path.Combine(folder.Path, "picture.png");
-        Frame(source, info.Video ?? throw new ConversionException("There is only sound in this file, and no picture."), options.Edit.Start, options.Edit, picture, stop);
-        var (files, note) = Images.Convert(Source.Open(picture), target, options with { Folder = Conversion.FolderOf(source, options), FileName = options.FileName ?? options.NameFor(source) + target.Extension, Edit = Edit.None, KeepDates = false }, _ => { }, stop);
+        Frame(source, video, options.Edit.Start, options.Edit, picture, stop);
+        // 720p is how high it is, as in the video, and not its longest side as in a photo.
+        if (options.MaxPixels is { } height && Preview.PixelsOf(picture, Formats.Png) is { } size && Math.Min(size.Width, size.Height) is var side)
+            options = options with { MaxPixels = side <= height ? null : (int)Math.Round((double)height * Math.Max(size.Width, size.Height) / side) };
+        var (files, note) = Images.Convert(Source.Open(picture), target, options with { Folder = Conversion.FolderOf(source, options), FileName = options.FileName ?? options.NameFor(source) + target.Extension, Edit = Edit.None, KeepDates = false, IsTaken = true }, _ => { }, stop);
         return (files, note);
     }
 

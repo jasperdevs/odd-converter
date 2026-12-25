@@ -227,7 +227,18 @@ internal sealed class FileGroup
     }
 
     /// <summary>What was chosen, for the format that is chosen now.</summary>
-    private void Fit() => _chosen = _chosen with { For = Key, To = Target.Id, Way = _wayWasChosen && Ways().Any(way => way.Name == _chosen.Way) ? _chosen.Way : Ways().FirstOrDefault()?.Name };
+    private void Fit()
+    {
+        // A PNG has no "Smaller file". Who only looks at that and goes back to WebP still wants it.
+        if (_wayWasChosen && _chosen.Way is not null && _chosen.Way != _fitted)
+            _wish = _chosen.Way;
+        var ways = Ways();
+        _chosen = _chosen with { For = Key, To = Target.Id, Way = (_wayWasChosen ? ways.FirstOrDefault(way => way.Name == _wish) : null)?.Name ?? ways.FirstOrDefault()?.Name };
+        _fitted = _chosen.Way == _wish ? null : _chosen.Way;
+    }
+
+    /// <summary>The way that someone chose, and the one that is there instead because the format doesn't have it.</summary>
+    private string? _wish, _fitted;
 
     /// <summary>The ways to make this format, the best for most people first.</summary>
     private IReadOnlyList<Preset> Ways() => Ways(Target, IsAgain, Items.Exists(item => item.Edit != Edit.None), Items.TrueForAll(IsEdited));
@@ -343,7 +354,7 @@ internal sealed class FileGroup
     private Preset? Way => Ways().FirstOrDefault(way => way.Name == _chosen.Way);
     private bool AsksSize => Way is { AsksSize: true };
 
-    private void ChooseWay(string name)
+    internal void ChooseWay(string name)
     {
         if (name == Own_)
             return;
@@ -365,6 +376,7 @@ internal sealed class FileGroup
         }
 
         _wayWasChosen = true;
+        (_wish, _fitted) = (null, null);
         if (name.StartsWith('=') && Own().FirstOrDefault(own => own.Name == name[1..]) is { } preset)
         {
             _chosen = preset with { For = Key };
@@ -377,6 +389,7 @@ internal sealed class FileGroup
         {
             // Another way instead of a preset begins without what the preset had.
             _chosen = (_chosen.Name is null ? _chosen : new Choices { To = _chosen.To, For = Key }) with { Way = name, Name = null, Quality = null, Bitrate = null };
+            _wish = name;
         }
 
         Again();
@@ -796,8 +809,16 @@ internal sealed class FileGroup
         return ways.Count == 0 || ways.Any(way => way.Name == _chosen.Way) ? null : Parts.T(ways[0].Name);
     }
 
-    private void ChooseTarget(FileItem item, Format target)
+    internal void ChooseTarget(FileItem item, Format target)
     {
+        // What is being converted, or waits for it, stays as it was. The list is grey then, but not every program looks for that.
+        if (_isLocked)
+        {
+            if (_shown.TryGetValue(item, out var shown))
+                shown.Update();
+            return;
+        }
+
         item.Target = target == Target ? null : target;
         item.Job = null;
         if (_shown.TryGetValue(item, out var row))
@@ -896,9 +917,12 @@ internal sealed class FileGroup
         var names = await Task.Run(() => Conversion.NamesOf(jobs));
         string name = names[jobs[0]];
         // Each has its own from the pattern, unless something else is called like that already.
-        bool isClear = count == 1 || pattern.Contains("{n", StringComparison.OrdinalIgnoreCase) || pattern.Contains("{date}", StringComparison.OrdinalIgnoreCase);
+        bool isClear = count == 1 || pattern.Contains("{n", StringComparison.OrdinalIgnoreCase) || !WithoutNumber(name).Equals(WithoutNumber(names[jobs[1]]), StringComparison.OrdinalIgnoreCase);
         _found = (pattern, first.Path, isClear ? name : $"{name}, {names[jobs[1]]}" + (count > 2 ? ", …" : ""));
     }
+
+    /// <summary>"Trip" of "Trip (2)".</summary>
+    private static string WithoutNumber(string name) => name.EndsWith(')') && name.LastIndexOf(" (", StringComparison.Ordinal) is > 0 and var at ? name[..at] : name;
 
     /// <summary>It came while others are converted, so it has to wait.</summary>
     public bool IsNext
@@ -929,7 +953,7 @@ internal sealed class FileGroup
             guessing.Token.ThrowIfCancellationRequested();
             SaySize($"{ByteSize.Show(all)} → …");
             // What has the format already stays as it is, and that is better known before.
-            var same = Items.Where(item => item.Source.Format == (item.Target ?? Target)).Select(item => (Item: item, Job: JobFor(item, 1))).ToList();
+            var same = Items.Select((item, i) => (Item: item, Job: JobFor(item, Counted.Number + i, Counted.Count))).Where(one => one.Item.Source.Format == one.Job.Target || one.Job.Options.SkipExisting).ToList();
             var left = await Task.Run(() => same.AsParallel().AsOrdered().WithDegreeOfParallelism(4).Select(one => (one.Item, Why: Conversion.WhyLeft(one.Job))).Where(one => one.Why is not null).ToList());
             guessing.Token.ThrowIfCancellationRequested();
             foreach (var (item, why) in left)
@@ -1073,13 +1097,15 @@ internal sealed class FileGroup
     }
 
     /// <summary>What did not work is what someone has to see.</summary>
-    public void ShowFailedFirst()
+    /// <returns>Whether there is one.</returns>
+    public bool ShowFailedFirst()
     {
         if (!Items.Exists(item => item.State == State.Failed))
-            return;
+            return false;
         var sorted = Items.OrderBy(item => item.State == State.Failed ? 0 : 1).ToList();
         Items.Clear();
         Items.AddRange(sorted);
         ShowRows();
+        return true;
     }
 }

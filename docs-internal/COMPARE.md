@@ -67,6 +67,8 @@ The order is a judgment. Nobody publishes good numbers. It follows what Smallpdf
 | Finding a button or a setting that does not exist by its name ("delete", "threads") | The search is for settings, and there are none for these |
 | Opening the settings during a conversion | The buttons there are "Pause" and "Cancel". A settings window that is open already works, and changes the next conversion |
 | The date and place of a video in a picture taken from it | A picture from the middle of it has another time. The file keeps the name of the video |
+| Settings and "Add files" as buttons while converting | Files can be dropped at any time. The place is for the progress and "Cancel" |
+| "It can't get that small" says how small it can get | Only trying would tell, and for a long video that takes as long as converting it |
 | The new name in each row before converting | The list says the first ones, and what is taken. The row says it afterwards |
 | Exact size of long videos before converting | It would take as long as converting. Three short parts are tried, and it says "about" |
 

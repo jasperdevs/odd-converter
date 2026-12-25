@@ -104,6 +104,9 @@ public sealed record Options
     /// <summary>Files that have a result with this name already are left out, so that a folder can be done again.</summary>
     public bool SkipExisting { get; init; }
 
+    /// <summary>The source is only a step on the way, such as a picture just taken from a video. So it is not there already.</summary>
+    internal bool IsTaken { get; init; }
+
     /// <summary>How results are called, with <c>{name}</c>, <c>{number}</c> and <c>{date}</c> in it. Null is like the original.</summary>
     public string? NamePattern { get; init; }
 

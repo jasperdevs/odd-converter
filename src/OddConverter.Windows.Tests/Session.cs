@@ -141,7 +141,7 @@ public class Session
         }
     }
 
-    private static T Usable<T>(T what) where T : FrameworkElement => what.IsEnabled ? what : throw new InvalidOperationException("it is grey");
+    private static T Usable<T>(T what) where T : FrameworkElement => what.IsEnabled && what.IsHitTestVisible ? what : throw new InvalidOperationException("it is grey");
 
     private static void Click(FrameworkElement what)
     {
@@ -208,7 +208,7 @@ public class Session
             answer.AppendLine($"== {(root as Window)?.Title ?? "a list that is open"} ({picture})");
             foreach (var one in Within<FrameworkElement>(root).Where(one => one.IsVisible && one.ActualWidth > 0))
             {
-                string off = one.IsEnabled ? "" : " (grey)";
+                string off = one.IsEnabled && one.IsHitTestVisible ? "" : " (grey)";
                 if (one is ComboBox list)
                     answer.AppendLine($"[list] {NameOf(list)} = {(list.SelectedItem is { } chosen ? TextOf(chosen) : "")}{off}   of: {string.Join(" | ", list.Items.Cast<object>().Select(TextOf))}");
                 else if (one is TextBox box)

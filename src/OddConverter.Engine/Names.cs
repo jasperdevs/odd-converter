@@ -43,9 +43,12 @@ public static partial class Names
         return name.Length == 0 ? own : name;
     }
 
-    /// <summary>What two files are called as one, "Contract + Tickets", and what more of them are, "Page 1 - Page 9".</summary>
+    /// <summary>What two files are called as one, "Contract + Tickets", and what more of them are, "Page 1 - Page 9", or "Logo + 3".</summary>
     internal static string Together(string first, string last, int count) =>
-        first == last || first.Length + last.Length > 120 ? $"{first} + {count - 1}" : count == 2 ? $"{first} + {last}" : $"{first} - {last}";
+        first == last || first.Length + last.Length > 120 || count > 2 && !Numbers().Replace(first, "").Equals(Numbers().Replace(last, ""), StringComparison.OrdinalIgnoreCase) ? $"{first} + {count - 1}"
+        : count == 2 ? $"{first} + {last}" : $"{first} - {last}";
+
+    [GeneratedRegex(@"\d+")] private static partial Regex Numbers();
 
     /// <summary>When a photo was taken, or else when the file was last changed.</summary>
     private static DateTime DateOf(Source source)

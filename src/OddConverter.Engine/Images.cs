@@ -59,7 +59,7 @@ internal static class Images
                 note ??= new("{0} can't be see-through. The background is white.", target.Name);
             var bytes = Encode(pages[0], target, options, stop);
             progress(0.9);
-            if (source.Format == target && bytes.Length >= source.Size && options is { KeepsSize: true, RemoveLocation: false, RemoveDetails: false } && options.Edit == Edit.None)
+            if (source.Format == target && bytes.Length >= source.Size && options is { IsTaken: false, KeepsSize: true, RemoveLocation: false, RemoveDetails: false } && options.Edit == Edit.None)
                 throw NothingToDoException.NotSmaller(source, options);
             return ([Save(bytes, source, target, options, stop)], note);
         }
