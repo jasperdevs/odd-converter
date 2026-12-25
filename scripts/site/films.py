@@ -4,7 +4,7 @@
     ODDCONVERTER_SITE_FILMS=<folder> …SiteFilms          the app converts them, and saves how that looks
     python scripts/site/films.py <folder> <ffmpeg> [film…]
 
-What it adds is what a Mac adds: what shines through the glass, the buttons of the window, its shadow, and the mouse. And
+What it adds is what a Mac adds: grey where the glass is, the buttons of the window, its shadow, and the mouse. And
 the ground, and the files that are dropped. .github/workflows/films.yml does all of it on a Mac, with the letters of
 Apple. Needs Pillow, numpy, fonttools and brotli.
 """
@@ -18,7 +18,7 @@ from io import BytesIO
 from pathlib import Path
 
 from fontTools.ttLib import TTFont
-from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
 FOLDER, FFMPEG, ONLY = Path(sys.argv[1]), sys.argv[2], sys.argv[3:]
@@ -71,14 +71,14 @@ def rounded(picture, radius):
     return mask.resize(picture.size, Image.Resampling.LANCZOS)
 
 
-def glass(back, at, areas, radius):
-    """What a Mac shows where a picture has a hole for its glass: what lies behind, blurred and darker."""
+GLASS, MENU = (38, 39, 43), (47, 47, 49)  # What a picture has where a Mac has its glass: one dark grey, never a color.
+
+
+def glass(back, at, areas, color):
     for area in areas:
-        x, y, width, height = (round(area[key]) for key in ("X", "Y", "Width", "Height"))
-        x, y, room = x + round(at[0]), y + round(at[1]), radius * 3
-        behind = back.crop((x - room, y - room, x + width + room, y + height + room)).filter(ImageFilter.GaussianBlur(radius)).crop((room, room, room + width, room + height))
-        behind = Image.blend(ImageEnhance.Color(behind).enhance(1.5), Image.new("RGB", behind.size, (30, 30, 32)), 0.58)
-        back.paste(behind, (x, y), rounded(behind, area["Radius"]))
+        size = round(area["Width"]), round(area["Height"])
+        shown = Image.new("RGB", size, color)
+        back.paste(shown, (round(area["X"] + at[0]), round(area["Y"] + at[1])), rounded(shown, area["Radius"]))
 
 
 def on_mac(back, picture, at, areas, unit, lights=True):
@@ -86,7 +86,7 @@ def on_mac(back, picture, at, areas, unit, lights=True):
     at = (round(at[0]), round(at[1]))
     box = (*at, at[0] + picture.width, at[1] + picture.height)
     whole = back.copy()
-    glass(whole, at, areas, round(30 * unit))
+    glass(whole, at, areas, GLASS)
     window = whole.crop(box).convert("RGBA")
     window.alpha_composite(picture)
     draw = ImageDraw.Draw(window)
@@ -161,7 +161,7 @@ class Film:
             shade = Image.new("L", shown.size)
             ImageDraw.Draw(shade).rounded_rectangle((at[0] + area["X"], at[1] + area["Y"] + 8, at[0] + area["X"] + area["Width"], at[1] + area["Y"] + area["Height"] + 8), area["Radius"], fill=110)
             shown.paste((0, 0, 0), (0, 0), shade.filter(ImageFilter.GaussianBlur(16)))
-        glass(shown, at, areas, 24)
+        glass(shown, at, areas, MENU)
         layer = shown.convert("RGBA")
         layer.alpha_composite(picture, at)
         return layer.convert("RGB")
@@ -273,26 +273,39 @@ def play(folder, name):
     film.save()
 
 
-def taken(film, name):
-    """What scripts/site/mac.sh took of the screen of a Mac."""
-    film.base = Image.open(FOLDER / f"{name}.png").convert("RGB").resize((film.width, film.height), Image.Resampling.LANCZOS)
-    film.origin, film.scale = (0, 0), film.width / 900
+def taken(film, name, zoom, corner):
+    """The windows that scripts/site/mac.sh took of the screen of a Mac, from the back to the front."""
+    film.origin, film.scale = (-corner[0] * zoom, -corner[1] * zoom), zoom
+    shown = desktop(film.width, film.height).copy()
+    for window in json.loads((FOLDER / f"{name}.json").read_text())["windows"]:
+        picture = Image.open(FOLDER / window["file"]).convert("RGBA").resize((round(window["width"] * zoom), round(window["height"] * zoom)), Image.Resampling.LANCZOS)
+        whole = Image.new("RGBA", picture.size, (*GLASS, 255))
+        whole.alpha_composite(picture)
+        there = picture.getchannel("A").point(lambda alpha: min(255, alpha * 2))  # glass is a little see-through
+        x, y = map(round, film.place(window["x"], window["y"]))
+        shade = Image.new("L", shown.size)
+        shade.paste(there, (x, y + round(film.width / 90)))
+        shown.paste((0, 0, 0), (0, 0), shade.filter(ImageFilter.GaussianBlur(film.width / 52)).point(lambda alpha: round(alpha * 0.45)))
+        shown.paste(whole.convert("RGB"), (x, y), there)
+    film.base = shown
 
 
-FINDER = {"file": (330, 230), "actions": (420, 400), "entry": (640, 400)}  # in the 900 x 600 that mac.sh takes
+# On the screen of mac.sh: a photo, "Quick Actions" in the menu, and "Convert with OddConverter" beside it.
+FINDER = {"photo": (370, 215), "actions": (420, 640), "entry": (720, 640)}
 
 
 def menu():
     """The menu of Finder, and then what OddConverter shows."""
     film = Film("menu")
-    taken(film, "finder-files")
+    zoom, corner = 1.12, (30, 40)
+    taken(film, "finder-files", zoom, corner)
     film.hold(0.5)
-    film.move(film.place(*FINDER["file"]), 0.7)
+    film.move(film.place(*FINDER["photo"]), 0.7)
     film.click()
-    taken(film, "finder-menu")
+    taken(film, "finder-menu", zoom, corner)
     film.hold(0.2)
     film.move(film.place(*FINDER["actions"]), 0.6)
-    taken(film, "finder-actions")
+    taken(film, "finder-actions", zoom, corner)
     film.hold(0.2)
     film.move(film.place(*FINDER["entry"]), 0.6)
     film.still = len(film.frames) - 1
@@ -310,19 +323,20 @@ def commands():
     """The terminal of a Mac, while oddconverter works in it."""
     film = Film("commands")
     film.pointer = False
-    for file in sorted(FOLDER.glob("terminal-*.png")):
-        taken(film, file.stem)
-        film.hold(0.6 if file.stem.endswith("done") else 0.06 if file.stem.endswith("typed") else 0.25)
+    files = sorted(FOLDER.glob("terminal-*.json"))
+    times = [json.loads(file.read_text())["time"] for file in files]
+    window = json.loads(files[0].read_text())["windows"][-1]
+    zoom = min(1040 / window["width"], 700 / window["height"])
+    corner = (window["x"] + (window["width"] - film.width / zoom) / 2, window["y"] + (window["height"] - film.height / zoom) / 2)
+    for file, begin, end in zip(files, times, [*times[1:], times[-1] + 1.5]):
+        taken(film, file.stem, zoom, corner)
+        film.hold(min(end - begin, 0.5) if end != times[-1] + 1.5 else 1.5)
     film.still = len(film.frames) - 1
-    film.hold(2)
     film.save()
 
 
 if __name__ == "__main__":
-    if ONLY == ["ground"]:
-        desktop(1800, 1200).save(FOLDER / "ground.png")
-        sys.exit()
-    drawn_films = {name: film for name, film, needs in (("menu", menu, "finder-actions.png"), ("commands", commands, "terminal-00-typed.png")) if (FOLDER / needs).exists()}
-    names = ONLY or [path.stem for path in FOLDER.glob("*.json") if (FOLDER / f"{path.stem}-files.png").exists() and path.stem not in ("menu", "dark") or path.stem == "location"] + list(drawn_films)
+    drawn_films = {name: film for name, film, needs in (("menu", menu, "finder-actions.json"), ("commands", commands, "terminal-000.json")) if (FOLDER / needs).exists()}
+    names = ONLY or [path.stem for path in FOLDER.glob("*.json") if (FOLDER / f"{path.stem}-files.png").exists() and path.stem not in ("menu", "three") or path.stem == "location"] + list(drawn_films)
     for name in names:
         drawn_films[name]() if name in drawn_films else play(FOLDER, name)

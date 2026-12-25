@@ -41,7 +41,6 @@ jobs:
           ODDCONVERTER_FFMPEG="$ffmpeg" ODDCONVERTER_SITE_FILMS="$PWD/films" src/OddConverter.Desktop.Tests/bin/Debug/net9.0/OddConverter.Desktop.Tests -class OddConverter.Desktop.Tests.SiteFilms
       - name: Finder and the terminal
         run: |
-          python scripts/site/films.py films "$ODDCONVERTER_FFMPEG" ground
           dotnet build src/OddConverter.Desktop -v q -nologo
           bash scripts/site/mac.sh src/OddConverter.Desktop/bin/Debug/net9.0/OddConverter films
       - name: Films
@@ -58,8 +57,5 @@ jobs:
         with:
           name: Taken
           path: |
-            films/finder-*.png
-            films/terminal-*.png
-            films/menu*
-            films/three*
-            films/hero*
+            films/*.png
+            films/*.json

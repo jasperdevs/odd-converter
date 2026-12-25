@@ -1,6 +1,7 @@
 using System.IO;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Media;
 using OddSnap.Toolkit;
 
 namespace OddSnap;
@@ -44,5 +45,10 @@ public partial class App
             return;
         Current.Resources[Look.OutlineKey] = Look.Outline;
         Theme.ApplyTo(Current.Resources);
+        if (SystemLook.IsMac) // as the menu that a Mac has itself, and OddSnap with it
+        {
+            Current.Resources["NavSelectedBrush"] = new SolidColorBrush(Theme.AccentFill);
+            Current.Resources["NavSelectedTextBrush"] = new SolidColorBrush(SystemLook.On(Theme.AccentFill));
+        }
     }
 }

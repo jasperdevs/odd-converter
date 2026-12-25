@@ -92,6 +92,7 @@ internal static class AppThread
         LocalizationService.ForgetLanguages();
         Quiet.Glass = glass ?? (mac ? GlassKind.Liquid : GlassKind.None);
         Quiet.IsDark = dark;
+        OddConverter.UI.TitleBar.HasSidebarToTheEdge = true;
         Quiet.Accent = mac ? System.Drawing.Color.FromArgb(0, 122, 255) : System.Drawing.Color.FromArgb(0x35, 0x84, 0xE4);
         if (isNew)
         {
@@ -116,7 +117,7 @@ internal static class AppThread
         using var picture = Draw(window.Surface!, scale, out _);
         // What the system has behind the glass: here one color, which shows where the glass is.
         using (var canvas = new SKCanvas(picture))
-        using (var behind = new SKPaint { Color = SystemLook.IsDark ? new SKColor(0x54, 0x2C, 0x1C) : new SKColor(0xF6, 0xDD, 0xD0), BlendMode = SKBlendMode.DstOver })
+        using (var behind = new SKPaint { Color = SystemLook.IsDark ? new SKColor(0x26, 0x27, 0x2B) : new SKColor(0xEC, 0xEC, 0xEE), BlendMode = SKBlendMode.DstOver })
             canvas.DrawRect(new SKRect(0, 0, picture.Width, picture.Height), behind);
         using var file = File.Create(Path.Combine(folder, name + ".png"));
         picture.Encode(file, SKEncodedImageFormat.Png, 100);

@@ -114,6 +114,8 @@ public class ServiceTests
             Environment.SetEnvironmentVariable("SHELL", shell);
             try
             {
+                if (OperatingSystem.IsMacOS())
+                    read = read.Replace("shrc", "profile", StringComparison.Ordinal); // a terminal there is a login
                 string own = Path.Combine(folder, read);
                 Directory.CreateDirectory(Path.GetDirectoryName(own)!);
                 File.WriteAllText(own, "alias ll='ls -l'"); // without a line end, as some have it
@@ -121,7 +123,7 @@ public class ServiceTests
                 TerminalCommand.MakeCommand(); // what the first start does, without touching the file of the shell
                 Assert.False(TerminalCommand.IsOn);
                 Assert.Equal("alias ll='ls -l'", File.ReadAllText(own));
-                Assert.Equal("~/" + (OperatingSystem.IsMacOS() ? read.Replace("shrc", "profile", StringComparison.Ordinal) : read), TerminalCommand.Question?.Replace('\\', '/'));
+                Assert.Equal("~/" + read, TerminalCommand.Question?.Replace('\\', '/'));
                 Assert.True(TerminalCommand.TrySet(true));
                 Assert.True(TerminalCommand.TrySet(true));
                 Assert.True(TerminalCommand.IsOn);

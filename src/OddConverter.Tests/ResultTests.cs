@@ -135,6 +135,7 @@ public sealed class ResultTests(Samples samples)
     [Fact]
     public void Jpeg_xl_has_the_right_colors_with_a_rare_profile()
     {
+        List<string> wrong = [];
         foreach (var profile in new[] { ColorProfiles.ColorMatchRGB, ColorProfiles.AppleRGB, ColorProfiles.AdobeRGB1998, ColorProfiles.SRGB })
         {
             string png = Path.Combine(samples.Empty(), "color.png");
@@ -146,9 +147,11 @@ public sealed class ResultTests(Samples samples)
 
             string back = Done(Done(png, Formats.Jxl).Files[0], Formats.Png).Files[0];
             var (before, after) = (Seen(png), Seen(back));
-            for (int i = 0; i < 3; i++)
-                Assert.True(Math.Abs(before[i] - after[i]) < 5 * 257, $"{profile.Description}: {string.Join(',', before)} became {string.Join(',', after)}");
+            if (Enumerable.Range(0, 3).Any(i => Math.Abs(before[i] - after[i]) >= 5 * 257))
+                wrong.Add($"{profile.Description}: {string.Join(',', before)} became {string.Join(',', after)}");
         }
+
+        Assert.Empty(wrong);
 
         static ushort[] Seen(string path)
         {

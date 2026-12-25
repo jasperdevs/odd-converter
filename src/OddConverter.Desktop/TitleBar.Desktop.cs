@@ -15,6 +15,9 @@ internal static class TitleBar
     /// <summary>Since macOS 26 windows with a toolbar have a tall one.</summary>
     public static double Height => !SystemLook.IsMac ? 46 : OddSnapWindowChrome.HasTallTitleBar ? 52 : 40;
 
+    /// <summary>Only macOS 26 has it as a panel with some room around it. Pictures always have it like this.</summary>
+    internal static bool HasSidebarToTheEdge { get; set; } = OperatingSystem.IsMacOSVersionAtLeast(27);
+
     /// <summary>What the red, yellow and green button take.</summary>
     public static double Buttons => OddSnapWindowChrome.HasTallTitleBar ? 86 : 78;
 
@@ -64,7 +67,7 @@ public sealed partial class SettingsWindow
     {
         TitleBar.Extend(this);
         var glass = Desktop.Current.Glass;
-        bool panel = glass == GlassKind.Liquid && !OperatingSystem.IsMacOSVersionAtLeast(27);
+        bool panel = glass == GlassKind.Liquid && !TitleBar.HasSidebarToTheEdge;
         SidebarPane.SetResourceReference(Border.BackgroundProperty, "SidebarBackgroundBrush");
         SidebarPane.CornerRadius = new CornerRadius(panel ? 18 : 0);
         SidebarPane.Margin = new Thickness(panel ? 8 : 0);
