@@ -44,7 +44,7 @@ internal static class Scenes
             return window;
         window.Add(name switch
         {
-            "Files" => [Photo(folder, "Holiday 01.jpg", 900), Photo(folder, "Holiday 02.jpg", 700), Photo(folder, "Screenshot.png", 800), Film(folder, "Birthday party.mov", 84), Film(folder, "A very long name of a video that somebody downloaded from somewhere, final version (2).mkv", 612), Text(folder, "Budget.csv", "Month;Rent\nMay;800\n")],
+            "Files" => [Photo(folder, "Holiday 01.jpg", 900), Photo(folder, "Holiday 02.jpg", 700), Photo(folder, "Recipe.png", 800), Film(folder, "Birthday party.mov", 84), Film(folder, "A very long name of a video that somebody downloaded from somewhere, final version (2).mkv", 612), Text(folder, "Budget.csv", "Month;Rent\nMay;800\n")],
             "Options" => [Film(folder, "Birthday party.mov", 84), Photo(folder, "Holiday 01.jpg", 900)],
             "Damaged" => [Photo(folder, "Holiday 01.jpg", 900), Text(folder, "Notes.xyz", "?"), Text(folder, "Empty.jpg", "")],
             _ => [Photo(folder, "Holiday 01.jpg", 900), Photo(folder, "Photo ελληνικά 日本.jpg", 700), Text(folder, "Broken.jpg", "\u00FF\u00D8\u00FF\u00E0 this is no picture"), Photo(folder, "Small.png", 200)],

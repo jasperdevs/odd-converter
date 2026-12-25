@@ -7,6 +7,8 @@ using System.Windows.Threading;
 using OddConverter.Services;
 using OddConverter.WindowTests;
 using OddSnap;
+using OddSnap.Presentation;
+using OddSnap.UI;
 using Xunit;
 using Theme = OddSnap.Presentation.Theme;
 
@@ -46,32 +48,61 @@ public class WindowLookTests
 
     [Theory]
     [MemberData(nameof(All))]
-    public void Opens(string name, bool dark)
+    public void Opens(string name, bool dark) => On(() => Show(name, dark, dark ? "dark" : "light"));
+
+    [Theory]
+    [InlineData("Files")]
+    [InlineData("Done")]
+    [InlineData("Settings")]
+    [InlineData("About")]
+    [InlineData("Sure")]
+    public void Opens_in_a_contrast_theme_and_as_large_as_it_gets(string name) => On(() =>
+    {
+        var none = Theme.ReadContrast;
+        try
+        {
+            // The colors of "Night sky" in Windows.
+            Theme.ReadContrast = () => new ContrastPalette(Colors.Black, Colors.White, Color.FromRgb(0xD6, 0xB4, 0xFD), Color.FromRgb(0x2B, 0x2B, 0x2B), Color.FromRgb(0x80, 0x80, 0xFF), Color.FromRgb(0xA6, 0xA6, 0xA6), Colors.Black, Color.FromRgb(0xFF, 0xEE, 0x32));
+            Theme.Refresh();
+            Show(name, true, "contrast");
+        }
+        finally
+        {
+            Theme.ReadContrast = none;
+            Theme.Refresh();
+        }
+
+        try
+        {
+            UiScale.Set(2);
+            Show(name, false, "large");
+        }
+        finally
+        {
+            UiScale.Set(1);
+        }
+    });
+
+    private static void On(Action action)
     {
         Exception? problem = null;
         Windows.Value.Invoke(() =>
         {
-            try
-            {
-                Show(name, dark);
-            }
-            catch (Exception ex)
-            {
-                problem = ex;
-            }
+            try { action(); }
+            catch (Exception ex) { problem = ex; }
         });
         if (problem is not null)
             ExceptionDispatchInfo.Throw(problem);
     }
 
-    private static void Show(string name, bool dark)
+    private static void Show(string name, bool dark, string look)
     {
         SetTheme(dark);
         var window = Scenes.Open(name, WaitFor);
         WaitFor(() => window.IsLoaded);
         Pump(300);
         if (Environment.GetEnvironmentVariable("ODDCONVERTER_TEST_PICTURES") is { Length: > 0 } folder)
-            Save(window, Path.Combine(folder, $"windows-{(dark ? "dark" : "light")}-{name}.png"), 1.5);
+            Save(window, Path.Combine(folder, $"windows-{look}-{name}.png"), 1.5);
         Assert.True(window.IsVisible);
         window.Close();
         Pump(20);

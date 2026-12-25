@@ -11,6 +11,9 @@ on:
 permissions:
   contents: read
 
+env:
+  PYTHONUTF8: 1
+
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
@@ -76,6 +79,13 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '9.0.x'
+
+      - name: Texts and translations
+        shell: bash
+        run: |
+          python scripts/texts/words.py
+          python scripts/texts/check.py
+          node site/scripts/check-locale.mjs
 
       - run: dotnet restore OddConverter.sln
 
