@@ -108,15 +108,18 @@ public sealed class FileTests(Samples samples)
         Put("letter.docx", "PK\x03\x04"u8.ToArray());
         Put("script.ts", "export const x: number = 1;\n"u8.ToArray());
         Put("._good.jpg", [0, 5, 0x16, 7, 0]);
+        Directory.CreateDirectory(Path.Combine(folder, "a folder"));
+        Put(Path.Combine("a folder", "inside.jpg"), File.ReadAllBytes(samples["photo.jpg"]));
         using var held = new FileStream(Path.Combine(folder, "locked.jpg"), FileMode.Open, FileAccess.Read, FileShare.None);
         var left = new Dictionary<string, Message>();
-        int others = 0;
+        IReadOnlyList<string> others = [];
         File.WriteAllText(Path.Combine(folder, "strange.xyz"), "?");
-        var found = Source.Find([folder], (path, reason) => left[Path.GetFileName(path)] = reason, others: (_, count) => others = count).ToList();
-        Assert.InRange(others, 1, 20);
+        var found = Source.Find([folder], (path, reason) => left[Path.GetFileName(path)] = reason, others: (_, names) => others = names).ToList();
+        Assert.Contains("strange.xyz", others);
         Assert.DoesNotContain("strange.xyz", left.Keys);
         Assert.Equal(["empty.jpg", "garbage.png", "locked.jpg"], left.Keys.Order());
         Assert.Contains("good.jpg", found.Select(source => source.Name));
+        Assert.Equal("inside.jpg", found[^1].Name); // what is in the folder itself comes first
         var (code, _, errors) = await CommandLineTests.Run(folder, "--to", "webp", "-o", samples.Empty());
         Assert.Equal(1, code);
         Assert.Contains("empty.jpg: The file is empty.", errors, StringComparison.Ordinal);

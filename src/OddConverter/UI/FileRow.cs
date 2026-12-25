@@ -157,7 +157,8 @@ internal sealed class FileRow
             (_left, _began) = (new TimeLeft(), seconds);
         _progress.Value = job.Progress;
         var left = _left.Add(seconds - _began, job.Progress);
-        string percent = $"{(int)(job.Progress * 100)}%";
+        // At the beginning of a long video, whole percents would look as if nothing happened.
+        string percent = job.Progress < 0.1 && seconds - _began > 3 ? (Math.Floor(job.Progress * 1000) / 1000).ToString("0.0%", System.Globalization.CultureInfo.CurrentCulture) : $"{(int)(job.Progress * 100)}%";
         _size.Text = left is { } time ? $"{percent} · {Parts.T(TimeLeft.Say(time))}" : percent;
     }
 

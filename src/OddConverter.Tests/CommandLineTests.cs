@@ -306,6 +306,21 @@ public sealed partial class CommandLineTests : IDisposable
         Assert.Single(Directory.GetFiles(_folder)); // and nothing else was made
     }
 
+    [Fact]
+    public async Task Taking_the_location_out_of_a_jpg_leaves_its_picture_alone()
+    {
+        using var before = new ImageMagick.MagickImage(_samples["photo.jpg"]);
+        foreach (var (more, isSame) in new (string[], bool)[] { ([], true), (["--quality", "same"], true), (["--quality", "small"], false) })
+        {
+            string folder = _samples.Empty();
+            var (code, _, errors) = await Run([_samples["photo.jpg"], "--to", "jpg", "--remove-location", .. more, "-o", folder]);
+            Assert.True(code == 0, errors);
+            using var after = new ImageMagick.MagickImage(Assert.Single(Directory.GetFiles(folder)));
+            Assert.Null(after.GetExifProfile()!.GetValue(ImageMagick.ExifTag.GPSLatitude));
+            Assert.Equal(isSame, before.Signature == after.Signature);
+        }
+    }
+
     // Whatever the window can do, a command can do
 
     [Fact]
@@ -330,7 +345,7 @@ public sealed partial class CommandLineTests : IDisposable
         string[] remembered = [nameof(Preferences.LastFolder), nameof(Preferences.LastNewsSeen), nameof(Preferences.Welcomed), nameof(Preferences.LastTargets), nameof(Preferences.Presets)];
         Assert.Equal(typeof(Preferences).GetProperties(BindingFlags.Instance | BindingFlags.Public).Select(property => property.Name).Except(remembered).Order(), Setting.All.Select(setting => setting.Property).OfType<string>().Order());
         // A new option of the engine needs one here, and in OptionsOf.
-        Assert.Equal(29, typeof(Options).GetProperties().Length);
+        Assert.Equal(31, typeof(Options).GetProperties().Length);
     }
 
     [GeneratedRegex("(?:Answer\\(|Choice\\(|Tick\\(|Labelled\\(|(?:IconButton|Setting|Opens)\\('[^']+', |= new\\()\"([^\"]+)\"")]

@@ -33,6 +33,7 @@ internal sealed partial class MainWindow : Window
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private readonly List<(string Path, Message Reason)> _leftOut = [];
     private bool _showsAllLeftOut, _isStopped, _removesLocation = Preferences.Current.RemoveLocation;
+    private int _presets = Preferences.Current.Presets.Count;
     private Task _work = Task.CompletedTask;
     private readonly Queue<string> _found = [];
     private readonly CancellationTokenSource _closing = new();
@@ -129,12 +130,15 @@ internal sealed partial class MainWindow : Window
     {
         if (IsRunning)
             return;
-        if (_removesLocation != Preferences.Current.RemoveLocation)
+        if (_removesLocation != Preferences.Current.RemoveLocation || _presets != Preferences.Current.Presets.Count)
         {
-            _removesLocation = Preferences.Current.RemoveLocation;
+            (_removesLocation, _presets) = (Preferences.Current.RemoveLocation, Preferences.Current.Presets.Count);
             foreach (var group in _groups)
                 group.Rebuild();
         }
+
+        foreach (var group in _groups)
+            group.FollowNames();
 
         ShowBottom();
     }
@@ -240,9 +244,9 @@ internal sealed partial class MainWindow : Window
         _progress = null;
         _status = null;
         _convert = _next = null;
-        StackPanel? tools = WindowParts.Row(4, IsRunning || _groups.Count > 0 && IsAllDone ? [] : Tools());
+        StackPanel? tools = WindowParts.Row(4, IsRunning ? [] : Tools());
         PutToolsOnTop(ref tools);
-        _bottom.Content = IsRunning ? RunningBottom() : _groups.Count == 0 ? EmptyBottom(tools) : IsAllDone ? DoneBottom() : ReadyBottom(tools);
+        _bottom.Content = IsRunning ? RunningBottom() : _groups.Count == 0 ? EmptyBottom(tools) : IsAllDone ? DoneBottom(tools) : ReadyBottom(tools);
         if (hadFocus)
             Parts.FocusSoon(() => _next, _bottom);
     }
@@ -252,6 +256,8 @@ internal sealed partial class MainWindow : Window
     private UIElement[] Tools()
     {
         var (settings, folder) = (Parts.IconButton('\uE713', "Settings", OpenSettings), Parts.IconButton('\uE8F4', "Add folder", ChooseFolder));
+        if (_groups.Count > 0 && IsAllDone)
+            return [settings, Parts.IconButton('\uE710', "Add files", ChooseFiles)];
         return _groups.Count == 0 ? [settings, folder] : [settings, Parts.IconButton('\uE710', "Add files", ChooseFiles, showText: true), folder, CopyButton(), Parts.IconButton('\uE711', "Empty the list", StartOver)];
     }
 
@@ -348,11 +354,11 @@ internal sealed partial class MainWindow : Window
         return Bottom(new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { _progress, _status } }, answers);
     }
 
-    private Border DoneBottom()
+    private Border DoneBottom(StackPanel? tools)
     {
         _status = Parts.Words(Summary());
         Parts.Announce(_status);
-        _status.Margin = new Thickness(0, 0, 16, 0);
+        _status.Margin = new Thickness(tools is null ? 0 : 8, 0, 16, 0);
         var answers = new List<UIElement>();
         bool anyFailed = Items.Any(item => item.State is State.Failed or State.Stopped);
         bool anyDone = Items.Any(item => item.State == State.Done);
@@ -362,7 +368,10 @@ internal sealed partial class MainWindow : Window
         if (anyDone)
             answers.Add(WindowParts.Answer("Show in folder", ShowResults, does: true));
         _next = answers[^1] as Button;
-        return Bottom(_status, WindowParts.Row(8, WindowParts.InOrder([.. answers])));
+        if (tools is null)
+            return Bottom(_status, WindowParts.Row(8, WindowParts.InOrder([.. answers])));
+        DockPanel.SetDock(tools, Dock.Left);
+        return Bottom(new DockPanel { Children = { tools, _status } }, WindowParts.Row(8, WindowParts.InOrder([.. answers])));
     }
 
     private string Summary()
@@ -377,10 +386,11 @@ internal sealed partial class MainWindow : Window
             parts.Add(Parts.T("{0} not converted", failed));
         if (stopped > 0)
             parts.Add(Parts.T("{0} stopped", stopped));
-        // Only between things that can be compared: sound is always smaller than the video it was in. What many became
+        // Only when all of them can be compared: sound is always smaller than the video it was in. What many became
         // together counts once.
-        long saved = Items.Where(item => item is { State: State.Done, Job: { Files.Count: 1, ResultSize: > 0 } }).GroupBy(item => item.Job!.Files[0])
-            .Where(same => same.All(item => item.Job!.Target.Kind == item.Source.Format.Kind)).Sum(same => same.Sum(item => item.Source.Size) - same.First().Job!.ResultSize);
+        var results = Items.Where(item => item.State == State.Done).ToList();
+        bool compares = results.TrueForAll(item => item.Job is { Files.Count: 1, ResultSize: > 0, Target: var target } && (target.Kind == item.Source.Format.Kind || target.Kind == Kind.Video && item.Source.IsAnimated || target == Formats.Gif));
+        long saved = !compares ? 0 : results.GroupBy(item => item.Job!.Files[0]).Sum(same => same.Sum(item => item.Source.Size) - same.First().Job!.ResultSize);
         if (Math.Abs(saved) >= 1000)
             parts.Add(Parts.T(saved > 0 ? "{0} smaller" : "{0} larger", ByteSize.Show(Math.Abs(saved))));
         return string.Join(LocalizationService.CurrentLanguageCode is "ar" ? "، " : ", ", parts);
@@ -411,7 +421,7 @@ internal sealed partial class MainWindow : Window
                 string[] paths = [.. _found];
                 _found.Clear();
                 List<(string, Message)> left = [], others = [];
-                var sources = await Task.Run(() => Source.Find(paths, (path, reason) => left.Add((path, reason)), stop: _closing.Token, others: (folder, count) => others.Add((folder, new("{0} files in it were left out.", count)))).ToList());
+                var sources = await Task.Run(() => Source.Find(paths, (path, reason) => left.Add((path, reason)), stop: _closing.Token, others: (folder, names) => others.Add((folder, new("{0} files in it were left out: {1}", names.Count, string.Join(", ", names.Take(3)) + (names.Count > 3 ? ", ..." : ""))))).ToList());
                 if (sources.Count > 0)
                     left.AddRange(others);
                 _leftOut.AddRange(left);
@@ -442,6 +452,7 @@ internal sealed partial class MainWindow : Window
                             item.Job = group.JobFor(item, group.Items.IndexOf(item) + 1, group.Items.Count);
                         _late.AddRange(items);
                         _batch.AddRange(items);
+                        group.Lock(true); // now each of them can be stopped too
                     }
                     else if (IsRunning)
                     {

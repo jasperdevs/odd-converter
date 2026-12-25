@@ -36,6 +36,10 @@ public static partial class Names
         return name.Length == 0 ? own : name;
     }
 
+    /// <summary>What two files are called as one, "Contract + Tickets", and what more of them are, "Page 1 - Page 9".</summary>
+    internal static string Together(string first, string last, int count) =>
+        first == last || first.Length + last.Length > 120 ? $"{first} + {count - 1}" : count == 2 ? $"{first} + {last}" : $"{first} - {last}";
+
     /// <summary>When a photo was taken, or else when the file was last changed.</summary>
     private static DateTime DateOf(Source source)
     {

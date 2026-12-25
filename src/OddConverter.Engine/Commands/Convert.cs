@@ -132,6 +132,7 @@ internal static partial class Commands
             RemoveDetails = run.Has("--remove-details") || options.RemoveDetails,
             RemoveSound = run.Has("--no-sound") || options.RemoveSound,
             EvenVolume = run.Has("--even-volume") || options.EvenVolume,
+            Louder = (int?)run.Number("--louder", 1, 30) ?? options.Louder,
             DrawSubtitles = run.Has("--draw-subtitles") || options.DrawSubtitles,
             OnePdf = !run.Has("--separate-pdfs") && options.OnePdf,
             Join = run.Has("--join") || options.Join,
@@ -144,12 +145,14 @@ internal static partial class Commands
         };
         return run.Value("--quality")?.ToLowerInvariant() switch
         {
-            null => options,
+            // Who only wants to have the location out of a JPG doesn't want another picture.
+            null => preset is null && options.MaxBytes is null ? options with { KeepPicture = options.RemoveLocation || options.RemoveDetails } : options,
+            "same" => options with { Quality = Quality.Best, ExactQuality = null, KeepPicture = true },
             "good" => options with { Quality = Quality.Good, ExactQuality = null },
             "small" => options with { Quality = Quality.Small, ExactQuality = null },
             "best" => options with { Quality = Quality.Best, ExactQuality = null },
             var number when int.TryParse(number, out int exact) && exact is >= 1 and <= 100 => options with { ExactQuality = exact },
-            _ => throw new Mistake("--quality can be small, good, best or a number from 1 to 100."),
+            _ => throw new Mistake("--quality can be small, good, best, same or a number from 1 to 100."),
         };
     }
 
@@ -239,7 +242,8 @@ internal static partial class Commands
         void Add(bool when, params string[] more) => words.AddRange(when ? more : []);
         Add(options.Folder is not null, "--output", options.Folder + (options.Folder is { } folder && !Path.EndsInDirectorySeparator(folder) ? "/" : ""));
         Add(options.MaxBytes is not null, "--fit", options.MaxBytes + "B");
-        Add(options.ExactQuality is not null || options.Quality != Quality.Good, "--quality", options.ExactQuality?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? options.Quality.ToString().ToLowerInvariant());
+        Add(options.ExactQuality is not null || options.Quality != Quality.Good, "--quality", options.KeepPicture ? "same" : options.ExactQuality?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? options.Quality.ToString().ToLowerInvariant());
+        Add(target == Formats.Jpg && options is { Quality: Quality.Good, ExactQuality: null, MaxBytes: null, KeepPicture: false, LeaveSame: false } && (options.RemoveLocation || options.RemoveDetails), "--quality", "good");
         Add(!options.KeepsSize, "--size", options.Share is { } share ? FormattableString.Invariant($"{share * 100:0.##}%") : $"{options.MaxPixels}");
         Add(options.RemoveLocation, "--remove-location");
         Add(!options.RemoveLocation && preferences.RemoveLocation, "--keep-location");
@@ -251,6 +255,7 @@ internal static partial class Commands
         Add(options.RemoveSound, "--no-sound");
         Add(options.SoundBitrate is not null, "--sound-bitrate", $"{options.SoundBitrate}");
         Add(options.EvenVolume, "--even-volume");
+        Add(options.Louder > 0, "--louder", $"{options.Louder}");
         Add(options.DrawSubtitles, "--draw-subtitles");
         Add(options.Join, "--join");
         Add(options.Edit.Start > TimeSpan.Zero, "--start", Edit.Time(options.Edit.Start));

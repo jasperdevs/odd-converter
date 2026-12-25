@@ -152,6 +152,49 @@ public sealed class PictureTests(Samples samples)
         }
     }
 
+    [Theory]
+    [InlineData("photo.jpg"), InlineData("turned.jpg")]
+    public void Details_come_out_of_a_jpg_and_the_picture_stays_exactly_the_same(string name)
+    {
+        // A phone puts a second picture behind the first, with a place of its own.
+        byte[] original = File.ReadAllBytes(samples[name]);
+        string phone = $"phone-{name}";
+        File.WriteAllBytes(samples[phone], [.. original, .. original]);
+        using var before = new MagickImage(original);
+        foreach (var options in new[] { new Options { RemoveLocation = true, KeepPicture = true }, new Options { RemoveDetails = true, KeepPicture = true } })
+        {
+            string file = Make(phone, Formats.Jpg, options);
+            Assert.True(new FileInfo(file).Length <= original.Length);
+            using var after = new MagickImage(file);
+            Assert.Equal(before.Signature, after.Signature);
+            Assert.Equal(before.Orientation, after.Orientation);
+            Assert.NotNull(after.GetColorProfile());
+            Assert.Null(after.GetExifProfile()?.GetValue(ExifTag.GPSLatitude));
+            Assert.Equal(options.RemoveDetails ? null : "TestCamera", after.GetExifProfile()?.GetValue(ExifTag.Make)?.Value);
+            // Not even the numbers are left somewhere in the file.
+            Assert.Null(new ExifProfile(File.ReadAllBytes(file)).GetValue(ExifTag.GPSLongitude));
+        }
+    }
+
+    [Fact]
+    public void A_jpg_that_is_put_together_wrongly_is_not_touched_without_a_look()
+    {
+        byte[] good = File.ReadAllBytes(samples["photo.jpg"]);
+        Assert.Null(JpegDetails.Remove([], true));
+        Assert.Null(JpegDetails.Remove([0xFF, 0xD8, 0xFF], true));
+        for (int length = 2; length < good.Length - 2; length += 97)
+            Assert.Null(JpegDetails.Remove(good[..length], false));
+        // Whatever is wrong in it, this must neither fail nor run forever.
+        var random = new Random(5);
+        for (int i = 0; i < 3000; i++)
+        {
+            byte[] bad = [.. good];
+            for (int n = 0; n < 4; n++)
+                bad[random.Next(Math.Min(bad.Length, 900))] = (byte)random.Next(256);
+            JpegDetails.Remove(bad, i % 2 == 0);
+        }
+    }
+
     [Fact]
     public void Drawings_are_drawn_large_enough()
     {

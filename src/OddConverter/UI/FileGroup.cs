@@ -81,6 +81,8 @@ internal sealed class FileGroup
         _title.FontWeight = FontWeights.SemiBold;
         AutomationProperties.SetHeadingLevel(_title, AutomationHeadingLevel.Level2);
         _moreButton = Parts.IconButton('\uE9E9', "More options", ToggleMore);
+        _moreButton.Width = double.NaN;
+        _moreButton.MinWidth = Look.IconButtonWidth;
 
         var icon = Parts.Glyph(IconOf(first.Source));
         icon.Margin = new Thickness(0, 0, 12, 0);
@@ -91,6 +93,7 @@ internal sealed class FileGroup
         _soon.Tick += (_, _) => { _soon.Stop(); _ = GuessAsync(); };
         View = Parts.Card(new StackPanel { Children = { head, _more, _rows } }, new Thickness(16, 4, 8, 4));
         View.Margin = new Thickness(0, 0, 0, 12);
+        View.SizeChanged += (_, _) => NameMore();
         Add([first]);
     }
 
@@ -156,7 +159,10 @@ internal sealed class FileGroup
     private bool IsAgain => Items.TrueForAll(item => item.Source.Format == Target);
 
     /// <summary>Whether there is nothing to do but make them smaller. Who takes out pages, or turns a photo, wants it to look the same.</summary>
-    private bool IsForSize => IsAgain && Items.TrueForAll(item => item.Edit == Edit.None && item.Pages is null);
+    private bool IsForSize => IsAgain && !IsForDetails && Items.TrueForAll(item => item.Edit == Edit.None && item.Pages is null);
+
+    /// <summary>Whether something that is written in the files is to be taken out. Then the pictures should stay as they are.</summary>
+    private bool IsForDetails => Kind == Kind.Picture && (_chosen.RemoveLocation == true || _chosen.RemoveDetails);
 
     /// <summary>What any of them can become, the best for most of them first.</summary>
     private IReadOnlyList<Format> Targets() =>
@@ -189,13 +195,17 @@ internal sealed class FileGroup
     /// <summary>The ways to make this format, the best for most people first.</summary>
     private IReadOnlyList<Preset> Ways()
     {
-        var ways = Preset.For(Kind, Target);
+        var ways = Preset.For(Kind, Target, IsAgain);
+        if (ways.Contains(Preset.Untouched) && IsForDetails)
+            return [Preset.Untouched, .. ways.Where(way => way != Preset.Untouched)];
         // The same format again is for getting smaller files.
         return IsForSize && ways.Count > 1 && !BecomesOne ? [.. ways.OrderBy(way => way.Name == Preset.Small.Name ? 0 : 1)] : ways;
     }
 
     /// <summary>Whether all of them become one file. PDFs do, because that is what most people have several of them for.</summary>
-    public bool BecomesOne => Items.Count > 1 && (Choices.CanJoin(Kind, Target) ? _chosen.Together ?? Kind == Kind.Document : Kind == Kind.Picture && Target == Formats.Pdf && _chosen.Together != false);
+    public bool BecomesOne => WouldBeOne(Target);
+
+    private bool WouldBeOne(Format target) => Items.Count > 1 && (Choices.CanJoin(Kind, target) ? _chosen.Together ?? Kind == Kind.Document : Kind == Kind.Picture && target == Formats.Pdf && _chosen.Together != false);
 
     /// <summary>Presets of their own that fit these files.</summary>
     private IEnumerable<Choices> Own() => Preferences.Current.Presets.Where(own => own.Target is { } target && Targets().Contains(target));
@@ -207,12 +217,14 @@ internal sealed class FileGroup
         _wrong.Clear(); // the fields are made anew, or are gone
         _title.Text = $"{Parts.T(Title)} ({Items.Count.ToString("N0", CultureInfo.CurrentCulture)})";
         _choices.Children.Clear();
-        var target = Parts.Choice("Convert to", Targets().Select(format => (IsAllOf(format) ? format == Formats.Pdf && Items.Count > 1 ? Parts.T("One {0}", format.Name) : Items.TrueForAll(item => item.Edit == Edit.None && item.Pages is null) ? Parts.T("Smaller {0}", format.Name) : format.Name : format.Name, format, (string?)null)), Target, format =>
+        var target = Parts.Choice("Convert to", Targets().Select(format => (WouldBeOne(format) ? Parts.T("One {0}", format.Name) : IsAllOf(format) ? !IsForDetails && Items.TrueForAll(item => item.Edit == Edit.None && item.Pages is null) ? Parts.T("Smaller {0}", format.Name) : format.Name : format.Name, format, (string?)null)), Target, format =>
         {
             Target = format;
             _targetWasChosen = true;
             Fit();
-            Preferences.Change(preferences => preferences.LastTargets[Key] = format.Id);
+            // Who once made a GIF of a video doesn't want that of the next film.
+            if (Kind != Kind.Video || format.Kind == Kind.Video)
+                Preferences.Change(preferences => preferences.LastTargets[Key] = format.Id);
             Again();
         }, 112);
         _choices.Children.Add(target);
@@ -242,6 +254,8 @@ internal sealed class FileGroup
             _more.Children.Add(more);
             _moreButton.Margin = new Thickness(4, 0, 0, 0);
             _choices.Children.Add(_moreButton);
+            _saysMore = null;
+            NameMore();
         }
         else
         {
@@ -320,6 +334,19 @@ internal sealed class FileGroup
         Changed?.Invoke();
     }
 
+    private bool? _saysMore;
+
+    /// <summary>An icon alone is easy to miss, so it has a word beside it where there is room.</summary>
+    private void NameMore()
+    {
+        bool says = View.ActualWidth is 0 or >= 660;
+        if (says == _saysMore)
+            return;
+        _saysMore = says;
+        _moreButton.Padding = says ? new Thickness(10, 0, 10, 0) : new Thickness(0);
+        _moreButton.Content = says ? WindowParts.Row(8, Parts.Glyph('\uE9E9'), Parts.Words(Parts.T("Options"), wraps: false)) : Parts.Glyph('\uE9E9');
+    }
+
     private void ToggleMore()
     {
         bool opens = _more.Visibility != Visibility.Visible;
@@ -352,17 +379,19 @@ internal sealed class FileGroup
                 Labelled("Quality, 1 to 100", Number("Quality, 1 to 100", _chosen.Quality, "Automatic", 1, 100, value => _chosen = _chosen with { Quality = value }));
         }
 
+        bool isGif = Kind == Kind.Video && Target == Formats.Gif;
+        var (usualHeight, usualFps) = Media.UsualGif(Options());
         if ((Target.Kind == Kind.Video || Kind == Kind.Video && Target.Kind == Kind.Picture || Key == "animation" && Target != Formats.Jpg && Target != Formats.Png) && !copies)
         {
             string[] heights = ["2160", "1440", "1080", "720", "480", "360", "50%"];
             string? own = _chosen.Side is { } side && !heights.Contains(side) ? side : null;
-            Labelled("Picture height", Parts.Choice("Picture height", [(Parts.T("As it is"), (string?)null, null), .. heights.Append(own).OfType<string>().Select(height => (height.EndsWith('%') ? height : height + "p", (string?)height, (string?)null))], _chosen.Side, value => Set(_chosen with { Side = value }), 120));
+            Labelled("Picture height", Parts.Choice("Picture height", [(isGif ? $"{Parts.T("Automatic")} ({usualHeight}p)" : Parts.T("As it is"), (string?)null, null), .. heights.Append(own).OfType<string>().Select(height => (height.EndsWith('%') ? height : height + "p", (string?)height, (string?)null))], _chosen.Side, value => Set(_chosen with { Side = value }), 120));
         }
 
         if ((Target.Kind == Kind.Video || Kind == Kind.Video && Target == Formats.Gif || Key == "animation" && Target != Formats.Jpg && Target != Formats.Png) && !copies)
         {
             double[] rates = Target == Formats.Gif ? [30, 20, 15, 10] : [60, 50, 30, 25, 24, 15];
-            Labelled("Frames per second", Parts.Choice("Frames per second", [(Parts.T("As it is"), (double?)null, null), .. rates.Select(rate => (rate.ToString(CultureInfo.CurrentCulture), (double?)rate, (string?)null))], _chosen.Fps, value => Set(_chosen with { Fps = value }), 120));
+            Labelled("Frames per second", Parts.Choice("Frames per second", [(isGif ? $"{Parts.T("Automatic")} ({usualFps})" : Parts.T("As it is"), (double?)null, null), .. rates.Select(rate => (rate.ToString(CultureInfo.CurrentCulture), (double?)rate, (string?)null))], _chosen.Fps, value => Set(_chosen with { Fps = value }), 120));
         }
 
         if (Target.Kind == Kind.Video && !copies)
@@ -384,11 +413,16 @@ internal sealed class FileGroup
         if (Kind == Kind.Video && Target.Kind == Kind.Video && !copies)
             Tick("Draw the subtitles in", _chosen.DrawSubtitles, value => _chosen with { DrawSubtitles = value }, "They become part of the picture. They can also come from a file beside the video that has its name.");
         if (Kind is Kind.Video or Kind.Sound && Target.Kind is Kind.Video or Kind.Sound && !copies)
-            Tick("Even out the volume", _chosen.EvenVolume, value => _chosen with { EvenVolume = value }, "As loud as music and films on the internet.");
+        {
+            (string, int, string?)[] volumes = [(Parts.T("As it is"), 0, null), (Parts.T("Evened out"), -1, Parts.T("As loud as music and films on the internet.")), (Parts.T("Louder"), 6, "+6 dB"), (Parts.T("Much louder"), 12, "+12 dB")];
+            Labelled("Volume", Parts.Choice("Volume", volumes, _chosen.EvenVolume ? -1 : _chosen.Louder, value => Set(_chosen with { EvenVolume = value < 0, Louder = Math.Max(0, value) }), 136));
+        }
+
         if ((Kind == Kind.Picture && Key != "animation" && picture && Target != Formats.Pdf) || (Kind == Kind.Video && Target.Kind == Kind.Video))
-            Tick("Remove the location", _chosen.RemoveLocation ?? Preferences.Current.RemoveLocation, value => _chosen with { RemoveLocation = value }, "Where it was taken.");
+            Tick("Remove the location", _chosen.RemoveLocation ?? Preferences.Current.RemoveLocation, value => _chosen with { RemoveLocation = value }, "Where it was taken.", changesWays: Kind == Kind.Picture);
         if ((Kind == Kind.Picture && Key != "animation" && picture && Target != Formats.Pdf) || Kind is Kind.Video or Kind.Sound && Target.Kind is Kind.Video or Kind.Sound)
-            Tick("Remove all details", _chosen.RemoveDetails, value => _chosen with { RemoveDetails = value }, Kind == Kind.Sound ? "Title, artist, cover, and everything else that is written into the file." : "Camera, date, location, author, and everything else that is written into the file.");
+            Tick("Remove all details", _chosen.RemoveDetails, value => _chosen with { RemoveDetails = value }, Kind == Kind.Sound ? "Title, artist, cover, and everything else that is written into the file." : "Camera, date, location, author, and everything else that is written into the file.", changesWays: Kind == Kind.Picture);
+        Labelled("Names", Names());
         var all = new StackPanel();
         foreach (var line in (WrapPanel[])[fields, ticks])
             if (line.Children.Count > 0)
@@ -402,15 +436,28 @@ internal sealed class FileGroup
             fields.Children.Add(new StackPanel { Margin = new Thickness(0, 0, 16, 8), Children = { text, control } });
         }
 
-        void Tick(string label, bool on, Func<bool, Choices> changed, string? tip = null)
+        void Tick(string label, bool on, Func<bool, Choices> changed, string? tip = null, bool changesWays = false)
         {
             var box = new System.Windows.Controls.CheckBox { Content = Parts.T(label), IsChecked = on, FontSize = Sizes.Text, Margin = new Thickness(0, 0, 16, 4), VerticalAlignment = VerticalAlignment.Center, ToolTip = tip is null ? null : Parts.T(tip) };
 #if WINDOWS
             box.Margin = new Thickness(-11, 0, 4, 4); // it has that much room around it already
 #endif
-            box.Checked += (_, _) => Set(changed(true));
-            box.Unchecked += (_, _) => Set(changed(false));
+            box.Checked += (_, _) => Change(true);
+            box.Unchecked += (_, _) => Change(false);
             ticks.Children.Add(box);
+
+            void Change(bool on)
+            {
+                if (!changesWays || !IsAgain)
+                {
+                    Set(changed(on));
+                    return;
+                }
+
+                _chosen = changed(on);
+                Fit();
+                SetAndShow(_chosen);
+            }
         }
     }
 
@@ -456,6 +503,48 @@ internal sealed class FileGroup
         _chosen = _chosen with { Side = text.Length == 0 || !isRight ? null : text };
         return isRight;
     }, Parts.T("In pixels, or a share such as 50%."));
+
+    private Wpf.Ui.Controls.TextBox? _names;
+    private string? _pattern = Preferences.Current.NamePattern;
+
+    /// <summary>What new files are called. It is the same as in the settings, and for all lists.</summary>
+    private Wpf.Ui.Controls.TextBox Names()
+    {
+        string help = Parts.T("{name} is the name of the original, {number} counts, and {date} is when a photo was taken.");
+        var box = _names = new Wpf.Ui.Controls.TextBox { Text = Preferences.Current.NamePattern ?? "", PlaceholderText = "{name}", Width = 176, Height = Sizes.ControlHeight, Padding = new Thickness(10, 4, 10, 4), ClearButtonEnabled = false, MaxLength = 80, FontSize = Sizes.Text, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = help };
+        AutomationProperties.SetName(box, Parts.T("Names"));
+        AutomationProperties.SetHelpText(box, help);
+        box.TextChanged += (_, _) =>
+        {
+            string pattern = box.Text.Trim();
+            if (Engine.Names.Check(pattern) is { } wrong)
+            {
+                _wrong["Names"] = Parts.T(wrong);
+                box.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "SystemFillColorCriticalBrush");
+                AgainQuietly();
+                return;
+            }
+
+            box.ClearValue(System.Windows.Controls.Control.ForegroundProperty);
+            if (_wrong.Remove("Names"))
+                AgainQuietly();
+            string? now = pattern.Length == 0 || pattern == "{name}" ? null : pattern;
+            if (now != Preferences.Current.NamePattern)
+                Preferences.Change(to => to.NamePattern = now);
+        };
+        return box;
+    }
+
+    /// <summary>They were changed here, in another list, or in the settings.</summary>
+    public void FollowNames()
+    {
+        if (_pattern == Preferences.Current.NamePattern)
+            return;
+        _pattern = Preferences.Current.NamePattern;
+        if (_names is { IsKeyboardFocusWithin: false } box && box.Text.Trim() != (_pattern ?? ""))
+            box.Text = _pattern ?? "";
+        AgainQuietly();
+    }
 
     /// <summary>What was typed and makes no sense, and what would.</summary>
     private readonly Dictionary<string, string> _wrong = [];
@@ -550,7 +639,9 @@ internal sealed class FileGroup
     {
         _guessing.Cancel();
         _soon.Stop();
-        _guess.Text = ByteSize.Show(Items.Sum(item => item.Source.Size));
+        SaySize(ByteSize.Show(Items.Sum(item => item.Source.Size)));
+        // What is wrong has to be there completely.
+        _guess.TextWrapping = IsReady ? TextWrapping.NoWrap : TextWrapping.Wrap;
         _guess.SetResourceReference(TextBlock.ForegroundProperty, IsReady ? "TextFillColorSecondaryBrush" : "SystemFillColorCriticalBrush");
         if (IsNext)
             _guess.Text = Parts.T("Press Convert once the others are done.");
@@ -558,6 +649,15 @@ internal sealed class FileGroup
             _guess.Text = _wrong.Count > 0 ? string.Join(" ", _wrong.Values) : Parts.T("Type a size, for example 10 MB or 500 KB.");
         else if (!_isLocked)
             _soon.Start();
+    }
+
+    private string _saidSize = "";
+
+    /// <summary>How large they are, and how they are called if that is not like the originals.</summary>
+    private void SaySize(string text)
+    {
+        _saidSize = text;
+        _guess.Text = _pattern is null ? text : $"{text} · {_pattern}";
     }
 
     /// <summary>It came while others are converted, so it has to wait.</summary>
@@ -579,7 +679,7 @@ internal sealed class FileGroup
         var guessing = _guessing = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         _isGuessing = true;
         long all = Items.Sum(item => item.Source.Size);
-        _guess.Text = $"{ByteSize.Show(all)} → …";
+        SaySize($"{ByteSize.Show(all)} → …");
         int most = Kind == Kind.Video ? 2 : 5;
         var some = Items.Count <= most ? [.. Items] : Enumerable.Range(0, most).Select(i => Items[i * (Items.Count - 1) / (most - 1)]).ToList();
         try
@@ -598,7 +698,10 @@ internal sealed class FileGroup
             if (before == 0)
                 return;
             string then = ByteSize.Show((long)((double)after / before * all));
-            _guess.Text = isExact && before == all ? $"{ByteSize.Show(all)} → {then}" : Parts.T("{0} → about {1}", ByteSize.Show(all), then);
+            SaySize(isExact && before == all ? $"{ByteSize.Show(all)} → {then}" : Parts.T("{0} → about {1}", ByteSize.Show(all), then));
+            // Nobody expects a GIF of a short video to be five times as large.
+            if (after > before * 2 && (double)after / before * all > 50_000_000)
+                _guess.SetResourceReference(TextBlock.ForegroundProperty, "SystemFillColorCautionBrush");
         }
         catch (OperationCanceledException) { } // something else was chosen, or it takes too long to be worth it
         finally
@@ -606,8 +709,8 @@ internal sealed class FileGroup
             if (guessing == _guessing)
             {
                 _isGuessing = false;
-                if (_guess.Text.EndsWith('…'))
-                    _guess.Text = ByteSize.Show(all);
+                if (_saidSize.EndsWith('…'))
+                    SaySize(ByteSize.Show(all));
             }
         }
     }

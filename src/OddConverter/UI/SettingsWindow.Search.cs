@@ -17,10 +17,25 @@ public sealed partial class SettingsWindow
     /// <summary>One thing that can be found. Its texts are in English, and it is found in the language of the app too.</summary>
     private sealed record Entry(int Page, string PageTitle, string Section, string Title, string About)
     {
-        public int Score(string typed) => SettingsSearchMatcher.Score(typed, Both(Title), [.. Both(About), .. Both(Section), .. Both(PageTitle)]);
+        public int Score(string typed) => Math.Max(SettingsSearchMatcher.Score(typed, Both(Title), [.. Both(About), .. Both(Section), .. Both(PageTitle)]),
+            typed.Length > 2 && OtherWords.TryGetValue(Title, out var others) && others.Any(word => word.StartsWith(typed, StringComparison.OrdinalIgnoreCase)) ? 65 : 0);
 
         private static string[] Both(string text) => text.Length == 0 ? [] : [text, Parts.T(text)];
     }
+
+    /// <summary>What people type for settings that have another name.</summary>
+    private static readonly Dictionary<string, string[]> OtherWords = new()
+    {
+        ["Use the graphics card"] = ["GPU", "hardware", "acceleration", "NVIDIA", "AMD", "Intel", "NVENC", "fast"],
+        ["Always remove the location"] = ["GPS", "privacy", "place", "metadata", "EXIF"],
+        ["Names"] = ["rename", "filename", "pattern"],
+        ["Leave out what is there already"] = ["overwrite", "replace", "skip", "duplicate"],
+        ["Show in the right-click menu"] = ["context", "Explorer", "Finder"],
+        ["Use in the terminal"] = ["command", "CLI", "PowerShell", "PATH"],
+        ["Tell me"] = ["notification", "alert"],
+    };
+
+    private static readonly string[] Colors = ["dark", "light", "theme", "mode", "color", "colour"];
 
     private List<Entry>? _entries;
     private DispatcherTimer? _marked;
@@ -59,7 +74,7 @@ public sealed partial class SettingsWindow
             SearchResults.Items.Add(Result(entry));
         if (SearchResults.Items.Count == 0)
         {
-            var none = Parts.Words(Parts.T("No matching settings"), Sizes.SmallText, quiet: true);
+            var none = Parts.Words(Parts.T(typed.Length > 2 && Colors.Any(word => word.StartsWith(typed, StringComparison.OrdinalIgnoreCase)) ? "OddConverter is as light or dark as your system." : "No matching settings"), Sizes.SmallText, quiet: true);
             Parts.Announce(none);
             SearchResults.Items.Add(new ListBoxItem { Content = none, IsEnabled = false });
         }

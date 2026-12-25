@@ -122,7 +122,7 @@
   "f.fit.t": "Make it fit",
   "f.fit.d": "Too big to send? Choose \"Small enough for Discord\" or type a size, and the file fits.",
   "f.cut.t": "Cut, crop, and turn",
-  "f.cut.d": "Drag the ends of a video, crop it, turn it, or join several into one.",
+  "f.cut.d": "Play a video, drag its ends, crop it, turn it, or join several into one.",
   "f.compare.t": "See it first",
   "f.compare.d": "Before and after, side by side, and how large the new file will be.",
   "f.copy.t": "Seconds, not minutes",

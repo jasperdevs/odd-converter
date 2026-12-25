@@ -27,7 +27,9 @@ The order is a judgment. Nobody publishes good numbers. It follows what Smallpdf
 |---|---|---|
 | Another format for one file | HandBrake, Permute | A small list in its row |
 | Trim, crop, turn, mirror | Permute, Shutter Encoder, HandBrake | "Preview and edit" in the row |
-| Mute, even volume | HandBrake, Permute, Shutter Encoder | "More options" |
+| Mute, even volume, louder | HandBrake, Permute, Shutter Encoder | "Options" |
+| Play it while cutting | Shutter Encoder (not checked in the research, from memory) | Play button in the editor, or the space bar |
+| Take the location out of a JPG and leave the picture alone | ExifTool, in a terminal (from memory) | Yes, and that is what it does by itself |
 | Join files | Permute, Shutter Encoder | "Join into one" for videos, sound and PDFs |
 | Expected size | None of the three before converting | For every list and every file. Exact for pictures and documents, "about" for videos |
 | Before and after | Squoosh, one picture at a time | For each picture |

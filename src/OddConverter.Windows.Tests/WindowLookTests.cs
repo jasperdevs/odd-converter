@@ -21,6 +21,7 @@ public class WindowLookTests
     {
         // Never the settings and the log of the person whose computer this is.
         AppPaths.Override = Directory.CreateTempSubdirectory("oddconverter-look-").FullName;
+        Environment.SetEnvironmentVariable("ODDCONVERTER_SILENT", "1"); // nobody should hear the tests
         AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { Directory.Delete(AppPaths.Override, true); } catch (IOException) { } };
         Dispatcher? dispatcher = null;
         using var ready = new ManualResetEventSlim();

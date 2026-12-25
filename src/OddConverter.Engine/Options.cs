@@ -25,6 +25,9 @@ public sealed record Options
     /// <summary>1 to 100, instead of <see cref="Quality"/>.</summary>
     public int? ExactQuality { get; init; }
 
+    /// <summary>A JPG that is only about to lose details keeps its picture exactly, instead of being made again.</summary>
+    public bool KeepPicture { get; init; }
+
     /// <summary>The result never gets larger than this, or it fails and says so.</summary>
     public long? MaxBytes { get; init; }
 
@@ -73,6 +76,11 @@ public sealed record Options
     /// <summary>As loud as music and films on the internet are, so that nobody reaches for the volume.</summary>
     public bool EvenVolume { get; init; }
 
+    /// <summary>By how many decibels it gets louder. What would be too loud then is held back.</summary>
+    public int Louder { get; init; }
+
+    internal bool ChangesVolume => EvenVolume || Louder > 0;
+
     /// <summary>The subtitles become part of the picture, for players that don't show them.</summary>
     public bool DrawSubtitles { get; init; }
 
@@ -82,7 +90,7 @@ public sealed record Options
     /// <summary>Files that have the wanted format already stay as they are, unless something else about them changes too.</summary>
     public bool LeaveSame { get; init; }
 
-    internal bool OnlyChangesFormat => Quality != Quality.Small && ExactQuality is null && MaxBytes is null && KeepsSize && !RemoveLocation && !RemoveDetails && Codec == VideoCodec.Auto && Fps is null && !RemoveSound && SoundBitrate is null && !EvenVolume && !DrawSubtitles && !Join && Pages is null && Edit == Edit.None;
+    internal bool OnlyChangesFormat => Quality != Quality.Small && ExactQuality is null && MaxBytes is null && KeepsSize && !RemoveLocation && !RemoveDetails && Codec == VideoCodec.Auto && Fps is null && !RemoveSound && SoundBitrate is null && !ChangesVolume && !DrawSubtitles && !Join && Pages is null && Edit == Edit.None;
 
     /// <summary>Where results go. Without one, beside the originals.</summary>
     public string? Folder { get; init; }

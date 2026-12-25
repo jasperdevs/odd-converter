@@ -35,7 +35,7 @@
   </tr>
   <tr>
     <td width="33%" valign="top"><img src="site/public/assets/site/documents.webp" alt="" width="100%" /><strong>Documents</strong><br />Word, OpenDocument, EPUB, HTML, and Markdown into a PDF, or into each other.</td>
-    <td width="33%" valign="top"><img src="site/public/assets/site/cut.webp" alt="" width="100%" /><strong>Cut, crop, and turn</strong><br />Drag the ends of a video, crop it, or join several into one.</td>
+    <td width="33%" valign="top"><img src="site/public/assets/site/cut.webp" alt="" width="100%" /><strong>Cut, crop, and turn</strong><br />Play a video, drag its ends, crop it, or join several into one.</td>
     <td width="33%" valign="top"><img src="site/public/assets/site/compare.webp" alt="" width="100%" /><strong>See it first</strong><br />Before and after, and how large the new file will be.</td>
   </tr>
   <tr>

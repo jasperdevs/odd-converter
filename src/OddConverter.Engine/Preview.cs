@@ -127,7 +127,7 @@ public static class Preview
         return (ToPng(picture, longest), new Guess(size, true), note);
     }, stop).ConfigureAwait(false);
 
-    private static Options Alone(Options options, TemporaryFolder folder) => options with { Folder = folder.Path, FileName = null, NamePattern = null, Replace = null, OnePdf = false, Join = false, KeepDates = false, LeaveSame = false };
+    private static Options Alone(Options options, TemporaryFolder folder) => options with { Folder = folder.Path, FileName = null, NamePattern = null, Replace = null, OnePdf = false, Join = false, KeepDates = false, LeaveSame = false, KeepPicture = options.KeepPicture || options.LeaveSame && (options.RemoveLocation || options.RemoveDetails) };
 
     /// <summary>How large a result will be. Pictures and documents are made to find out, and of long videos three short parts.</summary>
     /// <returns>Null when nobody can tell without doing all the work, or it would fail.</returns>
@@ -156,7 +156,7 @@ public static class Preview
             if (source.Size > 150_000_000)
                 return null;
             // A large photo takes seconds. A quarter of it from its middle says enough.
-            if (source is { Size: > 1_500_000, Format.Kind: Kind.Picture, IsAnimated: false } && target.Kind == Kind.Picture && options is { MaxBytes: null, KeepsSize: true, Edit.Crop: null })
+            if (source is { Size: > 1_500_000, Format.Kind: Kind.Picture, IsAnimated: false } && target.Kind == Kind.Picture && options is { MaxBytes: null, KeepsSize: true, KeepPicture: false, Edit.Crop: null })
             {
                 var (part, _) = Conversion.Convert(source, target, options with { Edit = options.Edit with { Crop = Crop.Part(0.25, 0.25, 0.5, 0.5) } }, _ => { }, stop);
                 return new(new FileInfo(part[0]).Length * 4, false);
@@ -176,6 +176,8 @@ public static class Preview
         if (target.Kind == Kind.Video && info.Video is not null && Media.IsCopied(source, info with { Length = length }, target, options))
             return new((long)(source.Size * share), false);
         long most = Math.Min(options.MaxBytes ?? long.MaxValue, Media.MostBytes(info, target, options, length) ?? long.MaxValue);
+        if (target == Formats.Gif && length.TotalSeconds > 2)
+            return Moving();
         if (length.TotalSeconds <= 8)
             return Part(options.Edit.Start, length) is { } all ? new(Math.Min(all, most), false) : null;
 
@@ -190,6 +192,25 @@ public static class Preview
         }
 
         return new((long)Math.Min(bytes / (3 * Each) * length.TotalSeconds, most), false);
+
+        // A GIF has its first picture whole and of the others only what changed, so one alone says how to count the rest.
+        Guess? Moving()
+        {
+            const double Moment = 0.6;
+            double fps = Math.Min(options.Fps ?? Media.UsualGif(options).Fps, info.Video?.Fps is > 0 and var own ? Math.Min(50, own) : 50), sum = 0;
+            double[] places = [0.15, 0.5, 0.8];
+            foreach (double at in places)
+            {
+                if (Part(options.Edit.Start + length * at, TimeSpan.FromSeconds(Moment)) is not { } part)
+                    return null;
+                sum += part;
+            }
+
+            if (Part(options.Edit.Start + length * places[1], TimeSpan.FromSeconds(1 / fps)) is not { } first)
+                return null;
+            double more = Math.Max(0, sum / places.Length - first) / Math.Max(1, Moment * fps - 1);
+            return new((long)Math.Min(first + more * (length.TotalSeconds * fps - 1), most), false);
+        }
 
         long? Part(TimeSpan from, TimeSpan time)
         {

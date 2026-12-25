@@ -329,7 +329,7 @@ internal static class Images
 
     private static readonly string[] Places = ["City", "State", "Country", "Location", "CountryCode", "LocationCreated", "LocationShown", "Sublocation"];
 
-    private static byte[]? WithoutLocation(byte[] xmp)
+    internal static byte[]? WithoutLocation(byte[] xmp)
     {
         try
         {

@@ -34,6 +34,7 @@ internal sealed record Choices
     public VideoCodec Codec { get; init; }
     public bool NoSound { get; init; }
     public bool EvenVolume { get; init; }
+    public int Louder { get; init; }
     public bool DrawSubtitles { get; init; }
     public bool RemoveDetails { get; init; }
     public bool? RemoveLocation { get; init; }
@@ -83,14 +84,14 @@ internal sealed record Choices
             LeaveSame = !isAgain,
         };
         if (target.Kind is Kind.Video or Kind.Sound && from is Kind.Video or Kind.Sound)
-            options = options with { EvenVolume = EvenVolume };
+            options = options with { EvenVolume = EvenVolume, Louder = Louder };
         if (target.Kind == Kind.Video)
             options = options with { Codec = Media.CanHold(target, Codec) && (Codec != VideoCodec.Vp9 || target == Formats.WebM) ? Codec : VideoCodec.Auto, RemoveSound = NoSound, DrawSubtitles = DrawSubtitles && from == Kind.Video };
         if (target.Kind == Kind.Sound)
             options = options with { SoundBitrate = Bitrate };
         if (target.Kind == Kind.Picture)
             options = options with { ExactQuality = Quality };
-        var ways = Preset.For(from, target);
+        var ways = Preset.For(from, target, isAgain);
         var way = ways.FirstOrDefault(way => way.Name == Way) ?? ways.FirstOrDefault();
         options = way?.Apply(options) ?? options;
         if (way is { AsksSize: true })

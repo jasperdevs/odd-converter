@@ -3,7 +3,7 @@ using System.Globalization;
 namespace OddConverter.Engine;
 
 /// <summary>The order in which people count: page 2 comes before page 10, as in Explorer and Finder.</summary>
-internal sealed class NaturalOrder : IComparer<string>
+internal sealed class NaturalOrder : IComparer<string?>
 {
     public static NaturalOrder Default { get; } = new();
 

@@ -24,6 +24,7 @@ internal static class AppThread
     {
         // Never the settings and the log of the person whose computer this is.
         Services.AppPaths.Override = DataFolder;
+        Environment.SetEnvironmentVariable("ODDCONVERTER_SILENT", "1"); // nobody should hear the tests
         var thread = new Thread(() =>
         {
             HostApp.Platform = builder => builder.UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });

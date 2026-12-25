@@ -31,7 +31,7 @@ oddconverter convert FILE...
 | `--to FORMAT` | what it becomes, such as jpg, mp4, or mp3. Without it, the most likely one |
 | `-o, --output PATH` | a folder, a file, or - for a pipe. Without it, beside the originals |
 | `--fit SIZE` | not larger than this, such as 10MB |
-| `--quality LEVEL` | small, good, best, or a number from 1 to 100 |
+| `--quality LEVEL` | small, good, best, or a number from 1 to 100. With same, a JPG only loses its details |
 | `--size PIXELS` | the longest side of pictures, or the height of videos, such as 1080 or 50% |
 | `--start TIME` | where a video or sound begins, such as 1:23 |
 | `--end TIME` | where it ends, counted from the beginning of the original |
@@ -51,6 +51,7 @@ oddconverter convert FILE...
 | `--sound-bitrate NUMBER` | in kbit/s, such as 192 |
 | `--draw-subtitles` | make them part of the picture, also from a file with the same name |
 | `--even-volume` | as loud as music and films on the internet |
+| `--louder NUMBER` | by this many decibels, such as 6. 10 sounds twice as loud |
 | `--graphics auto\|never\|always` | whether the graphics card helps with videos |
 | `--preset NAME` | one of your own presets |
 | `--name PATTERN` | names of the new files, such as {name}-small, {number} or {date} |

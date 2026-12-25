@@ -120,7 +120,7 @@ internal static class PdfWriter
         {
             { FileName: null } when isFolder => new DirectoryInfo(first.Root!).Name,
             // It is not the first one again, and should not look like a copy of it.
-            { FileName: null, NamePattern: null or "" } when jobs.Count > 1 => $"{options.NameFor(first)} + {jobs.Count - 1}",
+            { FileName: null, NamePattern: null or "" } when jobs.Count > 1 => Names.Together(options.NameFor(first), options.NameFor(jobs[^1].Source), jobs.Count),
             _ => options.NameFor(first),
         });
     }
@@ -166,7 +166,7 @@ internal static class PdfWriter
     }
 
     /// <summary>Reads all of a photo, but at an eighth of its size, which is much faster.</summary>
-    private static void CheckWhole(byte[] jpg)
+    internal static void CheckWhole(byte[] jpg)
     {
         var settings = new MagickReadSettings { Format = MagickFormat.Jpeg };
         settings.SetDefine(MagickFormat.Jpeg, "size", "64x64");

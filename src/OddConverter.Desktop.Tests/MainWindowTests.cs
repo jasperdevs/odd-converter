@@ -257,6 +257,32 @@ public class MainWindowTests
     });
 
     [Fact]
+    public void A_video_plays_while_it_is_cut_and_moving_something_stops_it() => AppThread.Run(() =>
+    {
+        Assert.SkipUnless(Ffmpeg.IsReady, "It needs FFmpeg.");
+        AppThread.UseLook(mac: false, dark: false);
+        var window = (EditWindow)Scenes.Open("Cut", AppThread.WaitFor);
+        try
+        {
+            window.PlayForTest();
+            Assert.True(window.IsPlayingForTest);
+            AppThread.WaitFor(() => window.PositionForTest > window.Edit.Start + TimeSpan.FromSeconds(0.4));
+            window.PlayForTest();
+            Assert.False(window.IsPlayingForTest);
+            var at = window.PositionForTest;
+            AppThread.Settle();
+            Assert.Equal(at, window.PositionForTest);
+            window.PlayForTest(); // goes on from there
+            AppThread.WaitFor(() => window.PositionForTest > at);
+        }
+        finally
+        {
+            window.Close();
+            AppThread.Settle();
+        }
+    });
+
+    [Fact]
     public void A_frame_on_a_picture_moves_and_keeps_its_shape() => AppThread.Run(() =>
     {
         AppThread.UseLook(mac: false, dark: false);

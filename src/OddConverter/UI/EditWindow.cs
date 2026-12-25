@@ -34,9 +34,11 @@ internal sealed class EditWindow : Window
     private readonly CancellationTokenSource _closing = new();
     private readonly DispatcherTimer _soon = new() { Interval = TimeSpan.FromMilliseconds(350) };
     private readonly System.Windows.Controls.ComboBox? _shapes;
-    private readonly Button? _compare;
+    private readonly Button? _compare, _play;
+    private Player? _player;
     private readonly Button _done;
     private readonly TextBox? _start, _end, _pages;
+    private readonly StackPanel? _endPlace;
     private readonly StackPanel _strip = new() { Margin = new Thickness(Sizes.WindowEdge, 12, Sizes.WindowEdge, 0), Visibility = Visibility.Collapsed };
     private TimelineBar? _bar;
     private Preview.About? _about;
@@ -54,7 +56,7 @@ internal sealed class EditWindow : Window
         (_source, _targets, _usual, _optionsFor) = (item.Source, targets, usual, optionsFor);
         (Edit, Pages, _own) = (item.Edit, item.Pages, item.Target);
         Title = _source.Name;
-        Width = 820;
+        Width = _source.Format.Kind == Kind.Video ? 920 : 820; // there is more to do with a video
         Height = 660;
         MinWidth = 640;
         MinHeight = 480;
@@ -67,6 +69,14 @@ internal sealed class EditWindow : Window
         {
             control.Margin = new Thickness(0, 0, gap, 4);
             tools.Children.Add(control);
+        }
+
+        if (hasTime)
+        {
+            _play = Parts.IconButton('\uE768', "Play", TogglePlay, showText: true, quiet: false);
+            _play.IsEnabled = false; // until it is known how long it is
+            _play.MinWidth = 88;
+            Tool(_play, 12);
         }
 
         if (hasPicture || isPdf)
@@ -103,7 +113,7 @@ internal sealed class EditWindow : Window
             _start = Typed("Start", Edit.Start > TimeSpan.Zero ? Edit.Time(Edit.Start) : "", "0:00", 96, "Such as 1:23 or 0:05.5.", _ => TimeTyped());
             _end = Typed("End", Edit.End is { } end ? Edit.Time(end) : "", "", 96, "Such as 1:23 or 0:05.5.", _ => TimeTyped());
             Tool(WindowParts.Row(8, Parts.Words(Parts.T("Start"), wraps: false), _start), 12);
-            Tool(WindowParts.Row(8, Parts.Words(Parts.T("End"), wraps: false), _end), 12);
+            Tool(_endPlace = WindowParts.Row(8, Parts.Words(Parts.T("End"), wraps: false), _end), 12);
             Tool(_length, 16);
         }
 
@@ -113,6 +123,7 @@ internal sealed class EditWindow : Window
             var target = Parts.Choice("Convert to", _targets.Select(format => (format.Name, format, (string?)null)), Target, format =>
             {
                 _own = format == _usual ? null : format;
+                ShowLength();
                 Changed();
             }, 112);
             target.ToolTip = Parts.T("Convert to");
@@ -169,6 +180,15 @@ internal sealed class EditWindow : Window
             _soon.Stop();
             _closing.Cancel();
             _guessing.Cancel();
+            _player?.Dispose();
+        };
+        PreviewKeyDown += (_, e) =>
+        {
+            // As in every player, but not while something is typed or another button has the focus.
+            if (_play is null || e.Key != System.Windows.Input.Key.Space || System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase or System.Windows.Controls.Primitives.ButtonBase or System.Windows.Controls.ComboBox or ComboBoxItem)
+                return;
+            e.Handled = true;
+            TogglePlay();
         };
         Loaded += (_, _) => _ = OpenAsync();
         Parts.Dress(this, layout);
@@ -301,6 +321,7 @@ internal sealed class EditWindow : Window
         _bar.Changing += (next, _) =>
         {
             _bar.Timeline = next;
+            StopPlaying(draws: false);
             Edit = Edit with { Start = next.Start, End = next.End < next.Duration ? next.End : null };
             _isTyping = true;
             _start!.Text = Edit.Start > TimeSpan.Zero ? Edit.Time(Rounded(Edit.Start)) : "";
@@ -309,7 +330,12 @@ internal sealed class EditWindow : Window
             ShowLength();
             ChangedSoon();
         };
-        _bar.PositionChanged += at => _ = DrawAsync();
+        _bar.PositionChanged += at =>
+        {
+            StopPlaying(draws: false);
+            _ = DrawAsync();
+        };
+        _play!.IsEnabled = true;
         _bar.MoveTo(Edit.Start);
         _strip.Children.Add(_bar);
         _strip.Visibility = Visibility.Visible;
@@ -350,8 +376,18 @@ internal sealed class EditWindow : Window
 
     private void ShowLength()
     {
+        // A picture of a video is a moment of it, so it has no end.
+        bool isMoment = _source.Format.Kind == Kind.Video && Target.Kind == Kind.Picture && Target != Formats.Gif;
+        if (_endPlace is not null)
+            _endPlace.Visibility = isMoment ? Visibility.Collapsed : Visibility.Visible;
         if (_about is null)
             return;
+        if (isMoment)
+        {
+            _length.Text = Parts.T("One picture, at {0}", Edit.Time(Rounded(Edit.Start)));
+            return;
+        }
+
         var length = (Edit.End ?? _about.Length) - Edit.Start;
         _length.Text = Parts.T("{0} long", Edit.Time(Rounded(length)));
     }
@@ -432,10 +468,88 @@ internal sealed class EditWindow : Window
 
     private void ShowPlace() => _where.Text = Parts.T("{0} of {1}", _page + 1, _pageCount);
 
+    // Playing it
+
+    private void TogglePlay()
+    {
+        if (_player is not null)
+        {
+            StopPlaying(draws: true);
+            return;
+        }
+
+        if (_bar is null || _about is null)
+            return;
+        var (from, to) = (_bar.Position, Edit.End ?? _about.Length);
+        if (from < Edit.Start || from >= to - TimeSpan.FromSeconds(0.1))
+            from = Edit.Start;
+        MarkPlaying(true);
+        Player player = null!;
+        player = _player = new Player(_source, from, to, Edit, 720, (at, frame) => Dispatcher.Invoke(() =>
+        {
+            if (_player != player)
+                return;
+            _bar.MoveTo(at);
+            if (frame is not null)
+                _view.Picture = Drawn(frame);
+        }));
+        _ = EndAsync(player);
+    }
+
+    private async Task EndAsync(Player player)
+    {
+        try
+        {
+            await player.Work;
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            Log.Warning("edit.play", _source.Format.Id, ex);
+        }
+
+        if (_player == player)
+            StopPlaying(draws: true);
+    }
+
+    /// <param name="draws">Whether the picture of this moment is to be shown as sharp as it is.</param>
+    private void StopPlaying(bool draws)
+    {
+        if (_player is not { } player)
+            return;
+        _player = null;
+        player.Dispose();
+        MarkPlaying(false);
+        if (draws && !_closing.IsCancellationRequested)
+            _ = DrawAsync();
+    }
+
+    private void MarkPlaying(bool isPlaying)
+    {
+        var parts = ((StackPanel)_play!.Content).Children;
+        string name = Parts.T(isPlaying ? "Pause" : "Play");
+        (((TextBlock)parts[0]).Text, ((TextBlock)parts[1]).Text) = (isPlaying ? PauseIcon : "\uE768", name);
+        AutomationProperties.SetName(_play, name);
+    }
+
+#if WINDOWS
+    private const string PauseIcon = "\uE769";
+#else
+    private const string PauseIcon = "\uF508";
+#endif
+
+    private static BitmapSource Drawn(Player.Frame frame)
+    {
+        var picture = BitmapSource.Create(frame.Width, frame.Height, 96, 96, PixelFormats.Bgr32, null, frame.Pixels, frame.Width * 4);
+        picture.Freeze();
+        return picture;
+    }
+
     private void TimeTyped()
     {
         if (_isTyping)
             return;
+        StopPlaying(draws: false);
         var (start, end) = (_start!.Text.Trim(), _end!.Text.Trim());
         TimeSpan? from = start.Length == 0 ? TimeSpan.Zero : Edit.ParseTime(start), to = end.Length == 0 ? null : Edit.ParseTime(end);
         bool fromIsRight = from is not null && (_about is null || from < _about.Length), toIsRight = end.Length == 0 || to is not null && to > (from ?? TimeSpan.Zero);
@@ -519,6 +633,8 @@ internal sealed class EditWindow : Window
 
     private void Changed(bool draw = false)
     {
+        if (draw)
+            StopPlaying(draws: false);
         if (_pages is not null)
         {
             string text = _pages.Text.Trim();
@@ -629,5 +745,8 @@ internal sealed class EditWindow : Window
     internal bool IsReadyForTest => IsLoaded && Opened.IsCompleted && !_isDrawing && !_soon.IsEnabled && _size.Text.Length > 0 && !_size.Text.EndsWith('…') && _shownPictures <= 0;
 
     internal PictureView ViewForTest => _view;
+    internal void PlayForTest() => TogglePlay();
+    internal bool IsPlayingForTest => _player is not null;
+    internal TimeSpan PositionForTest => _bar?.Position ?? default;
     internal string SizeForTest => _size.Text;
 }

@@ -15,11 +15,14 @@ internal sealed record Preset(string Name, string Note, Func<Options, Options> A
         Everywhere = new("Plays everywhere", "Every phone, TV, and browser can play it.", options => options),
         Discord = new("Small enough for Discord", "Under 20 MB, so it can be sent without Nitro.", options => options with { MaxBytes = 20_000_000 }),
         AsIs = new("Keep as it is", "Only the file around it changes. Takes seconds and loses nothing, but not everything can play it.", options => options with { Goal = VideoGoal.KeepAsIs }),
-        Same = new("Same quality", "Nothing gets lost.", options => options);
+        Same = new("Same quality", "Nothing gets lost.", options => options),
+        Untouched = new(Same.Name, "The picture is not touched. Only what is written in the file changes.", options => options with { KeepPicture = true, Quality = Quality.Best });
 
     /// <summary>What makes a difference for this target, the best for most people first.</summary>
-    public static IReadOnlyList<Preset> For(Kind from, Format target) => target.Id switch
+    /// <param name="isAgain">All of the files have that format already.</param>
+    public static IReadOnlyList<Preset> For(Kind from, Format target, bool isAgain = false) => target.Id switch
     {
+        "jpg" when from == Kind.Picture && isAgain => [Good, Small, Best, Fit, Untouched],
         "mp4" or "mov" => from == Kind.Video ? [Everywhere, Small, Discord, Fit, Best, AsIs] : [Good, Discord, Fit],
         "mkv" => from == Kind.Video ? [AsIs with { Name = "Good quality", Note = "What fits is copied, so nothing is lost." }, Small, Discord, Fit, Best] : [Good, Discord, Fit],
         "webm" => from == Kind.Video ? [Good, Small, Discord, Fit, Best] : [Good, Discord, Fit],

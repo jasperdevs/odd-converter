@@ -270,6 +270,78 @@ public sealed class EditTests(Samples samples)
     }
 
     [Fact]
+    public void Sound_gets_louder_by_as_much_as_somebody_wants()
+    {
+        Ffmpeg.Run(["-i", samples["song.wav"], "-af", "volume=-30dB", samples["quieter.wav"]], null, default);
+        double Loud(string path, string what)
+        {
+            var (_, errors) = Ffmpeg.Start(["-hide_banner", "-nostdin", "-i", path, "-af", "volumedetect", "-f", "null", "-"], null, null, null, Stop);
+            return double.Parse(System.Text.RegularExpressions.Regex.Match(errors, what + @"_volume: (-?[\d.]+)").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        double before = Loud(samples["quieter.wav"], "mean");
+        Assert.Equal(before + 12, Loud(Make("quieter.wav", Formats.Wav, new Options { Louder = 12 }).Files[0], "mean"), 0.7);
+        // It never gets so loud that it is cut off.
+        Assert.InRange(Loud(Make("quieter.wav", Formats.Wav, new Options { Louder = 30 }).Files[0], "max"), -20, -0.3);
+        Assert.InRange(Loud(Make("song.wav", Formats.Mp3, new Options { Louder = 30 }).Files[0], "max"), -3, 0);
+    }
+
+    [Theory]
+    [InlineData(null, null), InlineData(270, 10)]
+    public async Task How_large_a_gif_becomes_is_known_before(int? height, int? fps)
+    {
+        string film = samples["long.mp4"];
+        if (!File.Exists(film))
+            Ffmpeg.Run(["-f", "lavfi", "-i", "testsrc2=s=1280x720:d=14:r=30", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", film], null, default);
+        var options = new Options { MaxPixels = height, Fps = fps };
+        var guess = await Preview.SizeAsync(Source.Open(film), Formats.Gif, options, Stop);
+        long real = new FileInfo(Make("long.mp4", Formats.Gif, options).Files[0]).Length;
+        Assert.InRange(guess!.Value.Bytes, real * 0.6, real * 1.6);
+    }
+
+    [Fact]
+    public async Task A_video_plays_from_a_moment_to_its_end_and_stops_when_asked()
+    {
+        var source = Source.Open(samples["film.mp4"]);
+        var (from, to) = (TimeSpan.FromSeconds(0.5), TimeSpan.FromSeconds(1.5));
+        var times = new List<TimeSpan>();
+        Player.Frame? last = null;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        using (var player = new Player(source, from, to, new Edit { Turn = 90 }, 120, (at, frame) => { times.Add(at); last = frame ?? last; }))
+            await player.Work.WaitAsync(TimeSpan.FromSeconds(60), Stop);
+        Assert.True(watch.Elapsed >= to - from, "It takes as long as it is.");
+        Assert.Equal(times.Order(), times);
+        Assert.Equal(from.TotalSeconds, times[0].TotalSeconds, 0.3);
+        Assert.Equal(to, times[^1]);
+        Assert.True(last!.Height <= 120 && last.Height > last.Width, "It is turned.");
+        Assert.Equal(last.Width * last.Height * 4, last.Pixels.Length);
+
+        var begun = new TaskCompletionSource();
+        var stopped = new Player(Source.Open(samples["song.mp3"]), TimeSpan.Zero, TimeSpan.FromMinutes(5), Edit.None, 120, (_, _) => begun.TrySetResult());
+        await begun.Task.WaitAsync(TimeSpan.FromSeconds(60), Stop);
+        stopped.Dispose();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => stopped.Work.WaitAsync(TimeSpan.FromSeconds(10), Stop));
+    }
+
+    /// <summary>It fails or ends. A button that says "Pause" forever would be worse.</summary>
+    [Fact]
+    public async Task Playing_what_is_no_longer_there_ends()
+    {
+        string gone = samples["gone.mp4"];
+        File.Copy(samples["film.mp4"], gone, true);
+        var source = Source.Open(gone);
+        File.WriteAllBytes(gone, File.ReadAllBytes(gone)[..200]);
+        using var player = new Player(source, TimeSpan.Zero, TimeSpan.FromSeconds(1), Edit.None, 120, (_, _) => { });
+        var ended = await Task.WhenAny(player.Work, Task.Delay(TimeSpan.FromSeconds(30), Stop));
+        Assert.Same(player.Work, ended);
+        _ = player.Work.Exception;
+    }
+
+    [Theory]
+    [InlineData("Contract", "Tickets", 2, "Contract + Tickets"), InlineData("Page 1", "Page 9", 9, "Page 1 - Page 9"), InlineData("scan", "scan", 3, "scan + 2")]
+    public void Files_that_become_one_say_what_is_in_it(string first, string last, int count, string name) => Assert.Equal(name, Names.Together(first, last, count));
+
+    [Fact]
     public async Task A_pause_holds_everything_and_then_it_goes_on()
     {
         using var pause = new Pause();

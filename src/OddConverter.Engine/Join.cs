@@ -71,7 +71,7 @@ internal static partial class Media
     /// <summary>Files that were made alike, such as the parts of one long recording, go behind each other as they are.</summary>
     private static bool TryChain(List<Part> parts, Format target, Options options, string path, string folder, Action<double> progress, CancellationToken stop)
     {
-        if (options is not { Quality: Quality.Good, ExactQuality: null, KeepsSize: true, Fps: null, SoundBitrate: null, EvenVolume: false, MaxBytes: null } || parts.Exists(part => part.Edit != Edit.None))
+        if (options is not { Quality: Quality.Good, ExactQuality: null, KeepsSize: true, Fps: null, SoundBitrate: null, ChangesVolume: false, MaxBytes: null } || parts.Exists(part => part.Edit != Edit.None))
             return false;
         var first = parts[0].Info;
         bool sameSound = parts.TrueForAll(part => (part.Info.Sound?.Codec, part.Info.Sound?.Rate, part.Info.Sound?.Channels, part.Info.Sounds.Count) == (first.Sound?.Codec, first.Sound?.Rate, first.Sound?.Channels, first.Sounds.Count));
@@ -127,7 +127,7 @@ internal static partial class Media
                 now = target.Id == "mp3" ? Steps.Last(step => step <= room) : room;
             }
 
-            string graph = string.Concat(parts.Select((part, i) => $"[{i}:{part.Info.Sound!.Index}]{(options.EvenVolume ? Loudness(48000) + "," : "")}{AlikeSound}[s{i}];")) + string.Concat(parts.Select((_, i) => $"[s{i}]")) + $"concat=n={parts.Count}:v=0:a=1[a]";
+            string graph = string.Concat(parts.Select((part, i) => $"[{i}:{part.Info.Sound!.Index}]{Volume(options, 48000)}{AlikeSound}[s{i}];")) + string.Concat(parts.Select((_, i) => $"[s{i}]")) + $"concat=n={parts.Count}:v=0:a=1[a]";
             List<string> arguments = [.. parts.SelectMany(part => Input(part.Job.Source, part.Edit)), "-filter_complex", graph, "-map", "[a]"];
             bool deep = parts.Exists(part => part.Info.Sound!.HasMoreThan16Bits);
             arguments.AddRange(target.Id switch
@@ -195,7 +195,7 @@ internal static partial class Media
                 graph.Append(CultureInfo.InvariantCulture, $"[{i}:{info.Video!.Index}]{filters}scale='trunc(iw*sar/2)*2':ih,setsar=1,scale={wide}:{high}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,pad={wide}:{high}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={Ffmpeg.Number(rate)},format=yuv420p,setpts=PTS-STARTPTS[v{i}];");
                 if (hasSound)
                     graph.Append(info.Sound is { } sound
-                        ? $"[{i}:{sound.Index}]{(options.EvenVolume ? Loudness(48000) + "," : "")}aresample=async=1:first_pts=0,{AlikeSound}[s{i}];"
+                        ? $"[{i}:{sound.Index}]{Volume(options, 48000)}aresample=async=1:first_pts=0,{AlikeSound}[s{i}];"
                         : FormattableString.Invariant($"anullsrc=r=48000:cl=stereo,atrim=duration={info.Length.TotalSeconds:0.###},{AlikeSound}[s{i}];"));
             }
 

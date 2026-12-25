@@ -134,7 +134,8 @@ public sealed partial class SettingsWindow : Window
             Parts.Setting('\uE945', "Use the graphics card", "Converts long videos much faster. If it can't, the processor takes over.", Parts.Switch(now.UseGraphicsCard, on => Preferences.Change(to => to.UseGraphicsCard = on))));
         if (now.Presets.Count == 0)
             return page;
-        page.Children.Add(WindowParts.Heading("Your presets"));
+        var heading = WindowParts.Heading("Your presets");
+        page.Children.Add(heading);
         foreach (var preset in now.Presets)
         {
             Border row = null!;
@@ -144,6 +145,8 @@ public sealed partial class SettingsWindow : Window
                     return;
                 Preferences.Change(to => to.Presets.RemoveAll(other => other.Name == preset.Name));
                 page.Children.Remove(row);
+                if (Preferences.Current.Presets.Count == 0)
+                    page.Children.Remove(heading);
             }));
             page.Children.Add(row);
         }

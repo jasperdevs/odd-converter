@@ -237,8 +237,16 @@ public static class Conversion
     {
         if (!File.Exists(source.Path))
             throw new ConversionException(Problems.Missing);
-        if (options.LeaveSame && source.Format == target && target.Kind != Kind.Video && options.OnlyChangesFormat)
+        if ((options.LeaveSame || options.KeepPicture) && source.Format == target && target.Kind != Kind.Video && options.OnlyChangesFormat)
             throw new NothingToDoException(NothingToDoException.Already(target));
+        if (JpegDetails.IsEnough(source, target, options))
+        {
+            var jpg = Images.ReadFile(source.Path);
+            PdfWriter.CheckWhole(jpg);
+            if (JpegDetails.Remove(jpg, options.RemoveDetails) is { } clean)
+                return ([Images.Save(clean, source, target, options, stop)], null);
+        }
+
         return source.Format.Kind switch
         {
             Kind.Picture when target == Formats.Pdf => PdfWriter.One(source, options, stop),
