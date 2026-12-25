@@ -222,7 +222,7 @@ public class MainWindowTests
         foreach (var item in group.Items.ToList())
             item.Target = null;
         string more = Path.Combine(Services.AppPaths.Data, "files", "Another.png");
-        File.Copy(Path.Combine(Services.AppPaths.Data, "files", "Small.png"), more, overwrite: true);
+        File.Copy(Path.Combine(Services.AppPaths.Data, "files", "Recipe.png"), more, overwrite: true);
         window.Add([more]);
         AppThread.WaitFor(() => !window.IsBusy);
         group.Choose(Formats.Jpg);
