@@ -82,6 +82,18 @@ function Find-Part([string] $name, $in = $null, [int] $seconds = 5, [switch] $qu
     if (-not $quiet) { Note "NOT FOUND: $name" }
 }
 
+# What the threads of the app do, for when it is slow to answer: how much each works in two seconds, and where it is.
+function Look-Inside([string] $name) {
+    $before = @{}
+    $script:app.Refresh(); foreach ($one in $script:app.Threads) { $before[$one.Id] = $one.TotalProcessorTime.TotalMilliseconds }
+    Start-Sleep 2; $script:app.Refresh()
+    $script:app.Threads | ForEach-Object { [pscustomobject]@{ Id = '0x{0:X}' -f $_.Id; Now = $_.CurrentPriority; Base = $_.BasePriority; State = $_.ThreadState; Waits = $(if ($_.ThreadState -eq 'Wait') { $_.WaitReason }); Ms = [int]($_.TotalProcessorTime.TotalMilliseconds - $before[$_.Id]) } } |
+        Sort-Object Ms -Descending | Format-Table -AutoSize | Out-String -Width 200 | Set-Content "$Out\$name-threads.txt"
+    Get-Process | Sort-Object CPU -Descending | Select-Object -First 12 Name, Id, CPU, PriorityClass, @{ n = 'MB'; e = { [int]($_.WorkingSet64 / 1MB) } } | Format-Table -AutoSize | Out-String | Add-Content "$Out\$name-threads.txt"
+    Get-CimInstance Win32_OperatingSystem | Select-Object FreePhysicalMemory, TotalVisibleMemorySize, FreeVirtualMemory | Format-List | Out-String | Add-Content "$Out\$name-threads.txt"
+    dotnet-stack report -p $script:app.Id 2>&1 | Set-Content "$Out\$name-stacks.txt"
+}
+
 $script:x, $script:y = 400, 300
 function Move-To([double] $toX, [double] $toY) {
     $fromX, $fromY = $script:x, $script:y
