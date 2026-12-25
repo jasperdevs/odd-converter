@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using OddConverter.Services;
+using OddConverter.WindowTests;
 using OddConverter.UI;
 using OddSnap.Toolkit;
 using SkiaSharp;
@@ -180,6 +181,11 @@ public class SiteFilms
             Shot("chosen", Button(window, "Convert"));
             Convert(window);
             Shot("done");
+        });
+        Film("three", () => // for scripts/site/pictures.py
+        {
+            _window = Scenes.Open("Three", AppThread.WaitFor);
+            Shot("files");
         });
         Film("location", () =>
         {

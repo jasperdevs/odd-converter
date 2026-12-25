@@ -60,5 +60,6 @@ jobs:
           path: |
             films/finder-*.png
             films/terminal-*.png
-            films/menu-*.png
-            films/menu.json
+            films/menu*
+            films/three*
+            films/hero*

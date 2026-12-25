@@ -1,60 +1,56 @@
 """The still pictures of the website and the README: the three systems, and the one that shows when a link is shared. The icons are from scripts/logo/logo.py.
 
-    python scripts/site/pictures.py <folder with the pictures that the window tests save>
+    python scripts/site/pictures.py <folder>
 
-The window tests save them when ODDCONVERTER_TEST_PICTURES is a folder. windows-light-Site.png is hero-files.png of the films. Needs Pillow and fonttools.
+The folder has windows-dark-Three.png and linux-dark-Three.png of "Pictures-…", which the workflow Build saves on each
+system, and three* and hero* of "Taken", which the workflow Films saves. Needs what films.py needs.
 """
+import json
 import re
 import sys
 from pathlib import Path
 
 sys.argv = [sys.argv[0], sys.argv[1], ""]
 sys.path.insert(0, str(Path(__file__).parent))
-from films import OUT, ROOT, desktop, put  # noqa: E402
+from films import OUT, ROOT, SHARP, desktop, on_mac, onest, put  # noqa: E402
 from fontTools.pens.recordingPen import RecordingPen  # noqa: E402, F401
 from fontTools.svgLib.path import parse_path  # noqa: E402
-from PIL import Image, ImageDraw, ImageFont  # noqa: E402
+from PIL import Image, ImageDraw  # noqa: E402
 
 LOOKS = Path(sys.argv[1])
-FONT = ROOT / "site/node_modules/@fontsource-variable/onest/files/onest-latin-wght-normal.woff2"
 
 
-def onest(size, weight):
-    font = ImageFont.truetype(str(FONT), size)
-    font.set_variation_by_axes([weight])
-    return font
-
-
-def look(name):
-    """A window as the tests save it. On a Mac and on Linux its title bar is the system's, so it is not in there."""
+def look(name, width):
+    """A window as the tests save it. On Linux its title bar is the system's, so it is not in there."""
     picture = Image.open(LOOKS / f"{name}.png").convert("RGB")
-    if name.startswith("windows"):
-        return picture
-    whole = Image.new("RGB", (picture.width, picture.height + 48), picture.getpixel((4, 4)))
-    whole.paste(picture, (0, 48))
-    draw, dark = ImageDraw.Draw(whole), "dark" in name
-    ink = (235, 235, 235) if dark else (50, 50, 50)
-    if name.startswith("mac"):
-        draw.text((whole.width / 2, 24), "OddConverter", font=onest(19, 650), fill=ink, anchor="mm")
-        for i, color in enumerate(((255, 95, 87), (254, 188, 46), (40, 200, 64))):
-            draw.ellipse((18 + i * 30, 15, 36 + i * 30, 33), fill=color)
-    else:
-        draw.text((whole.width / 2, 24), "OddConverter", font=onest(20, 700), fill=ink, anchor="mm")
-        for i in range(3):
-            x = whole.width - 34 - i * 50
-            draw.ellipse((x - 17, 7, x + 17, 41), fill=(64, 64, 64) if dark else (235, 235, 235))
-            shape_ = [((x - 6, 18, x + 6, 30), (x - 6, 30, x + 6, 18)), ((x - 6, 18, x + 6, 18), (x + 6, 18, x + 6, 30), (x + 6, 30, x - 6, 30), (x - 6, 30, x - 6, 18)), ((x - 6, 28, x + 6, 28),)][i]
-            for line in shape_:
-                draw.line(line, fill=ink, width=2)
-    return whole
+    if name.startswith("linux"):
+        unit = picture.width / 760
+        whole = Image.new("RGB", (picture.width, picture.height + round(46 * unit)), (48, 48, 48))
+        whole.paste(picture, (0, whole.height - picture.height))
+        draw, middle = ImageDraw.Draw(whole), 23 * unit
+        draw.text((whole.width / 2, middle), "OddConverter", font=onest(15 * unit, 700), fill=(255, 255, 255), anchor="mm")
+        x = whole.width - 24 * unit
+        draw.ellipse((x - 12 * unit, middle - 12 * unit, x + 12 * unit, middle + 12 * unit), fill=(76, 76, 76))
+        for way in (-1, 1):
+            draw.line((x - 4 * unit, middle - 4 * unit * way, x + 4 * unit, middle + 4 * unit * way), fill=(255, 255, 255), width=round(1.6 * unit))
+        picture = whole
+    return picture.resize((round(width), round(width * picture.height / picture.width)), Image.Resampling.LANCZOS)
 
 
-def three(width, height, zoom, places):
-    back = desktop(width, height, False).copy()
-    for name, x, y in places:
-        window = look(name)
-        window = window.resize((round(window.width * zoom), round(window.height * zoom)), Image.Resampling.LANCZOS)
-        put(back, window, (x * width, y * height), 14 * zoom, 0.45, width / 40)
+def on_a_mac(back, film, shot, x, y, width):
+    areas = next(one["glass"] for one in json.loads((LOOKS / f"{film}.json").read_text()) if one["name"] == shot)
+    picture = Image.open(LOOKS / f"{film}-{shot}.png").convert("RGBA")
+    zoom = width / picture.width
+    small = picture.resize((round(width), round(picture.height * zoom)), Image.Resampling.LANCZOS)
+    on_mac(back, small, (x, y), [{key: value * zoom for key, value in area.items()} for area in areas], zoom * SHARP)
+
+
+def three(width, height, windows, linux, mac):
+    """Windows behind at the left, Linux behind at the right, and a Mac in front. The same for every app of the family."""
+    back = desktop(width, height).copy()
+    for name, (x, y, wide), radius in (("windows-dark-Three", windows, 8), ("linux-dark-Three", linux, 15)):
+        put(back, look(name, wide), (x, y), radius * wide / 760, 0.45, width / 40)
+    on_a_mac(back, "three", "files", *mac)
     return back
 
 
@@ -99,17 +95,14 @@ def social(width, height):
     for i, line in enumerate(("The free and", "open source converter", "for nearly every file")):
         draw.text((width * 0.063, height * (0.45 + i * 0.105)), line, font=onest(round(height * 0.078), 600), fill=(255, 255, 255))
     draw.text((width * 0.063, height * 0.82), "Windows, Mac, and Linux", font=onest(round(height * 0.044), 500), fill=(255, 255, 255))
-    window = look("windows-light-Site")
-    zoom = height * 0.86 / window.height
-    window = window.resize((round(window.width * zoom), round(window.height * zoom)), Image.Resampling.LANCZOS)
-    put(back, window, (width * 0.54, height * 0.09), 14 * zoom, 0.45, width / 40)
+    on_a_mac(back, "hero", "discord", width * 0.55, height * 0.17, height * 1.1)
     return back
 
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    three(2400, 1240, 1.06, [("linux-light-Files", 0.03, 0.05), ("mac-dark-Files", 0.465, 0.07), ("windows-light-Site", 0.29, 0.27)]).save(OUT / "all-three.webp", quality=88, method=6)
-    small = three(1200, 800, 0.62, [("linux-light-Files", 0.03, 0.05), ("mac-dark-Files", 0.375, 0.2), ("windows-light-Site", 0.12, 0.34)])
+    three(2400, 1240, (70, 70, 1059), (1270, 70, 1059), (580, 291, 1239)).save(OUT / "all-three.webp", quality=88, method=6)
+    small = three(1200, 800, (36, 60, 560), (604, 60, 560), (240, 260, 720))
     for file in ("look", "look-still"):
         small.save(OUT / f"{file}.webp", quality=88, method=6)
     social(1280, 640).save(OUT / "social.png", optimize=True)
