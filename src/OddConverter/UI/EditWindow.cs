@@ -466,7 +466,8 @@ internal sealed class EditWindow : Window
                 return;
             var at = _bar.Position;
             StopPlaying(draws: false);
-            box.Text = Edit.Time(Rounded(at)); // the rest happens as if it was typed
+            // The picture that is shown is the last one that stays.
+            box.Text = Edit.Time(Rounded(word == "End" ? at + TimeSpan.FromMilliseconds(10) : at)); // the rest happens as if it was typed
         }, quiet: false);
         button.Width = double.NaN;
         button.Padding = new Thickness(8, 0, 8, 0);

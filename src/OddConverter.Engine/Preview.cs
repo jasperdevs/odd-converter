@@ -240,7 +240,7 @@ public static class Preview
             return new(about, false) { Note = Media.BeginsEarlier(options.Edit.Start, begins), Pixels = turned == info.Video.Shown ? null : turned };
         }
 
-        var again = target.Kind == Kind.Video ? Media.Again(target, options) : null;
+        var again = target.Kind == Kind.Video && info.Video is not null ? Media.Again(source, info with { Length = length }, target, options) : null;
         (int, int)? pixels = null;
         double? fewer = null;
         if (target.Kind == Kind.Video && info.Video is { } video)

@@ -173,6 +173,48 @@ public class MainWindowTests
     });
 
     [Fact]
+    public void Settings_can_change_while_files_are_converted() => With("Files", window =>
+    {
+        foreach (var group in window.Groups.Where(group => group.Kind != Kind.Picture).ToList())
+            foreach (var item in group.Items.ToList())
+                group.Remove(item);
+        try
+        {
+            var running = window.ConvertForTest();
+            Assert.True(window.IsBusy);
+            Services.Preferences.Change(to => to.NamePattern = "Meanwhile {name}");
+            window.Groups[0].FollowNames();
+            Assert.All(window.Groups[0].Items, item => Assert.NotNull(item.Job));
+            AppThread.WaitFor(() => running.IsCompleted && !window.IsBusy);
+            Assert.All(window.Groups[0].Items, item => Assert.True(item.State is State.Done or State.Skipped, item.State.ToString()));
+        }
+        finally
+        {
+            Services.Preferences.Change(to => to.NamePattern = null);
+        }
+    });
+
+    [Fact]
+    public void A_name_that_is_taken_is_not_promised() => With("Files", window =>
+    {
+        var group = window.Groups.First(group => group.Kind == Kind.Picture);
+        foreach (var item in group.Items.ToList())
+            item.Target = null;
+        string taken = Path.Combine(Path.GetDirectoryName(group.Items[0].Source.Path)!, "Trip" + group.Target.Extension);
+        File.WriteAllText(taken, "");
+        try
+        {
+            group.OpenMore();
+            All(group.View).OfType<TextBox>().First(box => AutomationProperties.GetName(box) == "Names").Text = "Trip";
+            AppThread.WaitFor(() => Texts(window).Any(text => text.EndsWith("Trip (2), Trip (3), …", StringComparison.Ordinal)));
+        }
+        finally
+        {
+            File.Delete(taken);
+        }
+    });
+
+    [Fact]
     public void One_file_shows_the_format_that_it_becomes() => With("Files", window =>
     {
         var group = window.Groups.First(group => group.Kind == Kind.Picture);

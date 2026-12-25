@@ -56,7 +56,7 @@ internal static class Images
         {
             stop.ThrowIfCancellationRequested();
             if (pages[0].HasAlpha && !HasTransparency(target) && !pages[0].IsOpaque)
-                note ??= new("{0} can't be see-through, so the background is white now.", target.Name);
+                note ??= new("{0} can't be see-through. The background is white.", target.Name);
             var bytes = Encode(pages[0], target, options, stop);
             progress(0.9);
             if (source.Format == target && bytes.Length >= source.Size && options is { KeepsSize: true, RemoveLocation: false, RemoveDetails: false } && options.Edit == Edit.None)

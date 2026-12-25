@@ -20,9 +20,44 @@ internal static partial class Media
         VideoTooLong = "This video is too long to get that small.",
         SoundTooLong = "This is too long to get that small.";
 
-    /// <summary>Who wants it as it is has to know when that is not possible. MKV holds almost everything, and promises nothing.</summary>
-    internal static Message? Again(Format target, Options options) =>
-        options is { Goal: VideoGoal.KeepAsIs, MaxBytes: null } && target != Formats.Mkv ? new("It can't be kept as it is like this, so it is encoded again.") : null;
+    /// <summary>Why a video is made anew where someone would expect a copy. MKV holds almost everything, and promises nothing.</summary>
+    internal static Message? Again(Source source, MediaInfo info, Format target, Options options)
+    {
+        if (options is { Goal: VideoGoal.KeepAsIs, MaxBytes: null } && target != Formats.Mkv)
+            return "It can't be kept as it is like this, so it is encoded again.";
+        if (target.Id is not ("mp4" or "mov") || options.Edit.Start == TimeSpan.Zero)
+            return null;
+        bool onlyCut;
+        try
+        {
+            onlyCut = Decide(source, info, target, options with { Edit = options.Edit with { Start = TimeSpan.Zero } }).Copies;
+        }
+        catch (NothingToDoException)
+        {
+            onlyCut = true;
+        }
+
+        return onlyCut ? new("It is cut exactly, so it is encoded again. \"Keep as it is\" copies it.") : null;
+    }
+
+    /// <summary>How much work a video is, in comparison to the bytes of a photo. A short one with many bytes is done sooner than a long one with few.</summary>
+    internal static double? WorkFor(Source source, Format target, Options options, CancellationToken stop)
+    {
+        try
+        {
+            var info = MediaInfo.Read(source.Path, stop);
+            if (info.Video is not { } video || info.Length <= TimeSpan.Zero)
+                return null;
+            info = info with { Length = options.Edit.LengthOf(info.Length) };
+            var plan = Decide(source, info, target, options);
+            double perPixel = CodecFor(target, options) switch { VideoCodec.H264 => 0.4, VideoCodec.H265 => 1.2, _ => 4 };
+            return plan.Copies ? source.Size * 0.02 : Math.Max(1, plan.Width * (double)plan.Height * Math.Max(1, options.Fps ?? video.Fps) * info.Length.TotalSeconds * perPixel);
+        }
+        catch (Exception ex) when (ex is FfmpegException or ConversionException or NothingToDoException or IOException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>Whether a new video of this format can have the codec.</summary>
     public static bool CanHold(Format format, VideoCodec codec) =>
@@ -214,7 +249,7 @@ internal static partial class Media
 
         note = Check(file.Path, info, stop) ?? (isWhole ? note is { IsLoss: true } ? note : earlier ?? note : Problems.PartsDamaged);
         if (!copies)
-            note ??= Again(target, options);
+            note ??= Again(source, info, target, options);
         if (video.IsHdr && !copies && codecToUse is VideoCodec.H264 or VideoCodec.Vp9)
             note ??= "It was HDR. Its colors are adjusted, so it looks right everywhere.";
         return ([file.Keep(source, options, target.Extension, stop)], note);

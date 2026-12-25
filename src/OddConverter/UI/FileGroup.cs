@@ -99,6 +99,7 @@ internal sealed class FileGroup
     private bool _targetWasChosen, _wayWasChosen, _isLocked, _isGuessing, _isNext;
     private Choices _chosen = new();
     private readonly TextBlock _guess = Parts.Words("", Sizes.SmallText, quiet: true, wraps: false);
+    private readonly StackPanel _titles = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) }, _below = new() { Margin = new Thickness(28, 0, 0, 8), Visibility = Visibility.Collapsed };
     private readonly DispatcherTimer _soon = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private CancellationTokenSource _guessing = new();
 
@@ -118,9 +119,11 @@ internal sealed class FileGroup
         DockPanel.SetDock(icon, Dock.Left);
         DockPanel.SetDock(_choices, Dock.Right);
         Parts.KeepOrder(_guess);
-        var head = new DockPanel { MinHeight = 48, Children = { icon, _choices, new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0), Children = { _title, _guess } } } };
+        var head = new DockPanel { MinHeight = 48, Children = { icon, _choices, _titles } };
+        _titles.Children.Add(_title);
+        _titles.Children.Add(_guess);
         _soon.Tick += (_, _) => { _soon.Stop(); _ = GuessAsync(); };
-        View = Parts.Card(new StackPanel { Children = { head, _more, _rows } }, new Thickness(16, 4, 8, 4));
+        View = Parts.Card(new StackPanel { Children = { head, _below, _more, _rows } }, new Thickness(16, 4, 8, 4));
         View.Margin = new Thickness(0, 0, 0, 12);
         View.SizeChanged += (_, _) => NameMore();
         Add([first]);
@@ -383,18 +386,23 @@ internal sealed class FileGroup
     /// <summary>Something else was chosen, so files that are done can be converted again.</summary>
     private void Again()
     {
-        foreach (var item in Items)
-            item.Job = null;
+        Forget();
         ShowChoices();
         ShowRows();
         Changed?.Invoke();
     }
 
+    /// <summary>They have to be converted again. Those that are being converted still are: the settings can be changed meanwhile, for the next time.</summary>
+    private void Forget()
+    {
+        if (!_isLocked)
+            Items.ForEach(item => item.Job = null);
+    }
+
     /// <summary>A setting below changed. The controls stay, because one of them is being used.</summary>
     private void AgainQuietly()
     {
-        foreach (var item in Items)
-            item.Job = null;
+        Forget();
         foreach (var row in _shown.Values)
             row.Update();
         GuessSoon();
@@ -411,6 +419,11 @@ internal sealed class FileGroup
             return;
         _saysMore = says;
         _moreButton.Padding = says ? new Thickness(10, 0, 10, 0) : new Thickness(0);
+        // What it says of the size is long, and between the name and the choices nothing of it would be left.
+        _titles.Children.Remove(_guess);
+        _below.Children.Remove(_guess);
+        (says ? _titles : _below).Children.Add(_guess);
+        _below.Visibility = says ? Visibility.Collapsed : Visibility.Visible;
         _moreButton.Content = says ? WindowParts.Row(8, Parts.Glyph('\uE9E9'), Parts.Words(Parts.T("Options"), wraps: false)) : Parts.Glyph('\uE9E9');
     }
 
@@ -720,6 +733,13 @@ internal sealed class FileGroup
         Again();
     }
 
+    /// <summary>"Same quality" of a PNG is not there for a WebP, and then it has to be seen what it gets instead.</summary>
+    private string? OwnWay(Format target)
+    {
+        var ways = Preset.For(Kind, target);
+        return ways.Count == 0 || ways.Any(way => way.Name == _chosen.Way) ? null : Parts.T(ways[0].Name);
+    }
+
     private void ChooseTarget(FileItem item, Format target)
     {
         item.Target = target == Target ? null : target;
@@ -785,10 +805,10 @@ internal sealed class FileGroup
         text += _details;
         string? pattern = _ownPattern ?? _usualPattern;
         bool isDated = pattern?.Contains("{date}", StringComparison.OrdinalIgnoreCase) == true;
-        _guess.Text = pattern is null ? text : $"{text} · {(!isDated ? NamesBy(pattern) : _dated is { } known && known.Pattern == pattern && known.Of == Items[0].Source.Path ? known.Name : pattern)}";
+        _guess.Text = pattern is null ? text : $"{text} · {(_found is { } known && known.Pattern == pattern && known.Of == Items[0].Source.Path ? known.Names : isDated ? pattern : NamesBy(pattern))}";
     }
 
-    private (string Pattern, string Of, string Name)? _dated;
+    private (string Pattern, string Of, string Names)? _found;
 
     /// <summary>What the first of them will be called, and the others if that is not clear from it.</summary>
     private string NamesBy(string pattern)
@@ -798,15 +818,27 @@ internal sealed class FileGroup
         return !isAlike ? first : $"{first}, {first} (2)" + (Items.Count > 2 ? ", …" : "");
     }
 
-    /// <summary>The date is in the file, and to read that takes a moment.</summary>
-    private async Task FindDateAsync()
+    /// <summary>The date is in the file, and a name may be taken already. To find that out takes a moment.</summary>
+    private async Task FindNamesAsync()
     {
-        if ((_ownPattern ?? _usualPattern) is not { } pattern || !pattern.Contains("{date}", StringComparison.OrdinalIgnoreCase))
+        _found = null;
+        if ((_ownPattern ?? _usualPattern) is not { } pattern)
             return;
         var first = Items[0].Source;
         int count = Items.Count;
-        if (_dated is not { } known || known.Pattern != pattern || known.Of != first.Path)
-            _dated = (pattern, first.Path, await Task.Run(() => Engine.Names.First(pattern, first, count)));
+        if (BecomesOne)
+        {
+            if (pattern.Contains("{date}", StringComparison.OrdinalIgnoreCase))
+                _found = (pattern, first.Path, await Task.Run(() => Engine.Names.First(pattern, first, count)));
+            return;
+        }
+
+        var jobs = Items.Select((item, i) => JobFor(item, i + 1, count)).ToList();
+        var names = await Task.Run(() => Conversion.NamesOf(jobs));
+        string name = names[jobs[0]];
+        // Each has its own from the pattern, unless something else is called like that already.
+        bool isClear = count == 1 || pattern.Contains("{n", StringComparison.OrdinalIgnoreCase) || pattern.Contains("{date}", StringComparison.OrdinalIgnoreCase);
+        _found = (pattern, first.Path, isClear ? name : $"{name}, {names[jobs[1]]}" + (count > 2 ? ", …" : ""));
     }
 
     /// <summary>It came while others are converted, so it has to wait.</summary>
@@ -834,7 +866,7 @@ internal sealed class FileGroup
         var some = Items.Count <= most ? [.. Items] : Enumerable.Range(0, most).Select(i => Items[i * (Items.Count - 1) / (most - 1)]).ToList();
         try
         {
-            await FindDateAsync();
+            await FindNamesAsync();
             guessing.Token.ThrowIfCancellationRequested();
             SaySize($"{ByteSize.Show(all)} → …");
             long before = 0, after = 0;
@@ -847,7 +879,8 @@ internal sealed class FileGroup
                 if (await Preview.SizeAsync(job.Source, job.Target, job.Options, guessing.Token) is not { } guess)
                     continue;
                 guessing.Token.ThrowIfCancellationRequested();
-                Know(item, guess.Problem ?? guess.Note);
+                // What is said of one alone is not true for a part of something.
+                Know(item, guess.Problem ?? (job.IsPart ? null : guess.Note));
                 if (guess.Problem is not null)
                     continue;
                 guesses.Add(guess);
@@ -916,7 +949,7 @@ internal sealed class FileGroup
         _shown.Clear();
         foreach (var item in Items.Take(_room))
         {
-            var row = new FileRow(item, new RowActions(Remove, CanEdit(item) ? Open : null, Items.Count > 1 && !BecomesOne ? Formats.TargetsOf(item.Source) : [], () => Target, ChooseTarget, BecomesOne ? Move : null) { Place = Items.IndexOf(item) + 1, IsLast = item == Items[^1] }) { IsLocked = _isLocked };
+            var row = new FileRow(item, new RowActions(Remove, CanEdit(item) ? Open : null, Items.Count > 1 && !BecomesOne ? Formats.TargetsOf(item.Source) : [], () => Target, ChooseTarget, BecomesOne ? Move : null) { Place = Items.IndexOf(item) + 1, IsLast = item == Items[^1], Way = OwnWay }) { IsLocked = _isLocked };
             _shown.Add(item, row);
             _rows.Children.Add(row.View);
         }

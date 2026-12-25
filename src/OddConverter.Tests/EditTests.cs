@@ -188,6 +188,14 @@ public sealed class EditTests(Samples samples)
         var copy = await Ask(Formats.Mp4, cut);
         Assert.Contains("It begins at 0:03", copy.Note!.ToString(), StringComparison.Ordinal);
         Assert.Equal(new FileInfo(Make("promise.mp4", Formats.Mp4, cut).Files[0]).Length, (double)copy.Bytes, 2000d);
+        // Everything of it is copied, and a part of it can't be: that is said before and after.
+        Assert.Null((await Ask(Formats.Mov, new Options())).Note);
+        var part = new Options { Edit = new Edit { Start = TimeSpan.FromSeconds(4), End = TimeSpan.FromSeconds(5) } };
+        Assert.Contains("cut exactly", (await Ask(Formats.Mov, part)).Note!.ToString(), StringComparison.Ordinal);
+        Assert.Contains("cut exactly", samples.Convert("promise.mp4", Formats.Mov, part).Message!.ToString(), StringComparison.Ordinal);
+        // A copy is hardly any work, and AV1 is the most.
+        double? Work(Format target, Options options) => Media.WorkFor(Source.Open(film), target, options, Stop);
+        Assert.True(Work(Formats.Mov, new Options()) < Work(Formats.Mov, part) && Work(Formats.Mov, part) < Work(Formats.WebM, part));
         Assert.Contains("too long", (await Ask(Formats.Mp3, new Options { MaxBytes = 5_000 })).Problem!.ToString(), StringComparison.Ordinal);
     }
 

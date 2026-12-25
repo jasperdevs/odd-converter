@@ -46,6 +46,11 @@ public class Session
         var app = WindowLookTests.Windows.Value;
         app.Invoke(() =>
         {
+            app.UnhandledException += (_, problem) => // as the app does it
+            {
+                _said.AppendLine($"(OddConverter made a mistake: {problem.Exception})");
+                problem.Handled = true;
+            };
             Opener.Instead = what => _said.AppendLine($"(opens {what})");
             Theme.Refresh();
             WindowLookTests.SetTheme(Theme.IsDark); // as the app itself would look here
@@ -122,24 +127,25 @@ public class Session
                 Click(Find<FrameworkElement>(name, one => one is ButtonBase or MenuItem or Expander));
                 break;
             case "choose":
-                var list = Find<ComboBox>(name, _ => true);
+                var list = Usable(Find<ComboBox>(name, _ => true));
                 int index = list.Items.Cast<object>().ToList().FindIndex(item => TextOf(item).StartsWith(value, StringComparison.OrdinalIgnoreCase));
                 if (index < 0)
                     throw new InvalidOperationException($"there is no {value} in it");
                 list.SelectedIndex = index;
                 break;
             case "type":
-                Find<TextBox>(name, _ => true).Text = value;
+                Usable(Find<TextBox>(name, _ => true)).Text = value;
                 break;
             default:
                 throw new InvalidOperationException("nobody knows this step");
         }
     }
 
+    private static T Usable<T>(T what) where T : FrameworkElement => what.IsEnabled ? what : throw new InvalidOperationException("it is grey");
+
     private static void Click(FrameworkElement what)
     {
-        if (!what.IsEnabled)
-            throw new InvalidOperationException("it is grey");
+        Usable(what);
         var peer = UIElementAutomationPeer.CreatePeerForElement(what);
         if (peer.GetPattern(PatternInterface.Invoke) is IInvokeProvider invoke)
             invoke.Invoke();

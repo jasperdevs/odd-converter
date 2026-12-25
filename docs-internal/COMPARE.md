@@ -35,13 +35,13 @@ The order is a judgment. Nobody publishes good numbers. It follows what Smallpdf
 | Before and after | Squoosh, one picture at a time | For each picture, also pixel by pixel |
 | Small pictures in the list | XnConvert | Yes, also of videos and PDFs |
 | Own presets | HandBrake, File Converter, Permute | "Save as preset...", also with `--preset` |
-| Names by a pattern | HandBrake, File Converter | {name}, {number}, {date}, only for the list it is typed for |
+| Names by a pattern | HandBrake, File Converter | {name}, {number}, {date}, shown before converting, also when a name is taken. Only for the list it is typed for. Files that have the format already are copied, so that all of them are there |
 | Skip what is there | XnConvert | A switch |
 | Pause, time left | HandBrake | For all, time left for each file too |
 | Files dropped while it works | HandBrake's queue | They are next |
 | Subtitles kept, taken out, drawn in | HandBrake, Shutter Encoder | All three |
-| One picture of a video | Permute | JPG as target, at the chosen start |
-| Keep dates and details | Asked for in HandBrake with 47 votes | Yes, and one switch to remove them |
+| One picture of a video | Permute | JPG or PNG as target, at the chosen start |
+| Keep dates and details | Asked for in HandBrake with 47 votes | Yes, for videos too, with what iPhones write. One switch removes them |
 
 ## Left out, and why
 
@@ -59,6 +59,13 @@ The order is a judgment. Nobody publishes good numbers. It follows what Smallpdf
 | One folder where everything goes | Beside the original is where people look first. Another folder can be chosen before converting |
 | Deleting originals | They are never touched. That is a promise of the app |
 | Quality slider for videos | "Smaller", "Good", "Best" and a size cover what people want from it |
+| Turning a JPG without making it anew | It would be a note that says "turned", which some websites ignore. At "Best quality" nobody sees the difference |
+| Bringing back a file's own format after the list got another one | What is chosen for the list is for all of them, or a list would hide exceptions |
+| Asking which list a late file belongs to | It joins the work if its list is being converted, and else waits for the next "Convert", which the list says |
+| Saying each time that nothing is enlarged | The size in pixels that comes out is shown before converting |
+| A quality choice in the window that compares | It shows what is chosen in the list. Two places for one choice would disagree |
+| Finding a button or a setting that does not exist by its name ("delete", "threads") | The search is for settings, and there are none for these |
+| Exact size of long videos before converting | It would take as long as converting. Three short parts are tried, and it says "about" |
 
 ## Still worse than the best other app
 

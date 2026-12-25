@@ -25,6 +25,9 @@ internal sealed record RowActions(Action<FileItem> Remove, Action<FileItem>? Ope
     public int Place { get; init; }
 
     public bool IsLast { get; init; }
+
+    /// <summary>How it is made into a format of its own, if that is not what is chosen for the list.</summary>
+    public Func<Format, string?>? Way { get; init; }
 }
 
 /// <summary>One file in the list: its name, its size, what it becomes, how it is going, and what went wrong.</summary>
@@ -163,7 +166,7 @@ internal sealed class FileRow
         string? named = state == State.Done && job is { Files: [var file] } && (job.IsPart || System.IO.Path.GetFileNameWithoutExtension(file) != System.IO.Path.GetFileNameWithoutExtension(_item.Source.Path)) ? System.IO.Path.GetFileName(file) : null;
         string? pixels = state == State.Done && job!.Pixels is { } size ? $"{size.Width} × {size.Height}" : null;
         string? without = state != State.Done || job!.IsPart || job.Target.Kind is not (Kind.Picture or Kind.Video) ? null : job.Options.RemoveDetails ? Parts.T("Without details") : job.Options.RemoveLocation ? Parts.T("Without location") : null;
-        string about = string.Join(" · ", ((string?[])[named, without, _item.Changes(_item.Target ?? _does.Usual()), pixels, says]).Where(part => !string.IsNullOrEmpty(part)));
+        string about = string.Join(" · ", ((string?[])[named, without, _item.Target is { } other ? _does.Way?.Invoke(other) : null, _item.Changes(_item.Target ?? _does.Usual()), pixels, says]).Where(part => !string.IsNullOrEmpty(part)));
         if (_about.Text != about)
             _about.Text = about;
         if (about.Length > 0 != _texts.Children.Contains(_about))

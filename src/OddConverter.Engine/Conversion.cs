@@ -58,8 +58,10 @@ public sealed class Job(Source source, Format target, Options options)
             _stopped.Cancel();
     }
 
+    internal double? Work { get; set; }
+
     /// <summary>How much work it is, in comparison to others.</summary>
-    internal double Weight => Math.Max(50_000, Source.Size) * (Source.Format.Kind == Kind.Video && Target.Kind == Kind.Sound ? 0.05 : 1);
+    internal double Weight => Work ?? Math.Max(50_000, Source.Size) * (Source.Format.Kind == Kind.Video && Target.Kind == Kind.Sound ? 0.05 : 1);
 
     /// <summary>Whether FFmpeg does this one.</summary>
     public bool NeedsFfmpeg => Source.Format.Kind is Kind.Video or Kind.Sound or Kind.Subtitles || Target.Kind is Kind.Video || Source is { IsAnimated: true, Format.Id: "png" } && Target.Kind == Kind.Picture && Target != Formats.Png && Target != Formats.Jpg;
@@ -110,6 +112,13 @@ public static class Conversion
         // Before anything is made, because two files of the same name would keep each other from becoming something.
         var isThere = jobs.Where(job => job.Options.SkipExisting && !job.IsPart && HasResult(job)).ToHashSet();
         await Task.Run(() => Order(jobs.Where(job => !job.IsPart && !isThere.Contains(job))), CancellationToken.None).ConfigureAwait(false);
+        // Only the time that is left needs this, so it must not take long.
+        await Task.Run(() => Parallel.ForEach(jobs.Where(job => job.Target.Kind == Kind.Video && job.Source.Format.Kind == Kind.Video && Ffmpeg.IsReady).Take(200), new ParallelOptions { MaxDegreeOfParallelism = 4 },
+            (job, state) =>
+            {
+                if (!all.IsCancellationRequested)
+                    job.Work = Media.WorkFor(job.Source, job.Target, job.Options, default);
+            }), CancellationToken.None).ConfigureAwait(false);
         long memory = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes - GC.GetGCMemoryInfo().MemoryLoadBytes;
         // Most of the work on a picture is done by one core.
         int light = Math.Clamp(Environment.ProcessorCount, 1, 16);
@@ -142,7 +151,7 @@ public static class Conversion
                 if (job.Source.Format.Kind == Kind.Picture && jobs.Count > 1)
                     needs = await room.TakeAsync(await Task.Run(() => Images.MemoryFor(job.Source, job.Target), stop).ConfigureAwait(false), stop).ConfigureAwait(false);
                 Start(job);
-                var (files, note) = await Task.Run(() => Convert(job.Source, job.Target, job.Options, done => Report(job, done, stop), stop), stop).ConfigureAwait(false);
+                var (files, note) = await OnItsOwn(() => Convert(job.Source, job.Target, job.Options, done => Report(job, done, stop), stop)).ConfigureAwait(false);
                 await Task.Run(() => job.Measure(files), CancellationToken.None).ConfigureAwait(false);
                 Finish(job, State.Done, files, note);
             }
@@ -179,13 +188,14 @@ public static class Conversion
                 pages.ForEach(Check);
                 void Fail(Job job, Exception problem) => Finish(job, State.Failed, [], Problems.Explain(problem), problem);
                 void Done(Job job, string[] files, Message? note) => Finish(job, State.Done, files, note);
-                await Task.Run(() =>
+                await OnItsOwn(() =>
                 {
                     if (pages[0].Target == Formats.Pdf)
                         PdfWriter.Join(pages, Start, Fail, Done, stop);
                     else
                         Media.Join(pages, Start, Fail, done => pages.ForEach(job => { if (job.State == State.Working) Report(job, done, stop); }), Done, stop);
-                }, stop).ConfigureAwait(false);
+                    return true;
+                }).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested)
             {
@@ -244,6 +254,27 @@ public static class Conversion
         }
     }
 
+    /// <summary>
+    /// Work of many seconds gets a thread of its own. The threads that .NET shares are only as many as there are cores, and
+    /// while photos took all of them, nothing else moved: not the list, and not "Cancel". What people do goes first.
+    /// </summary>
+    private static Task<T> OnItsOwn<T>(Func<T> work)
+    {
+        var result = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        new Thread(() =>
+        {
+            try
+            {
+                result.SetResult(work());
+            }
+            catch (Exception ex)
+            {
+                result.SetException(ex);
+            }
+        }) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Conversion" }.Start();
+        return result.Task;
+    }
+
     internal static (string[] Files, Message? Note) Convert(Source source, Format target, Options options, Action<double> progress, CancellationToken stop)
     {
         if (!File.Exists(source.Path))
@@ -276,19 +307,36 @@ public static class Conversion
     /// <summary>Files that would all get the same name are numbered in their order, and not in the one in which they are done.</summary>
     private static void Order(IEnumerable<Job> jobs)
     {
+        foreach (var same in Named(jobs).Where(same => same.Count > 1))
+            foreach (var (job, name) in same)
+                job.Options = job.Options with { Among = name };
+    }
+
+    /// <summary>What results will be called, with the numbers they get because a name is taken.</summary>
+    public static IReadOnlyDictionary<Job, string> NamesOf(IEnumerable<Job> jobs) => Named(jobs).SelectMany(same => same).ToDictionary(one => one.Job, one => one.Name);
+
+    /// <summary>Those that would all have the same name together, each with its own.</summary>
+    private static List<List<(Job Job, string Name)>> Named(IEnumerable<Job> jobs)
+    {
         var named = jobs.Where(job => job.Options.FileName is null).AsParallel().AsOrdered().Select(job => (Job: job, Folder: FolderOf(job.Source, job.Options), Name: job.Options.NameFor(job.Source))).ToList();
-        foreach (var same in named.GroupBy(one => Path.Combine(one.Folder, one.Name) + one.Job.Target.Extension, StringComparer.OrdinalIgnoreCase).Where(same => same.Count() > 1))
+        List<List<(Job, string)>> all = [];
+        foreach (var same in named.GroupBy(one => Path.Combine(one.Folder, one.Name) + one.Job.Target.Extension, StringComparer.OrdinalIgnoreCase))
         {
+            List<(Job, string)> own = [];
             int number = 0;
             foreach (var (job, folder, name) in same)
             {
-                string own;
+                string free;
                 do
-                    own = ++number == 1 ? name : $"{name} ({number})";
-                while (Directory.Exists(Path.Combine(folder, own)) || File.Exists(Path.Combine(folder, own + job.Target.Extension)) && job.Options.Replace is null);
-                job.Options = job.Options with { Among = own };
+                    free = ++number == 1 ? name : $"{name} ({number})";
+                while (Directory.Exists(Path.Combine(folder, free)) || File.Exists(Path.Combine(folder, free + job.Target.Extension)) && job.Options.Replace is null);
+                own.Add((job, free));
             }
+
+            all.Add(own);
         }
+
+        return all;
     }
 
     private static (string[] Files, Message? Note) Make(Source source, Format target, Options options, Action<double> progress, CancellationToken stop)

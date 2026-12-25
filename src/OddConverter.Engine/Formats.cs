@@ -113,7 +113,7 @@ public static class Formats
         {
             Kind.Picture when source.IsAnimated => [Mp4, Gif, WebP, WebM, Png, Jpg],
             Kind.Picture => PicturesFor(from),
-            Kind.Video => from == Mp4 ? [Mp3, Gif, WebM, Mov, Mkv, M4a, Wav, Flac, Ogg, Opus, Jpg, .. texts, Mp4] : [Mp4, Mp3, Gif, WebM, Mov, Mkv, M4a, Wav, Flac, Ogg, Opus, Jpg, .. texts],
+            Kind.Video => from == Mp4 ? [Mp3, Gif, WebM, Mov, Mkv, M4a, Wav, Flac, Ogg, Opus, Jpg, Png, .. texts, Mp4] : [Mp4, Mp3, Gif, WebM, Mov, Mkv, M4a, Wav, Flac, Ogg, Opus, Jpg, Png, .. texts],
             Kind.Sound => from == Mp3 ? [Wav, M4a, Flac, Ogg, Opus, Aiff, Mp3] : [Mp3, Wav, M4a, Flac, Ogg, Opus, Aiff],
             Kind.Subtitles => from == Srt ? [Vtt, Ass] : [Srt, Vtt, Ass],
             Kind.Table => from == Csv ? [Xlsx, Json, Tsv] : from == Tsv ? [Csv, Xlsx, Json] : [Csv, Json, Tsv, Xlsx],

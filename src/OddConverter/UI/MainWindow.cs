@@ -44,6 +44,8 @@ internal sealed partial class MainWindow : Window
     private Pause? _pause;
     private readonly Stopwatch _worked = new();
     private TimeLeft _left = new();
+    private int _leftOf;
+    private double _leftFrom, _leftHad;
     private List<FileItem> _batch = [];
 
     /// <summary>Files that came while others were converted. They are next.</summary>
@@ -61,7 +63,7 @@ internal sealed partial class MainWindow : Window
         Title = "OddConverter";
         Width = 760;
         Height = 560;
-        MinWidth = 600;
+        MinWidth = 640;
         MinHeight = 420;
         ResizeMode = ResizeMode.CanResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -603,7 +605,7 @@ internal sealed partial class MainWindow : Window
             group.Lock(true);
         using var running = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
         using var pause = new Pause();
-        (_running, _pause, _gettingPart, _left) = (running, pause, null, new TimeLeft());
+        (_running, _pause, _gettingPart, _leftOf) = (running, pause, null, 0);
         _worked.Restart();
         ShowBottom();
         _refresh.Start();
@@ -670,6 +672,7 @@ internal sealed partial class MainWindow : Window
             return;
         if (_gettingPart is ({ } part, < 1 and var got))
         {
+            (_leftOf, _leftFrom, _leftHad) = (0, 0, 0);
             _worked.Restart(); // it says nothing about how fast files are converted
             _progress.Value = got;
             _status.Text = Parts.T(part == Ffmpeg.Part ? "Getting the part for video and sound, only this once: {0} of {1} MB" : "Getting the part for documents, only this once: {0} of {1} MB", (int)(got * part.Megabytes), part.Megabytes);
@@ -681,7 +684,10 @@ internal sealed partial class MainWindow : Window
         double done = counted.Count == 0 ? 0 : counted.Sum(item => item.Job!.Weight * (item.State is State.Waiting ? 0 : item.State is State.Working ? item.Job.Progress : 1)) / counted.Sum(item => item.Job!.Weight);
         int finished = _batch.Count(item => item.State is State.Done or State.Failed or State.Skipped);
         _progress.Value = done;
-        var left = _left.Add(seconds, done);
+        // Once some are stopped or more came, all that was known about the speed is for something else.
+        if (counted.Count != _leftOf)
+            (_left, _leftOf, _leftFrom, _leftHad) = (new TimeLeft(), counted.Count, seconds, Math.Min(done, 0.999));
+        var left = _left.Add(seconds - _leftFrom, (done - _leftHad) / (1 - _leftHad));
         string count = Parts.T("{0} of {1}", finished, counted.Count);
         _status.Text = _running is { IsCancellationRequested: true } ? Parts.T("Stopping...") : _pause is { IsOn: true } ? $"{count} · {Parts.T("Paused")}" : left is { } time ? $"{count} · {Parts.T(TimeLeft.Say(time))}" : count;
         ShowOnTaskbarButton(done);
