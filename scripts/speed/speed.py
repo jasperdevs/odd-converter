@@ -13,6 +13,7 @@ import json
 import os
 import platform
 import random
+import re
 import shutil
 import statistics
 import subprocess
@@ -160,6 +161,23 @@ def tasks():
         "LibreOffice": office and [office, "--headless", "--convert-to", "xlsx", "--outdir", OUT, table]}
 
 
+def version(command, pattern):
+    text = subprocess.run(command, capture_output=True, stdin=subprocess.DEVNULL, **QUIET)
+    found = re.search(pattern, (text.stdout + text.stderr).decode(errors="replace"))
+    return found[1] if found else ""
+
+
+def processor():
+    if os.name == "nt":
+        return version(["powershell", "-NoProfile", "-Command", "(Get-CimInstance Win32_Processor).Name"], r"(\S.*\S)")
+    return version(["lscpu"], r"Model name:\s*(.*)") if sys.platform == "linux" else version(["sysctl", "-n", "machdep.cpu.brand_string"], r"(.*)")
+
+
+NUMBER = r"(\d+\.\d+(?:[.-]\d+)*)"
+versions = {app: version(command, pattern) for app, command, pattern in (
+    ("OddConverter", [given.ours, "--version"], NUMBER), ("ImageMagick", [given.magick, "-version"], "ImageMagick " + NUMBER), ("FFmpeg", [given.ffmpeg, "-version"], "version " + NUMBER),
+    ("HandBrake", [given.handbrake, "--version"], "HandBrake " + NUMBER), ("LibreOffice", [given.office, "--version"], "LibreOffice " + NUMBER)) if command[0]}
+print(versions)
 prepare()
 results = []
 for name, about, commands in tasks():
@@ -182,4 +200,4 @@ for name, about, commands in tasks():
 shutil.rmtree(OUT, ignore_errors=True)
 print(f"\n{platform.platform()}, {psutil.cpu_count(logical=False)} cores, {psutil.cpu_count()} threads, {psutil.virtual_memory().total / 2**30:.0f} GB")
 if given.json:
-    given.json.write_text(json.dumps({"system": platform.platform(), "threads": psutil.cpu_count(), "results": results}, indent=1))
+    given.json.write_text(json.dumps({"date": time.strftime("%Y-%m-%d"), "system": platform.platform(), "processor": processor(), "threads": psutil.cpu_count(), "memory": round(psutil.virtual_memory().total / 2**30), "runs": given.runs, "versions": versions, "results": results}, indent=1))
