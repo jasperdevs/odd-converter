@@ -66,7 +66,7 @@ public class MainWindowTests
         Assert.False(group.IsReady);
         Assert.False(Convert(window)!.IsEnabled);
         var preset = All(group.View).OfType<ComboBox>().First(box => AutomationProperties.GetName(box) == "Quality and size");
-        preset.SelectedItem = preset.Items.OfType<ComboBoxItem>().First(item => item.Tag as string == "Fit into a size");
+        preset.SelectedItem = preset.Items.OfType<ComboBoxItem>().First(item => item.Tag as string == "Fit into a file size");
         AppThread.Settle();
         Assert.True(group.IsReady);
         Assert.True(Convert(window)!.IsEnabled);
@@ -170,6 +170,90 @@ public class MainWindowTests
         Assert.Contains(window.Groups[0].Items, item => item.Source.Path == more);
         // Whether it came in time or not, it was not lost, and nobody is asked twice for what is done.
         Assert.All(window.Groups[0].Items.Where(item => item.Source.Path != more), item => Assert.True(item.State is State.Done or State.Skipped, item.State.ToString()));
+    });
+
+    [Fact]
+    public void One_file_shows_the_format_that_it_becomes() => With("Files", window =>
+    {
+        var group = window.Groups.First(group => group.Kind == Kind.Picture);
+        var last = group.Items[^1];
+        last.Target = Formats.Avif;
+        foreach (var item in group.Items.Where(item => item != last).ToList())
+            group.Remove(item);
+        Assert.Equal((Formats.Avif, null), (group.Target, last.Target));
+        Assert.Equal(Formats.Avif, (Choice(group, "Convert to").SelectedItem as ComboBoxItem)!.Tag);
+    });
+
+    [Fact]
+    public void What_is_wrong_is_said_in_words() => With("Options", window =>
+    {
+        var group = window.Groups.First(group => group.Kind == Kind.Picture);
+        var side = All(group.View).OfType<TextBox>().First(box => AutomationProperties.GetName(box) == "Longest side, in pixels");
+        side.Text = "abc";
+        Assert.Contains(Texts(window), text => text.Contains("16 to 30,000", StringComparison.Ordinal));
+        side.Text = "1200";
+        Assert.DoesNotContain(Texts(window), text => text.Contains("16 to 30,000", StringComparison.Ordinal));
+        Assert.Equal(1200, group.Options().MaxPixels);
+    });
+
+    [Fact]
+    public void The_first_start_does_what_is_chosen_and_closing_it_nothing() => AppThread.Run(() =>
+    {
+        AppThread.UseLook(mac: false, dark: false);
+        string home = Path.Combine(Services.AppPaths.Data, "home of the first start");
+        Services.FileMenu.Root = home;
+        try
+        {
+            var closed = (StartWindow)Scenes.Open("Start", AppThread.WaitFor);
+            Assert.True(closed.FileMenuSwitch.IsChecked);
+            closed.Close();
+            Assert.False(Services.FileMenu.IsOn);
+            var postponed = (StartWindow)Scenes.Open("Start", AppThread.WaitFor);
+            postponed.Postpone();
+            Assert.True(postponed.IsPostponed);
+            Assert.False(Services.FileMenu.IsOn);
+            var without = (StartWindow)Scenes.Open("Start", AppThread.WaitFor);
+            without.FileMenuSwitch.IsChecked = false;
+            without.Begin();
+            Assert.False(Services.FileMenu.IsOn);
+            var begun = (StartWindow)Scenes.Open("Start", AppThread.WaitFor);
+            begun.Begin();
+            Assert.False(begun.IsVisible);
+            Assert.True(Services.FileMenu.IsOn);
+            Assert.True(Services.FileMenu.TrySet(false));
+        }
+        finally
+        {
+            Services.FileMenu.Root = null;
+        }
+    });
+
+    [Fact]
+    public void Every_setting_can_be_found() => AppThread.Run(() =>
+    {
+        AppThread.UseLook(mac: false, dark: false);
+        var window = (SettingsWindow)Scenes.Open("Settings", AppThread.WaitFor);
+        try
+        {
+            window.SearchForTest("g");
+            Assert.Empty(window.FoundForTest);
+            foreach (var (typed, title, page) in new[] { ("scale", "UI scale", 0), ("right-click", "Show in the right-click menu", 0), ("graphics", "Use the graphics card", 1), ("names", "Names", 1), ("licenses", "Licenses", 2), ("terminal", "Use in the terminal", 0) })
+            {
+                window.SearchForTest(typed);
+                Assert.Equal(title, window.FoundForTest[0]);
+                window.GoToFirstForTest();
+                AppThread.Settle();
+                Assert.True(window.Pages[page].IsChecked);
+            }
+
+            window.SearchForTest("xyzzy");
+            Assert.Equal([""], window.FoundForTest);
+        }
+        finally
+        {
+            window.Close();
+            AppThread.Settle();
+        }
     });
 
     [Fact]

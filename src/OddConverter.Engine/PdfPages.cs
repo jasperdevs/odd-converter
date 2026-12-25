@@ -137,7 +137,7 @@ internal static partial class PdfReader
             Put([(source.Path, options.Pages, options.Edit.Turn)], file.Path, done => progress(isSmaller ? done * 0.3 : done), stop);
         if (isSmaller)
             Shrink(file.Path, options, progress, stop);
-        if (options.Pages is null && options.Edit.Turn == 0 && new FileInfo(file.Path).Length >= source.Size)
+        if (options.Pages is null && options.Edit.Turn == 0 && new FileInfo(file.Path).Length > source.Size * 0.98)
             throw new NothingToDoException(NothingToDoException.AsSmallAsItGets);
         return ([file.Keep(source, options, ".pdf", stop)], null);
     }
@@ -146,24 +146,34 @@ internal static partial class PdfReader
     internal static void Shrink(string path, Options options, Action<double> progress, CancellationToken stop)
     {
         var bytes = File.ReadAllBytes(path);
-        (int Dots, int Quality)[] steps = options.MaxBytes is null ? [(150, options.ExactQuality ?? 62)] : [(200, 78), (150, 68), (120, 58), (96, 48), (72, 38), (50, 30)];
+        (int Dots, int Quality)[] steps = options.MaxBytes is null ? [(150, options.ExactQuality ?? 62), (110, 50)] : [(200, 78), (150, 68), (120, 58), (96, 48), (72, 38), (50, 30)];
         for (int i = 0; i < steps.Length; i++)
         {
             if (bytes.Length <= options.MaxBytes)
                 return;
-            var ask = new Odd.Core.Ask().Bytes(bytes).Number(steps[i].Dots).Number(steps[i].Quality);
             double from = 0.3 + 0.65 * i / steps.Length, share = 0.65 / steps.Length;
-            var report = new Watching(done => progress(from + share * done));
-            var (_, _, file) = Odd.Core.Engine.RunAsync("shrink", ask, (ref Odd.Core.Answer answer) => (answer.Number(), answer.Number(), answer.Bytes().ToArray()), progress: report, cancel: stop).GetAwaiter().GetResult();
-            if (file.Length < (options.MaxBytes ?? bytes.Length))
-            {
+            byte[] file = Make(steps[i].Dots, steps[i].Quality, new Watching(done => progress(from + share * done)));
+            if (options.MaxBytes is { } most ? file.Length > most : file.Length > bytes.Length * 0.8 && i < steps.Length - 1)
+                continue;
+            // As much as fits, instead of a lot less.
+            if (options.MaxBytes is not null && i > 0 && Make((steps[i].Dots + steps[i - 1].Dots) / 2, (steps[i].Quality + steps[i - 1].Quality) / 2, null) is var better && better.Length <= options.MaxBytes && better.Length > file.Length)
+                file = better;
+            if (file.Length < bytes.Length)
                 File.WriteAllBytes(path, file);
-                return;
-            }
+            return;
         }
 
-        if (options.MaxBytes is not null)
-            throw new ConversionException(Problems.TooSmall);
+        throw new ConversionException(Problems.TooSmall);
+
+        byte[] Make(int dots, int quality, IProgress<Odd.Core.Progress>? report)
+        {
+            var ask = new Odd.Core.Ask().Bytes(bytes).Number(dots).Number(quality);
+            return Odd.Core.Engine.RunAsync("shrink", ask, (ref Odd.Core.Answer answer) =>
+            {
+                _ = (answer.Number(), answer.Number());
+                return answer.Bytes().ToArray();
+            }, progress: report, cancel: stop).GetAwaiter().GetResult();
+        }
     }
 
     private sealed class Watching(Action<double> report) : IProgress<Odd.Core.Progress>

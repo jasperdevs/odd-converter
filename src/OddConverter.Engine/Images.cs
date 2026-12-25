@@ -309,7 +309,10 @@ internal static class Images
         {
             foreach (var value in exif.Values.Where(value => value.Tag.ToString()!.StartsWith("GPS", StringComparison.Ordinal)).ToList())
                 exif.RemoveValue(value.Tag);
-            page.SetProfile(exif);
+            // One with nothing left in it can't be set, and then the old one would stay.
+            page.RemoveProfile("exif");
+            if (exif.Values.Any())
+                page.SetProfile(exif);
         }
 
         if (page.GetXmpProfile() is { } xmp)

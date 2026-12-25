@@ -18,7 +18,7 @@ internal static partial class TerminalCommand
         }
     }
 
-    private static partial string? LineIsMissingIn => null;
+    public static partial string? LineIsMissingIn => null;
 
     private static partial void Add() => OnPath.Add("oddconverter", Program);
 

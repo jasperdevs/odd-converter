@@ -348,6 +348,8 @@ public sealed class EditTests(Samples samples)
         string folder = samples.Empty();
         var jobs = new[] { "clear.png", "photo.jpg" }.Select((name, i) => new Job(Source.Open(samples[name]), Formats.WebP, new Options { Folder = folder, NamePattern = "{number} {name}-small", Number = i + 1 })).ToList();
         await Conversion.RunAsync(jobs, stop: Stop);
-        Assert.Equal(["001 clear-small.webp", "002 photo-small.webp"], Directory.GetFiles(folder).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Equal(["1 clear-small.webp", "2 photo-small.webp"], Directory.GetFiles(folder).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Equal("007", new Options { NamePattern = "{number}", Number = 7, Count = 120 }.NameFor(jobs[0].Source));
+        Assert.Equal("Beach 1.jpg", Names.Example("{name} {number}"));
     }
 }

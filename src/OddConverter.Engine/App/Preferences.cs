@@ -31,11 +31,8 @@ internal sealed class Preferences
     public bool ShowNewsAfterUpdate { get; set; } = true;
     public string LastNewsSeen { get; set; } = "";
 
-    /// <summary>The question about the right-click menu was answered, or the menu was switched in the settings.</summary>
-    public bool AskedAboutFileMenu { get; set; }
-
-    /// <summary>The question whether terminals may find the command was answered.</summary>
-    public bool AskedAboutTerminal { get; set; }
+    /// <summary>The first start was seen. Null when nobody opened the app yet.</summary>
+    public bool? Welcomed { get; set; }
 
     /// <summary>What someone last made of each kind of file, so that it is chosen the next time.</summary>
     public Dictionary<string, string> LastTargets { get; set; } = [];

@@ -263,7 +263,7 @@ public static class Conversion
 
     /// <summary>Whether someone only wants it to be small enough, and it is.</summary>
     internal static bool FitsAlready(Source source, Format target, Options options) =>
-        source.Format == target && options.MaxBytes is { } most && source.Size <= most && options == new Options { MaxBytes = most, KeepDates = options.KeepDates, Folder = options.Folder, OnePdf = options.OnePdf, GraphicsCard = options.GraphicsCard, Goal = options.Goal, LeaveSame = options.LeaveSame, FileName = options.FileName, Replace = options.Replace, Group = options.Group, NamePattern = options.NamePattern, SkipExisting = options.SkipExisting, Number = options.Number };
+        source.Format == target && options.MaxBytes is { } most && source.Size <= most && options == new Options { MaxBytes = most, KeepDates = options.KeepDates, Folder = options.Folder, OnePdf = options.OnePdf, GraphicsCard = options.GraphicsCard, Goal = options.Goal, LeaveSame = options.LeaveSame, FileName = options.FileName, Replace = options.Replace, Group = options.Group, NamePattern = options.NamePattern, SkipExisting = options.SkipExisting, Number = options.Number, Count = options.Count };
 
     /// <summary>Where the result goes: beside the original, or in the chosen folder, with the folders it was in.</summary>
     internal static string FolderOf(Source source, Options options)

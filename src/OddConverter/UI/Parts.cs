@@ -26,6 +26,9 @@ internal static class Parts
     /// <summary>The logo without its tile, for showing it inside a window: light on dark, and dark on light.</summary>
     public static ImageSource Logo => Theme.IsDark ? OnDark.Value : OnLight.Value;
 
+    /// <summary>The logo on its tile, in the color of the app. Only the first start shows it.</summary>
+    public static ImageSource Tile { get; } = Load("oddconverter_tile.png");
+
     private static readonly Lazy<BitmapFrame> OnDark = new(() => Load("oddconverter_on_dark.png")), OnLight = new(() => Load("oddconverter_on_light.png"));
 
     private static BitmapFrame Load(string name) => BitmapFrame.Create(new Uri("pack://application:,,,/Assets/" + name), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
@@ -135,7 +138,8 @@ internal static class Parts
     }
 
     /// <summary>One setting: an icon, what it is, and what changes it. On Linux and macOS those below each other become one box.</summary>
-    public static Border Setting(char icon, string title, string? about, FrameworkElement control)
+    /// <param name="icon">None in the first start.</param>
+    public static Border Setting(char? icon, string title, string? about, FrameworkElement control)
     {
         AutomationProperties.SetName(control, T(title));
         control.VerticalAlignment = VerticalAlignment.Center;
@@ -144,6 +148,7 @@ internal static class Parts
         Grid.SetColumn(control, 2);
         row.Children.Add(control);
         var card = Card(row);
+        card.Tag = (title, about ?? ""); // for the search
         OfSystem(card, "SettingCard");
         return card;
     }
@@ -152,6 +157,7 @@ internal static class Parts
     public static CardAction Opens(char icon, string title, string? about, Action clicked)
     {
         var action = new CardAction { Content = About(icon, title, about), Padding = new Thickness(16, 8, 16, 8), MinHeight = 68, Margin = new Thickness(0, 0, 0, 4), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        action.Tag = (title, about ?? "");
         OfSystem(action, "SupportCardAction");
         AutomationProperties.SetName(action, T(title));
         action.Click += (_, _) => clicked();
@@ -180,10 +186,8 @@ internal static class Parts
     }
 
     /// <summary>The left side of a setting.</summary>
-    private static Grid About(char icon, string title, string? about)
+    private static Grid About(char? icon, string title, string? about)
     {
-        var frame = new Border { Width = 24, Margin = new Thickness(0, 0, 20, 0), VerticalAlignment = VerticalAlignment.Center, Child = Glyph(icon, Sizes.PictureIcon) };
-        OfSystem(frame, "SettingIconFrame");
         var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0), Children = { Words(T(title)) } };
         if (about is not null)
         {
@@ -197,8 +201,12 @@ internal static class Parts
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition());
         Grid.SetColumn(texts, 1);
-        row.Children.Add(frame);
         row.Children.Add(texts);
+        if (icon is not { } sign)
+            return row;
+        var frame = new Border { Width = 24, Margin = new Thickness(0, 0, 20, 0), VerticalAlignment = VerticalAlignment.Center, Child = Glyph(sign, Sizes.PictureIcon) };
+        OfSystem(frame, "SettingIconFrame");
+        row.Children.Insert(0, frame);
         return row;
     }
 
@@ -265,6 +273,22 @@ internal static class Parts
         window.Background = System.Windows.Media.Brushes.Transparent;
         content.CornerRadius = new CornerRadius(Look.SurfaceRadius);
         content.SetResourceReference(Border.BackgroundProperty, Look.PanelBrush);
+#endif
+    }
+
+    /// <summary>For the first start: no name in the bar at the top, and what is in the window begins beside its button.</summary>
+    public static void HideTitle(Window window, FrameworkElement layout)
+    {
+#if WINDOWS
+        layout.Margin = new Thickness(0, 28 - OddSnapWindowChrome.TitleBarHeight, 0, 0);
+        window.Loaded += (_, _) =>
+        {
+            if (window.Template.FindName("TitleText", window) is UIElement title)
+                title.Visibility = Visibility.Hidden;
+        };
+#else
+        TitleBar.Extend(window, SystemLook.IsMac ? 32 : 46);
+        layout.Margin = new Thickness(0, SystemLook.IsMac ? 44 : 52, 0, 0);
 #endif
     }
 

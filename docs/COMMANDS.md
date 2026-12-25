@@ -238,7 +238,7 @@ oddconverter completions fish > ~/.config/fish/completions/oddconverter.fish
 - **Wildcards** such as `*.heic` work in every terminal, also in quotes.
 - **`-`** reads from a pipe, and writes to one unless there is an `--output`. It sees by itself what most files are. Text like CSV needs `--from csv`.
 - **Changes to a picture or video** come in this order: `--turn`, `--mirror`, `--crop`, `--size`. So a crop means what is seen after turning.
-- **Names** with `--name` can have `{name}`, `{number}`, and `{date}` in them. The date is when a photo was taken, or else when the file was last changed.
+- **Names** with `--name` can have `{name}`, `{number}`, and `{date}` in them. The number begins at 1, and gets zeros in front when there are ten files or more. The date is when a photo was taken, or else when the file was last changed.
 - **`--estimate`** makes pictures and documents to find out how large they get, and throws them away. Of a long video it makes three short parts, so that size is not exact.
 - **`--skip-existing`** leaves out files whose result is there already, so a large folder can go on where it stopped.
 - **Word files** become a PDF without Word. If LibreOffice is installed, it does that instead. Old Word files and presentations need it.

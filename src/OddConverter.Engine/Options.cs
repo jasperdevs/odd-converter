@@ -102,7 +102,10 @@ public sealed record Options
     /// <summary>Which one of all files this is, for the names.</summary>
     public int Number { get; init; } = 1;
 
-    internal string NameFor(Source source) => FileName is not null || NamePattern is not { Length: > 0 } pattern ? Path.GetFileNameWithoutExtension(FileName ?? source.Path) : Names.Fill(pattern, source, Number);
+    /// <summary>How many files there are, so that all numbers get as many digits as the last one needs.</summary>
+    public int Count { get; init; } = 1;
+
+    internal string NameFor(Source source) => FileName is not null || NamePattern is not { Length: > 0 } pattern ? Path.GetFileNameWithoutExtension(FileName ?? source.Path) : Names.Fill(pattern, source, Number, Count);
 
     internal int Pick(int small, int good, int best) => Quality switch { Quality.Small => small, Quality.Best => best, _ => good };
 }

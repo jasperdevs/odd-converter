@@ -14,11 +14,16 @@ if ($note) { $note.GetCurrentPattern([System.Windows.Automation.WindowPattern]::
 foreach ($dark in $false, $true) {
     Set-Dark $dark
     $look = $dark ? 'dark' : 'light'
-    Scene "start-$look" { Open-App; Start-Sleep 2 }
+    Scene "start-$look" {
+        Remove-Item "$env:APPDATA\OddConverter\settings.json" -ErrorAction SilentlyContinue # as for somebody new
+        Open-App; Start-Sleep 2
+        Click 'Start' 2000
+    }
     Scene "settings-$look" {
         Open-App; Start-Sleep 1
         Click 'Settings' 1500
         foreach ($page in 'Converting', 'About', 'General') { Click $page 900 }
+        Click 'Find a setting' 300; Press 'graph' 900; Press '{ENTER}' 1500
     }
     Scene "add-$look" {
         Open-App; Start-Sleep 1
@@ -59,7 +64,7 @@ Scene 'cut' {
 Scene 'preset' {
     Open-App $photos; Start-Sleep 2
     Click 'More options' 900
-    Click 'Longest side' 300; Press '800' 900
+    Click 'Longest side, in pixels' 300; Press '800' 900
     Click 'Quality and size' 600; Press '{END}'; Press '{ENTER}' 1200
     Press 'For the shop'; Press '{ENTER}' 1200
     Click 'Settings' 1200; Click 'Converting' 900

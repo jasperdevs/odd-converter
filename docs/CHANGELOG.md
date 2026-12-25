@@ -9,7 +9,7 @@ The first version of OddConverter.
 - **Cut, crop, and turn.** Click the pencil beside a file. Several videos, sounds, or PDFs can become one file.
 - **See it first.** Compare a picture before and after, and see how large new files will be.
 - **Make it fit.** Choose "Small enough for Discord", or type a size.
-- **Your own way.** Save what you chose as a preset, name new files by a pattern, and give single files another format.
+- **Your own way.** Save what you chose as a preset, and name new files by a pattern. Single files can get another format.
 - **Pause.** Go on whenever you like, and see how long it still takes.
 - **Whole folders.** Add hundreds of files at once. If one can't be converted, it says why, and the others go on.
 - **Right-click a file.** In File Explorer, in Finder, and in the file managers of Linux.

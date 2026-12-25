@@ -26,7 +26,8 @@ It follows `design/` in [OddSuite](https://github.com/jasperdevs/odd-suite). `sc
 
 Where it is different, or where the rules left something open:
 
-- Settings have no search. There are three short pages.
+- The first start is `src/OddConverter/UI/StartWindow.cs`, with the sizes of `design/windows.md`. The search in the settings is OddSnap's `SettingsSearchMatcher` with our own list of what can be found: every row of every page.
+- The settings have no "Back up and reset". There are eleven of them, all in one file that can be copied.
 - About has no Uninstall. Windows has its own place for that, and on Mac and Linux the app is one file.
 - The name is longer than most, so it is up to 400 wide on the first screen of the website.
 - The frame around the first screen shows only while a file is dragged over the page.

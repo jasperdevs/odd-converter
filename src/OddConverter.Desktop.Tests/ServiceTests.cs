@@ -110,7 +110,7 @@ public class ServiceTests
         string? before = Environment.GetEnvironmentVariable("SHELL");
         In("terminal-" + Path.GetFileName(shell), folder =>
         {
-            (TerminalCommand.Root, TerminalCommand.QuestionOfTests) = (folder, null);
+            TerminalCommand.Root = folder;
             Environment.SetEnvironmentVariable("SHELL", shell);
             try
             {
@@ -119,16 +119,16 @@ public class ServiceTests
                 string own = Path.Combine(folder, read);
                 Directory.CreateDirectory(Path.GetDirectoryName(own)!);
                 File.WriteAllText(own, "alias ll='ls -l'"); // without a line end, as some have it
-                Assert.Null(TerminalCommand.Question);
+                Assert.Null(TerminalCommand.LineIsMissingIn);
                 TerminalCommand.MakeCommand(); // what the first start does, without touching the file of the shell
                 Assert.False(TerminalCommand.IsOn);
                 Assert.Equal("alias ll='ls -l'", File.ReadAllText(own));
-                Assert.Equal("~/" + read, TerminalCommand.Question?.Replace('\\', '/'));
+                Assert.Equal("~/" + read, TerminalCommand.LineIsMissingIn?.Replace('\\', '/'));
                 Assert.True(TerminalCommand.TrySet(true));
                 Assert.True(TerminalCommand.TrySet(true));
                 Assert.True(TerminalCommand.IsOn);
                 Assert.Equal(2, File.ReadAllLines(own).Length);
-                Assert.Null(TerminalCommand.Question);
+                Assert.Null(TerminalCommand.LineIsMissingIn);
                 Assert.Contains("--cli", File.ReadAllText(TerminalCommand.Script), StringComparison.Ordinal);
                 Assert.True(TerminalCommand.TrySet(false));
                 Assert.False(TerminalCommand.IsOn);

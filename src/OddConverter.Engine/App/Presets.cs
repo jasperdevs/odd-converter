@@ -11,7 +11,7 @@ internal sealed record Preset(string Name, string Note, Func<Options, Options> A
         Good = new("Good quality", "Looks the same, and is a lot smaller than it could be.", options => options),
         Small = new("Smaller file", "A bit less detail for a much smaller file.", options => options with { Quality = Quality.Small }),
         Best = new("Best quality", "For editing later. The files are larger.", options => options with { Quality = Quality.Best }),
-        Fit = new("Fit into a size", "Never larger than the size you type.", options => options, AsksSize: true),
+        Fit = new("Fit into a file size", "Never larger than the size you type.", options => options, AsksSize: true),
         Everywhere = new("Plays everywhere", "Every phone, TV, and browser can play it.", options => options),
         Discord = new("Small enough for Discord", "Under 20 MB, so it can be sent without Nitro.", options => options with { MaxBytes = 20_000_000 }),
         AsIs = new("Keep as it is", "Only the file around it changes. Takes seconds and loses nothing, but not everything can play it.", options => options with { Goal = VideoGoal.KeepAsIs }),

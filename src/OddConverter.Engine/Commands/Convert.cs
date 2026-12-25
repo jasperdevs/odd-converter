@@ -47,7 +47,7 @@ internal static partial class Commands
                 var targets = Formats.TargetsOf(source);
                 var its = target ?? targets[0];
                 if (targets.Contains(its) || source.Format == its && isMix)
-                    jobs.Add(new Job(source, its, with with { Number = jobs.Count + 1 }));
+                    jobs.Add(new Job(source, its, with with { Number = jobs.Count + 1, Count = sources.Count }));
                 else if (source.Root is null)
                     refuse(source.Path, source.Format == its ? new("It is {0} already.", its.Name) : new Message("{0} can't become {1}.", source.Format.Name, its.Name));
             }

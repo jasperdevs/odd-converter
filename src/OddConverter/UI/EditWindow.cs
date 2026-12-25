@@ -214,6 +214,8 @@ internal sealed class EditWindow : Window
             else if (_source.Format == Formats.Pdf)
             {
                 _pageCount = await Task.Run(() => PdfReader.Count(_source));
+                if (Pages is not null)
+                    _page = PdfReader.Pages(Pages, _pageCount)[0];
                 ShowPlace();
             }
 
@@ -439,9 +441,16 @@ internal sealed class EditWindow : Window
         bool fromIsRight = from is not null && (_about is null || from < _about.Length), toIsRight = end.Length == 0 || to is not null && to > (from ?? TimeSpan.Zero);
         MarkWrong(_start, !fromIsRight);
         MarkWrong(_end, !toIsRight);
-        _done.IsEnabled = fromIsRight && toIsRight;
+        Refuse(fromIsRight && toIsRight ? null
+            : from is null || end.Length > 0 && to is null ? Parts.T("Write a time like 1:23 or 0:05.5.")
+            : !fromIsRight ? Parts.T("It is only {0} long.", Edit.Time(Rounded(_about!.Length)))
+            : Parts.T("The end has to come after the start."));
         if (!_done.IsEnabled)
+        {
+            _length.Text = "";
             return;
+        }
+
         Edit = Edit with { Start = from!.Value, End = _about is not null && to >= _about.Length ? null : to };
         if (_bar is not null && _about is not null)
         {
@@ -453,6 +462,18 @@ internal sealed class EditWindow : Window
         ShowLength();
         _ = DrawAsync();
         ChangedSoon();
+    }
+
+    /// <summary>Says why it can't be done like this, or that it can.</summary>
+    private void Refuse(string? why)
+    {
+        _done.IsEnabled = why is null;
+        _size.SetResourceReference(TextBlock.ForegroundProperty, why is null ? "TextFillColorSecondaryBrush" : "SystemFillColorCriticalBrush");
+        if (why is null)
+            return;
+        _soon.Stop();
+        _guessing.Cancel();
+        _size.Text = why;
     }
 
     private static void MarkWrong(TextBox box, bool wrong)
@@ -486,7 +507,7 @@ internal sealed class EditWindow : Window
         }
 
         _isTyping = false;
-        _done.IsEnabled = true;
+        Refuse(null);
         if (_shapes is not null)
             _shapes.SelectedIndex = 0;
         if (_bar is not null && _about is not null)
@@ -501,13 +522,21 @@ internal sealed class EditWindow : Window
         if (_pages is not null)
         {
             string text = _pages.Text.Trim();
-            bool isRight = text.Length == 0;
-            try { isRight |= PdfReader.Pages(text, _pageCount).Length > 0; }
-            catch (ConversionException) { }
-            MarkWrong(_pages, !isRight);
-            _done.IsEnabled = isRight;
-            if (isRight)
-                Pages = text.Length == 0 ? null : text;
+            string? why = null;
+            int first = 0;
+            try { first = PdfReader.Pages(text, _pageCount)[0]; }
+            catch (ConversionException ex) { why = Parts.T(ex.Reason); }
+            MarkWrong(_pages, why is not null);
+            Refuse(why);
+            if (why is not null)
+                return;
+            // It shows the first page that is taken.
+            if (Pages != (Pages = text.Length == 0 ? null : text) && _page != first)
+            {
+                _page = first;
+                ShowPlace();
+                draw = true;
+            }
         }
 
         if (draw)

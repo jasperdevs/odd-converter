@@ -13,7 +13,7 @@ using TextBlock = System.Windows.Controls.TextBlock;
 
 namespace OddConverter.UI;
 
-/// <summary>The settings, laid out like OddSnap's. There are too few of them for a search.</summary>
+/// <summary>The settings, laid out like OddSnap's.</summary>
 public sealed partial class SettingsWindow : Window
 {
     /// <summary>In a window narrower than this the menu opens over the page.</summary>
@@ -29,13 +29,20 @@ public sealed partial class SettingsWindow : Window
     {
         InitializeComponent();
         SidebarLogo.Source = Parts.Logo;
-        SidebarVersion.Text = OddSnap.App.Version;
+        SidebarVersion.Text = "v" + OddSnap.App.Version;
         AutomationProperties.SetHeadingLevel(PageTitle, AutomationHeadingLevel.Level1);
         MenuPlace.Content = Parts.IconButton('\uE700', "Open menu", () => SetMenuOpen(true));
         _ = new OddSnap.UI.Controls.SlidingIndicator(NavIndicator, NavItems, System.Windows.Controls.Orientation.Vertical);
         Parts.Dress(this, Layout);
         ApplySidebarMode(narrow: false);
         SizeChanged += (_, _) => FitMenu();
+        PreviewMouseDown += CloseResults;
+#if WINDOWS
+        // Otherwise the g of "setting" is cut off at the bottom.
+        SearchBox.Padding = new Thickness(10, 4, 10, 4);
+        SearchBox.VerticalContentAlignment = VerticalAlignment.Center;
+#endif
+        Deactivated += (_, _) => SearchPopup.IsOpen = false;
         Pages[Math.Min(_lastPage, Pages.Count - 1)].IsChecked = true;
 
         Updates.Changed += UpdateChanged;
@@ -60,6 +67,11 @@ public sealed partial class SettingsWindow : Window
     /// <summary>The entries of the menu, in their order.</summary>
     internal IReadOnlyList<RadioButton> Pages => [GeneralTab, ConvertingTab, AboutTab];
 
+    /// <summary>In English, in the same order.</summary>
+    private static readonly string[] PageTitles = ["General", "Converting", "About"];
+
+    private StackPanel MakePage(int page) => page switch { 0 => General(), 1 => Converting(), _ => About() };
+
     private void ShowLogo() => SidebarLogo.Source = Parts.Logo;
 
     private void UpdateChanged() => Dispatcher.BeginInvoke(ShowUpdate);
@@ -72,8 +84,8 @@ public sealed partial class SettingsWindow : Window
         bool forward = page > _page;
         bool isFirst = _page < 0;
         _lastPage = _page = page;
-        PageTitle.Text = Parts.T(page switch { 0 => "General", 1 => "Converting", _ => "About" });
-        PagePlace.Content = page switch { 0 => General(), 1 => Converting(), _ => About() };
+        PageTitle.Text = Parts.T(PageTitles[page]);
+        PagePlace.Content = MakePage(page);
         PageScroller.ScrollToTop();
         SetMenuOpen(false);
         if (!isFirst)
@@ -102,17 +114,9 @@ public sealed partial class SettingsWindow : Window
                 OddSnap.App.OpenAgain();
             }), 120)),
             WindowParts.Heading("Right-click menu"),
-            Parts.Setting('\uE962', "Convert with the right-click menu", FileMenu.Note, Parts.TrySwitch(FileMenu.IsOn, on =>
-            {
-                Preferences.Change(to => to.AskedAboutFileMenu = true);
-                return FileMenu.TrySet(on);
-            })),
+            Parts.Setting('\uE962', "Show in the right-click menu", FileMenu.Note, Parts.TrySwitch(FileMenu.IsOn, FileMenu.TrySet)),
             WindowParts.Heading("Command line"),
-            Parts.Setting('\uE756', "Use in the terminal", "Type oddconverter in any new terminal.", Parts.TrySwitch(TerminalCommand.IsOn, on =>
-            {
-                Preferences.Change(to => to.AskedAboutTerminal = true);
-                return TerminalCommand.TrySet(on);
-            })));
+            Parts.Setting('\uE756', "Use in the terminal", TerminalCommand.LineIsMissingIn is { } file ? Parts.T("Type oddconverter in any new terminal. This adds one line to {0}.", file) : "Type oddconverter in any new terminal.", Parts.TrySwitch(TerminalCommand.IsOn, TerminalCommand.TrySet)));
     }
 
     private StackPanel Converting()
@@ -134,8 +138,10 @@ public sealed partial class SettingsWindow : Window
         foreach (var preset in now.Presets)
         {
             Border row = null!;
-            row = Parts.Setting('\uE9E9', preset.Name!, preset.Target!.Name, Parts.IconButton('\uE74D', "Delete", () =>
+            row = Parts.Setting('\uE9E9', preset.Name!, About(preset), Parts.IconButton('\uE74D', "Delete", () =>
             {
+                if (!ThemedConfirmDialog.Confirm(this, "Delete this preset?", preset.Name!, "Delete", "Cancel"))
+                    return;
                 Preferences.Change(to => to.Presets.RemoveAll(other => other.Name == preset.Name));
                 page.Children.Remove(row);
             }));
@@ -145,24 +151,44 @@ public sealed partial class SettingsWindow : Window
         return page;
     }
 
-    private static Wpf.Ui.Controls.TextBox NamePattern(Preferences now)
+    /// <summary>What a preset does, in a few words.</summary>
+    private static string About(Choices preset)
     {
+        string?[] words = [preset.Target!.Name, preset.Way == Preset.Fit.Name ? preset.Size : preset.Way is { } way ? Parts.T(way) : null, preset.Side is { } side ? side.EndsWith('%') ? side : side + " px" : null, preset.Quality is { } quality ? $"{Parts.T("Quality, 1 to 100")}: {quality}" : null, preset.Fps is { } fps ? $"{fps} FPS" : null, preset.Bitrate is { } bitrate ? $"{bitrate} kbit/s" : null];
+        return string.Join(" · ", words.OfType<string>());
+    }
+
+    private static StackPanel NamePattern(Preferences now)
+    {
+        var example = Parts.Words("", Sizes.SmallText, quiet: true);
+        example.Margin = new Thickness(0, 4, 0, 0);
+        example.MaxWidth = 200;
+        Parts.Announce(example);
         var box = new Wpf.Ui.Controls.TextBox { Text = now.NamePattern ?? "", PlaceholderText = "{name}", Width = 200, Height = Sizes.ControlHeight, Padding = new Thickness(10, 4, 10, 4), ClearButtonEnabled = false, MaxLength = 80, FontSize = Sizes.Text, VerticalContentAlignment = VerticalAlignment.Center };
         box.TextChanged += (_, _) =>
         {
             string pattern = box.Text.Trim();
-            if (Engine.Names.Check(pattern) is { } wrong)
-            {
-                box.SetResourceReference(ForegroundProperty, "SystemFillColorCriticalBrush");
-                box.ToolTip = Parts.T(wrong);
+            if (!Show(pattern))
                 return;
-            }
-
-            box.ClearValue(ForegroundProperty);
-            box.ToolTip = null;
             Preferences.Change(to => to.NamePattern = pattern.Length == 0 || pattern == "{name}" ? null : pattern);
         };
-        return box;
+        Show(now.NamePattern ?? "");
+        return new StackPanel { Width = 200, Children = { box, example } };
+
+        // What comes out of it, or what is wrong with it.
+        bool Show(string pattern)
+        {
+            var wrong = Engine.Names.Check(pattern);
+            foreach (var part in (DependencyObject[])[box, example])
+                if (wrong is null)
+                    part.ClearValue(ForegroundProperty);
+                else
+                    ((FrameworkElement)part).SetResourceReference(ForegroundProperty, "SystemFillColorCriticalBrush");
+            if (wrong is null)
+                example.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
+            example.Text = wrong is null ? Engine.Names.Example(pattern) : Parts.T(wrong);
+            return wrong is null;
+        }
     }
 
     private StackPanel About()

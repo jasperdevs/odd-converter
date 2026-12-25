@@ -70,6 +70,7 @@ def main():
             "oddconverter-square.png": "assets/oddconverter-square.png",
             "app/oddconverter.ico": "src/OddConverter/Assets/oddconverter.ico",
             "app/oddconverter_on_dark.png": "src/OddConverter/Assets/oddconverter_on_dark.png",
+            "app/linux/256x256/oddconverter.png": "src/OddConverter/Assets/oddconverter_tile.png",
             "app/oddconverter_on_light.png": "src/OddConverter/Assets/oddconverter_on_light.png",
             "app/linux/512x512/oddconverter.png": "src/OddConverter.Desktop/Assets/oddconverter.png",
             "app/oddconverter.icns": "src/OddConverter.Desktop/Assets/oddconverter.icns",

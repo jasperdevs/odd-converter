@@ -29,7 +29,7 @@ internal sealed partial class MainWindow : Window
     private readonly Grid _layout = new();
     private readonly StackPanel _list = new() { Margin = new Thickness(Sizes.WindowEdge, 8, Sizes.WindowEdge, 8) };
     private readonly ContentControl _top = new() { Focusable = false }, _middle = new() { Focusable = false }, _bottom = new() { Focusable = false };
-    private readonly Border _dropping = new() { BorderThickness = new Thickness(2), Margin = new Thickness(8), IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+    private readonly Border _dropping = new() { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private readonly List<(string Path, Message Reason)> _leftOut = [];
     private bool _showsAllLeftOut, _isStopped, _removesLocation = Preferences.Current.RemoveLocation;
@@ -70,8 +70,7 @@ internal sealed partial class MainWindow : Window
         Grid.SetRow(_middle, 1);
         Grid.SetRow(_bottom, 2);
         Grid.SetRowSpan(_dropping, 3);
-        _dropping.SetResourceReference(Border.CornerRadiusProperty, "ControlCornerRadius");
-        _dropping.SetResourceReference(Border.BorderBrushProperty, "AccentFillColorDefaultBrush");
+        _dropping.SetResourceReference(Border.BackgroundProperty, "SubtleFillColorSecondaryBrush"); // all of it gets a shade lighter
         _layout.Children.Add(_top);
         _layout.Children.Add(_middle);
         _layout.Children.Add(_bottom);
@@ -177,6 +176,7 @@ internal sealed partial class MainWindow : Window
         ShowBottom();
     }
 
+    /// <summary>What to do first, a bit above the middle and with nothing around it.</summary>
     private Grid EmptyPage()
     {
         var title = Parts.Words(Parts.T("Drop files or folders here"), Sizes.Subtitle);
@@ -185,57 +185,20 @@ internal sealed partial class MainWindow : Window
         AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level1);
         var about = Parts.Words(Parts.T("Pictures, videos, sound, documents, tables, and subtitles."), quiet: true);
         about.TextAlignment = TextAlignment.Center;
-        about.Margin = new Thickness(0, 8, 0, 20);
+        about.Margin = new Thickness(0, 4, 0, 16);
+        about.MaxWidth = 360;
         var files = WindowParts.Answer("Choose files", ChooseFiles, does: true);
         files.HorizontalAlignment = HorizontalAlignment.Center;
-        var middle = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 440, Children = { title, about, files } };
+        var middle = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 440, Margin = new Thickness(0, 0, 0, 24), Children = { title, about, files } };
 
         var page = new Grid { Margin = new Thickness(Sizes.WindowEdge, 8, Sizes.WindowEdge, 0) };
         page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         page.RowDefinitions.Add(new RowDefinition());
-        page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var place = Parts.Card(middle, new Thickness(24));
-        Grid.SetRow(place, 1);
-        page.Children.Add(place);
+        Grid.SetRow(middle, 1);
+        page.Children.Add(middle);
         if (_leftOut.Count > 0)
             page.Children.Add(LeftOut());
-        if (Question() is { } question)
-        {
-            place.Margin = new Thickness(0, 0, 0, 12);
-            Grid.SetRow(question, 2);
-            page.Children.Add(question);
-        }
-
         return page;
-    }
-
-    /// <summary>What OddConverter asks, each only once, one after the other, and in a place where it can be ignored.</summary>
-    private Border? Question()
-    {
-        if (!Preferences.Current.AskedAboutFileMenu)
-            return Parts.Setting('\uE962', "Convert from the right-click menu too", FileMenu.Note, Answers(FileMenu.TrySet, asked => asked.AskedAboutFileMenu = true));
-        if (TerminalCommand.Question is { } file)
-            return Parts.Setting('\uE756', "Use in the terminal", Parts.T("Type oddconverter in any new terminal. This adds one line to {0}.", file), Answers(TerminalCommand.TrySet, asked => asked.AskedAboutTerminal = true));
-        return null;
-
-        StackPanel Answers(Func<bool, bool> turn, Action<Preferences> remember)
-        {
-            StackPanel row = null!;
-            return row = WindowParts.Row(8, WindowParts.InOrder(WindowParts.Answer("No thanks", () => Answer(false)), WindowParts.Answer("Turn on", () => Answer(true))));
-
-            void Answer(bool on)
-            {
-                if (on && !turn(true))
-                {
-                    row.Children.Clear();
-                    row.Children.Add(Parts.Words(Parts.T("It did not work")));
-                    return;
-                }
-
-                Preferences.Change(remember);
-                Show(null);
-            }
-        }
     }
 
     /// <summary>Files that can't be converted, and why. A few by name, many as a number.</summary>
@@ -289,7 +252,7 @@ internal sealed partial class MainWindow : Window
     private UIElement[] Tools()
     {
         var (settings, folder) = (Parts.IconButton('\uE713', "Settings", OpenSettings), Parts.IconButton('\uE8F4', "Add folder", ChooseFolder));
-        return _groups.Count == 0 ? [settings, folder] : [settings, Parts.IconButton('\uE710', "Add files", ChooseFiles, showText: true), folder, CopyButton()];
+        return _groups.Count == 0 ? [settings, folder] : [settings, Parts.IconButton('\uE710', "Add files", ChooseFiles, showText: true), folder, CopyButton(), Parts.IconButton('\uE711', "Empty the list", StartOver)];
     }
 
     /// <summary>On a Mac they are in the title bar. Then there are none left for the bottom.</summary>
@@ -367,7 +330,7 @@ internal sealed partial class MainWindow : Window
             _running?.Cancel();
         });
         Button pause = null!;
-        pause = WindowParts.Answer("Pause", () =>
+        pause = WindowParts.Answer(_pause is { IsOn: true } ? "Resume" : "Pause", () =>
         {
             if (_pause is null)
                 return;
@@ -414,11 +377,12 @@ internal sealed partial class MainWindow : Window
             parts.Add(Parts.T("{0} not converted", failed));
         if (stopped > 0)
             parts.Add(Parts.T("{0} stopped", stopped));
-        // Only between things that can be compared: sound is always smaller than the video it was in.
-        var same = Items.Where(item => item is { State: State.Done, Job.Files.Count: 1 } && item.Job.Target.Kind == item.Source.Format.Kind && item.Job.ResultSize > 0).ToList();
-        long saved = same.Sum(item => item.Source.Size - item.Job!.ResultSize);
-        if (saved >= 1000)
-            parts.Add(Parts.T("{0} smaller", ByteSize.Show(saved)));
+        // Only between things that can be compared: sound is always smaller than the video it was in. What many became
+        // together counts once.
+        long saved = Items.Where(item => item is { State: State.Done, Job: { Files.Count: 1, ResultSize: > 0 } }).GroupBy(item => item.Job!.Files[0])
+            .Where(same => same.All(item => item.Job!.Target.Kind == item.Source.Format.Kind)).Sum(same => same.Sum(item => item.Source.Size) - same.First().Job!.ResultSize);
+        if (Math.Abs(saved) >= 1000)
+            parts.Add(Parts.T(saved > 0 ? "{0} smaller" : "{0} larger", ByteSize.Show(Math.Abs(saved))));
         return string.Join(LocalizationService.CurrentLanguageCode is "ar" ? "، " : ", ", parts);
     }
 
@@ -446,10 +410,14 @@ internal sealed partial class MainWindow : Window
             {
                 string[] paths = [.. _found];
                 _found.Clear();
-                var left = new List<(string, Message)>();
-                var sources = await Task.Run(() => Source.Find(paths, (path, reason) => left.Add((path, reason)), stop: _closing.Token).ToList());
+                List<(string, Message)> left = [], others = [];
+                var sources = await Task.Run(() => Source.Find(paths, (path, reason) => left.Add((path, reason)), stop: _closing.Token, others: (folder, count) => others.Add((folder, new("{0} files in it were left out.", count)))).ToList());
+                if (sources.Count > 0)
+                    left.AddRange(others);
                 _leftOut.AddRange(left);
                 var known = Items.Select(item => item.Source.Path).ToHashSet(OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
+                if (sources.Count > 0 && sources.TrueForAll(source => known.Contains(source.Path)))
+                    _leftOut.Add((sources[0].Path, "It is in the list already."));
                 foreach (var same in sources.Where(source => !known.Contains(source.Path)).GroupBy(FileGroup.KeyOf))
                 {
                     var items = same.Select(source => new FileItem(source)).ToList();
@@ -471,9 +439,13 @@ internal sealed partial class MainWindow : Window
                     if (IsRunning && group.IsLocked && !group.BecomesOne)
                     {
                         foreach (var item in items)
-                            item.Job = group.JobFor(item, group.Items.IndexOf(item) + 1);
+                            item.Job = group.JobFor(item, group.Items.IndexOf(item) + 1, group.Items.Count);
                         _late.AddRange(items);
                         _batch.AddRange(items);
+                    }
+                    else if (IsRunning)
+                    {
+                        group.IsNext = true;
                     }
 
                     added = group;
@@ -593,7 +565,7 @@ internal sealed partial class MainWindow : Window
             return;
         _batch = [];
         _late.Clear();
-        int number = 0;
+        int number = 0, all = Items.Count();
         foreach (var group in _groups)
         {
             // One file of all of them is made again with all of them.
@@ -603,7 +575,7 @@ internal sealed partial class MainWindow : Window
                 number++;
                 if (!isAgain && item.State is not (State.Waiting or State.Stopped))
                     continue;
-                item.Job = group.JobFor(item, number);
+                item.Job = group.JobFor(item, number, all);
                 _batch.Add(item);
             }
         }
@@ -651,6 +623,7 @@ internal sealed partial class MainWindow : Window
         foreach (var group in _groups)
         {
             group.Lock(false);
+            group.IsNext = false;
             group.Update();
             group.ShowFailedFirst();
         }
@@ -687,10 +660,10 @@ internal sealed partial class MainWindow : Window
 
         // By how much work each is: one long video takes longer than a hundred photos.
         double done = _batch.Sum(item => item.Job!.Weight * (item.State is State.Waiting ? 0 : item.State is State.Working ? item.Job.Progress : 1)) / _batch.Sum(item => item.Job!.Weight);
-        int finished = _batch.Count(item => item.State is not (State.Waiting or State.Working));
+        int finished = _batch.Count(item => item.State is State.Done or State.Failed or State.Skipped);
         _progress.Value = done;
         var left = _left.Add(seconds, done);
-        string count = Parts.T("{0} of {1}", finished, _batch.Count);
+        string count = Parts.T("{0} of {1}", finished, _batch.Count(item => item.State != State.Stopped));
         _status.Text = _running is { IsCancellationRequested: true } ? Parts.T("Stopping...") : _pause is { IsOn: true } ? $"{count} · {Parts.T("Paused")}" : left is { } time ? $"{count} · {Parts.T(TimeLeft.Say(time))}" : count;
         ShowOnTaskbarButton(done);
     }

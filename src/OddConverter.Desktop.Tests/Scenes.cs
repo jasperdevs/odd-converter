@@ -13,17 +13,22 @@ namespace OddConverter.WindowTests;
 /// <summary>Every window in every state worth looking at, with files made for it. Both versions of the app are tested with these.</summary>
 internal static class Scenes
 {
-    public static readonly string[] Names = ["Empty", "Terminal", "Files", "Options", "Damaged", "Working", "Done", "Message", "Settings", "Converting", "About", "Narrow", "WhatsNew", "Sure", "Three", "Crop", "Compare", "Cut", "Sound", "Pages", "Name"];
+    public static readonly string[] Names = ["Start", "Empty", "Files", "Options", "Damaged", "Working", "Done", "Message", "Settings", "Search", "Converting", "About", "Narrow", "WhatsNew", "Sure", "Three", "Crop", "Compare", "Cut", "Sound", "Pages", "Name"];
 
     /// <param name="wait">Lets the windows work until this is true.</param>
     public static Window Open(string name, Action<Func<bool>> wait)
     {
-        Preferences.Change(to => (to.AskedAboutFileMenu, to.Folder, to.LastTargets, to.ShowMessageWhenDone) = (name != "Empty", null, [], false));
-        TerminalCommand.QuestionOfTests = name == "Terminal" ? "~/.zprofile" : null;
+        Preferences.Change(to => (to.Folder, to.LastTargets, to.ShowMessageWhenDone) = (null, [], false));
         string folder = Path.Combine(AppPaths.Data, "files");
         Directory.CreateDirectory(folder);
         switch (name)
         {
+            case "Start":
+                return Shown(new StartWindow());
+            case "Search":
+                var searched = Shown(new SettingsWindow());
+                searched.SearchForTest("menu");
+                return searched;
             case "Settings" or "Converting" or "About" or "Narrow":
                 var settings = Shown(new SettingsWindow());
                 settings.Pages[name switch { "Converting" => 1, "About" => 2, _ => 0 }].IsChecked = true;
@@ -52,7 +57,7 @@ internal static class Scenes
             window.Height = SystemLook.IsMac ? 538 : 556; // GNOME adds its title bar
 #endif
         Shown(window);
-        if (name is "Empty" or "Terminal")
+        if (name == "Empty")
             return window;
         window.Add(name switch
         {

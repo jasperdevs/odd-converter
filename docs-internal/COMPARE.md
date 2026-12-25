@@ -28,7 +28,7 @@ The order is a judgment. Nobody publishes good numbers. It follows what Smallpdf
 | Another format for one file | HandBrake, Permute | A small list in its row |
 | Trim, crop, turn, mirror | Permute, Shutter Encoder, HandBrake | "Preview and edit" in the row |
 | Mute, even volume | HandBrake, Permute, Shutter Encoder | "More options" |
-| Join files | Permute, Shutter Encoder | "All in one" for videos, sound and PDFs |
+| Join files | Permute, Shutter Encoder | "Join into one" for videos, sound and PDFs |
 | Expected size | None of the three before converting | For every list and every file. Exact for pictures and documents, "about" for videos |
 | Before and after | Squoosh, one picture at a time | For each picture |
 | Own presets | HandBrake, File Converter, Permute | "Save as preset...", also with `--preset` |

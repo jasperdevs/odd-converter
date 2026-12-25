@@ -2,7 +2,7 @@
   <!-- The files of OddSnap that both versions of OddConverter compile: its colors, sizes, motion and window parts. -->
   <ItemGroup>
     <FromOddSnap Include="$(Shared)Presentation\Theme.cs;$(Shared)Presentation\Look.cs;$(Shared)Presentation\Sizes.cs;$(Shared)Presentation\ContrastPalette.cs" />
-    <FromOddSnap Include="$(Shared)UI\WindowParts.cs;$(Shared)UI\Motion.cs;$(Shared)UI\UiScale.cs;$(Shared)UI\WindowPlacement.cs;$(Shared)UI\ThemedConfirmDialog.cs;$(Shared)UI\PageTransition.cs;$(Shared)UI\WheelScrolling.cs;$(Shared)UI\TimelineBar.cs;$(Shared)UI\PopupWindowHelper.cs" />
+    <FromOddSnap Include="$(Shared)UI\WindowParts.cs;$(Shared)UI\Motion.cs;$(Shared)UI\UiScale.cs;$(Shared)UI\WindowPlacement.cs;$(Shared)UI\ThemedConfirmDialog.cs;$(Shared)UI\PageTransition.cs;$(Shared)UI\WheelScrolling.cs;$(Shared)UI\TimelineBar.cs;$(Shared)UI\PopupWindowHelper.cs;$(Shared)UI\Settings\SettingsSearchMatcher.cs" />
     <FromOddSnap Include="$(Shared)UI\Controls\OddSnapTitleBar.xaml.cs;$(Shared)UI\Controls\ButtonBorder.cs;$(Shared)UI\Controls\SlidingIndicator.cs" />
     <FromOddSnap Include="$(Shared)Helpers\UiChrome.cs;$(Shared)Helpers\FileSizes.cs;$(Shared)Helpers\HotkeyFormatter.cs" />
     <FromOddSnap Include="$(Shared)Services\LocalizationService.cs;$(Shared)Services\ReleaseNotes.cs;$(Shared)Services\RecordingTimeline.cs;$(Shared)Services\HttpContentReader.cs" />

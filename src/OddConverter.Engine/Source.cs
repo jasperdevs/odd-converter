@@ -59,7 +59,7 @@ public sealed record Source(string Path, Format Format, long Size, bool IsAnimat
 
     /// <summary>All files in there that can be converted, also from folders below. Hidden ones and links are left out.</summary>
     /// <param name="left">Called for a file that can't be used. In a folder, files of other kinds are none of anyone's business.</param>
-    public static IEnumerable<Source> Find(IEnumerable<string> paths, Action<string, Message>? left = null, bool below = true, CancellationToken stop = default)
+    public static IEnumerable<Source> Find(IEnumerable<string> paths, Action<string, Message>? left = null, bool below = true, CancellationToken stop = default, Action<string, int>? others = null)
     {
         var seen = new HashSet<string>(OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
         foreach (var path in paths)
@@ -73,17 +73,21 @@ public sealed record Source(string Path, Format Format, long Size, bool IsAnimat
             {
                 var root = System.IO.Path.GetFullPath(path);
                 var files = Directory.EnumerateFiles(root, "*", new EnumerationOptions { RecurseSubdirectories = below, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint });
+                int unknown = 0;
                 foreach (var file in files.Order(NaturalOrder.Default))
                 {
                     stop.ThrowIfCancellationRequested();
-                    if (Formats.Find(System.IO.Path.GetExtension(file)) is not { } likely || Formats.Text == likely || Formats.Html == likely || !seen.Add(file))
-                        continue;
                     // Macs leave a small file like this beside each photo on a USB stick.
-                    if (System.IO.Path.GetFileName(file).StartsWith("._", StringComparison.Ordinal))
+                    if (System.IO.Path.GetFileName(file).StartsWith("._", StringComparison.Ordinal) || !seen.Add(file))
                         continue;
-                    if (Try(file, root, (name, reason) => { if (reason != Problems.Unknown) left?.Invoke(name, reason); }) is { } found)
+                    if (Formats.Find(System.IO.Path.GetExtension(file)) is not { } likely || Formats.Text == likely || Formats.Html == likely)
+                        unknown++;
+                    else if (Try(file, root, (name, reason) => { if (reason == Problems.Unknown) unknown++; else left?.Invoke(name, reason); }) is { } found)
                         yield return found;
                 }
+
+                if (unknown > 0)
+                    others?.Invoke(root, unknown);
             }
             else if (seen.Add(System.IO.Path.GetFullPath(path)) && Try(path, null, left) is { } single)
             {

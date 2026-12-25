@@ -40,6 +40,7 @@ public static class Problems
         NoAccess = "You are not allowed to open this file.",
         NoSaving = "You can't save files in this folder. Choose another one.",
         TooSmall = "It can't get that small.",
+        Stuck = "It stopped working on this file. Try again.",
         Unknown = "OddConverter can't read this kind of file.";
 
     /// <summary>Good to know about a result that is there.</summary>

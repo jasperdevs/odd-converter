@@ -21,7 +21,7 @@ internal static partial class TerminalCommand
 
     private static readonly string[] Files = [".zprofile", ".zshrc", ".bashrc", ".bash_profile", ".profile", ".config/fish/conf.d/oddconverter.fish", ".config/fish/config.fish"];
 
-    private static partial string? LineIsMissingIn
+    public static partial string? LineIsMissingIn
     {
         get
         {

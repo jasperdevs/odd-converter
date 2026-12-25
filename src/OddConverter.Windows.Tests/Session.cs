@@ -33,7 +33,7 @@ public class Session
     private static readonly string? Folder = Environment.GetEnvironmentVariable("ODDCONVERTER_SESSION");
 
     // These would open something of the system, or change it.
-    private static readonly string[] Refused = ["Add files", "Choose files", "Add folder", "Choose folder", "Copy", "Convert with the right-click menu", "Use in the terminal", "Language"];
+    private static readonly string[] Refused = ["Add files", "Choose files", "Add folder", "Choose folder", "Copy", "Show in the right-click menu", "Use in the terminal", "Language"];
 
     private MainWindow _main = null!;
     private StringBuilder _said = new();
@@ -46,7 +46,6 @@ public class Session
         app.Invoke(() =>
         {
             Opener.Instead = what => _said.AppendLine($"(opens {what})");
-            Preferences.Change(to => (to.AskedAboutFileMenu, to.AskedAboutTerminal) = (true, true));
             WindowLookTests.SetTheme(false);
             _main = new MainWindow { WindowStartupLocation = WindowStartupLocation.Manual, Left = 0, Top = 0, ShowActivated = false };
             _main.Show();

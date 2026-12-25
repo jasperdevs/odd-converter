@@ -116,7 +116,13 @@ internal static class PdfWriter
     {
         var (first, options) = (jobs[0].Source, jobs[0].Options);
         bool isFolder = first.Root is not null && jobs.All(job => job.Source.Root == first.Root);
-        return (options.Folder ?? (isFolder ? first.Root! : Path.GetDirectoryName(first.Path)!), options.FileName is null && isFolder ? new DirectoryInfo(first.Root!).Name : options.NameFor(first));
+        return (options.Folder ?? (isFolder ? first.Root! : Path.GetDirectoryName(first.Path)!), options switch
+        {
+            { FileName: null } when isFolder => new DirectoryInfo(first.Root!).Name,
+            // It is not the first one again, and should not look like a copy of it.
+            { FileName: null, NamePattern: null or "" } when jobs.Count > 1 => $"{options.NameFor(first)} + {jobs.Count - 1}",
+            _ => options.NameFor(first),
+        });
     }
 
     private static void CheckSize(string path, Options options)

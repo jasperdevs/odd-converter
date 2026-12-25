@@ -21,11 +21,13 @@ internal static class TitleBar
     /// <summary>What the red, yellow and green button take.</summary>
     public static double Buttons => OddSnapWindowChrome.HasTallTitleBar ? 86 : 78;
 
-    public static void Extend(Window window)
+    public static void Extend(Window window) => Extend(window, Height);
+
+    public static void Extend(Window window, double height)
     {
         window.ExtendsIntoTitleBar = true;
-        window.TitleBarHeight = Height;
-        WindowChrome.SetWindowChrome(window, new WindowChrome { CaptionHeight = Height });
+        window.TitleBarHeight = height;
+        WindowChrome.SetWindowChrome(window, new WindowChrome { CaptionHeight = height });
     }
 }
 
@@ -73,6 +75,14 @@ public sealed partial class SettingsWindow
         SidebarPane.Margin = new Thickness(panel ? 8 : 0);
         SidebarPane.Padding = new Thickness(10, !SystemLook.IsMac ? 10 : panel ? 46 : glass == GlassKind.Liquid ? 52 : 40, 10, 0);
         // The page starts beside the buttons of the window, or below them.
+        // There the search is the first thing in it, under the buttons of the window.
+        if (SystemLook.IsMac && Sidebar.Children.IndexOf(SearchPlace) > 0)
+        {
+            Sidebar.Children.Remove(SearchPlace);
+            Sidebar.Children.Insert(0, SearchPlace);
+            SearchBox.Height = 28;
+        }
+
         PageHost.Margin = new Thickness(0, narrow && SystemLook.IsMac ? TitleBar.Height / UiScale.Current - 8 : 4, 0, 0);
     }
 }

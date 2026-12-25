@@ -100,7 +100,7 @@ Pop-Location
 
 # The app.
 foreach ($n in 1..4) {
-    $time = Measure-Command { $run = Start-Process $program -ArgumentList '--quit-when-shown' -Wait -PassThru }
+    $time = Measure-Command { $run = Start-Process $program -ArgumentList "--quit-when-shown `"$work\picture.png`"" -Wait -PassThru } # with a file, the main window comes first
     "start ${n}: $([int] $time.TotalMilliseconds) ms, ended with $($run.ExitCode)"
 }
 Start-Process $program

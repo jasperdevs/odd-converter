@@ -59,7 +59,21 @@ public sealed class DocumentTests(Samples samples)
         Assert.All(jobs, job => Assert.True(job.State == State.Done, job.Message?.ToString() + job.Problem));
         string file = Assert.Single(jobs.SelectMany(job => job.Files).Distinct());
         Assert.Equal(5, PagesOf(file));
+        Assert.Equal("pages + 2.pdf", Path.GetFileName(file));
         Assert.Equal("Page 5", jobs[2].Message!.ToString());
+    }
+
+    /// <summary>A scan that isn't large to begin with still gets smaller, and what has to fit isn't made a lot smaller than that.</summary>
+    [Fact]
+    public void A_pdf_of_a_usual_scan_gets_smaller_too()
+    {
+        using (var scan = new MagickImage("plasma:fractal", 1240, 1754) { Quality = 75, Density = new Density(150) })
+            scan.Write(samples["scan.jpg"]);
+        File.Copy(Make("scan.jpg", Formats.Pdf, new Options { Quality = Quality.Best }).Files[0], samples["scan.pdf"]);
+        var job = Make("scan.pdf", Formats.Pdf, new Options { Quality = Quality.Small });
+        Assert.True(job.ResultSize < job.Source.Size * 0.8, $"{job.Source.Size} became {job.ResultSize}");
+        long most = job.Source.Size / 2;
+        Assert.InRange(Make("scan.pdf", Formats.Pdf, new Options { MaxBytes = most }).ResultSize, most / 2, most);
     }
 
     [Fact]

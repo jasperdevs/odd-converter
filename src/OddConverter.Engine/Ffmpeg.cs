@@ -62,7 +62,7 @@ public static partial class Ffmpeg
     /// <summary>What FFmpeg says about a file, as text.</summary>
     internal static string Describe(string path, CancellationToken stop)
     {
-        var (_, errors) = Start(["-hide_banner", "-nostdin", "-i", "file:" + path], null, null, TimeSpan.FromMinutes(1), stop);
+        var (_, errors) = Start(["-hide_banner", "-nostdin", "-i", "file:" + path], null, null, TimeSpan.FromMinutes(3), stop);
         return errors;
     }
 
@@ -91,6 +91,15 @@ public static partial class Ffmpeg
     }
 
     internal static (int Code, string Errors) Start(IEnumerable<string> arguments, Action<TimeSpan>? progress, string? folder, TimeSpan? patience, CancellationToken stop, Action<string>? output = null)
+    {
+        // It has been seen to wait for itself forever, and to work well the next time.
+        string[] all = [.. arguments];
+        return StartOnce(all, progress, folder, patience, 8, stop, output) ?? StartOnce(all, progress, folder, patience, 24, stop, output) ?? throw new ConversionException(Problems.Stuck);
+    }
+
+    /// <param name="patienceForNothing">After how many times five seconds in which it does nothing at all it is stuck.</param>
+    /// <returns>Null when it got stuck.</returns>
+    private static (int Code, string Errors)? StartOnce(string[] arguments, Action<TimeSpan>? progress, string? folder, TimeSpan? patience, int patienceForNothing, CancellationToken stop, Action<string>? output)
     {
         stop.ThrowIfCancellationRequested();
         var info = new ProcessStartInfo(Program)
@@ -121,7 +130,6 @@ public static partial class Ffmpeg
             try { process.Kill(entireProcessTree: true); }
             catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
         });
-        // It has been seen to wait for itself forever. When it does nothing at all for a minute, it is stuck.
         bool stuck = false;
         TimeSpan worked = TimeSpan.Zero;
         int idle = 0;
@@ -133,7 +141,7 @@ public static partial class Ffmpeg
                 var now = process.TotalProcessorTime;
                 idle = now == worked && pause is not { IsOn: true } ? idle + 1 : 0;
                 worked = now;
-                if (idle < 12)
+                if (idle < patienceForNothing)
                     return;
                 stuck = true;
                 process.Kill(entireProcessTree: true);
@@ -159,7 +167,7 @@ public static partial class Ffmpeg
         process.WaitForExit();
         stop.ThrowIfCancellationRequested();
         if (stuck || limit.IsCancellationRequested)
-            throw new ConversionException(Problems.Damaged);
+            return null;
         return (process.ExitCode, errors.Result);
     }
 

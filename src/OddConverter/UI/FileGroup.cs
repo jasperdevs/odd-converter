@@ -67,7 +67,7 @@ internal sealed class FileGroup
     private readonly Button _moreButton;
     private readonly Dictionary<FileItem, FileRow> _shown = [];
     private int _room = RowsAtOnce;
-    private bool _targetWasChosen, _isLocked, _isGuessing;
+    private bool _targetWasChosen, _wayWasChosen, _isLocked, _isGuessing, _isNext;
     private Choices _chosen = new();
     private readonly TextBlock _guess = Parts.Words("", Sizes.SmallText, quiet: true, wraps: false);
     private readonly DispatcherTimer _soon = new() { Interval = TimeSpan.FromMilliseconds(500) };
@@ -145,7 +145,8 @@ internal sealed class FileGroup
             return;
         }
 
-        ChooseTarget();
+        if (!TakeOver())
+            ChooseTarget();
         ShowChoices();
         ShowRows();
         Changed?.Invoke();
@@ -153,6 +154,9 @@ internal sealed class FileGroup
 
     /// <summary>Whether all of them have the format already that they get, so that they only become smaller.</summary>
     private bool IsAgain => Items.TrueForAll(item => item.Source.Format == Target);
+
+    /// <summary>Whether there is nothing to do but make them smaller. Who takes out pages, or turns a photo, wants it to look the same.</summary>
+    private bool IsForSize => IsAgain && Items.TrueForAll(item => item.Edit == Edit.None && item.Pages is null);
 
     /// <summary>What any of them can become, the best for most of them first.</summary>
     private IReadOnlyList<Format> Targets() =>
@@ -169,15 +173,25 @@ internal sealed class FileGroup
         Fit();
     }
 
+    /// <summary>The only file has no format of its own: the list shows it.</summary>
+    private bool TakeOver()
+    {
+        if (Items is not [{ Target: { } own } only])
+            return false;
+        (only.Target, Target, _targetWasChosen) = (null, own, true);
+        Fit();
+        return true;
+    }
+
     /// <summary>What was chosen, for the format that is chosen now.</summary>
-    private void Fit() => _chosen = _chosen with { For = Key, To = Target.Id, Way = Ways().Any(way => way.Name == _chosen.Way) ? _chosen.Way : Ways().FirstOrDefault()?.Name };
+    private void Fit() => _chosen = _chosen with { For = Key, To = Target.Id, Way = _wayWasChosen && Ways().Any(way => way.Name == _chosen.Way) ? _chosen.Way : Ways().FirstOrDefault()?.Name };
 
     /// <summary>The ways to make this format, the best for most people first.</summary>
     private IReadOnlyList<Preset> Ways()
     {
         var ways = Preset.For(Kind, Target);
         // The same format again is for getting smaller files.
-        return IsAgain && ways.Count > 1 && !BecomesOne ? [.. ways.OrderBy(way => way.Name == Preset.Small.Name ? 0 : 1)] : ways;
+        return IsForSize && ways.Count > 1 && !BecomesOne ? [.. ways.OrderBy(way => way.Name == Preset.Small.Name ? 0 : 1)] : ways;
     }
 
     /// <summary>Whether all of them become one file. PDFs do, because that is what most people have several of them for.</summary>
@@ -193,7 +207,7 @@ internal sealed class FileGroup
         _wrong.Clear(); // the fields are made anew, or are gone
         _title.Text = $"{Parts.T(Title)} ({Items.Count.ToString("N0", CultureInfo.CurrentCulture)})";
         _choices.Children.Clear();
-        var target = Parts.Choice("Convert to", Targets().Select(format => (IsAllOf(format) ? format == Formats.Pdf && Items.Count > 1 ? Parts.T("One {0}", format.Name) : Parts.T("Smaller {0}", format.Name) : format.Name, format, (string?)null)), Target, format =>
+        var target = Parts.Choice("Convert to", Targets().Select(format => (IsAllOf(format) ? format == Formats.Pdf && Items.Count > 1 ? Parts.T("One {0}", format.Name) : Items.TrueForAll(item => item.Edit == Edit.None && item.Pages is null) ? Parts.T("Smaller {0}", format.Name) : format.Name : format.Name, format, (string?)null)), Target, format =>
         {
             Target = format;
             _targetWasChosen = true;
@@ -206,7 +220,7 @@ internal sealed class FileGroup
         if (Ways() is { Count: > 0 } ways)
         {
             var own = Own().ToList();
-            List<(string, string, string?)> items = [.. ways.Select(way => (Parts.T(way.Name), way.Name, (string?)Parts.T(way.Note))), .. own.Select(preset => (preset.Name!, "=" + preset.Name, (string?)Parts.T("Your own preset, for {0}.", preset.Target!.Name)))];
+            List<(string, string, string?)> items = [.. ways.Select(way => (Parts.T(way.Name) + (way.Name == Preset.Discord.Name ? " (20 MB)" : ""), way.Name, (string?)Parts.T(way.Note))), .. own.Select(preset => (preset.Name!, "=" + preset.Name, (string?)Parts.T("Your own preset, for {0}.", preset.Target!.Name)))];
             items.Add((Parts.T("Save as preset..."), "+", null));
             string now = own.Find(preset => (preset with { For = Key }) == (_chosen with { For = Key })) is { } same ? "=" + same.Name : _chosen.Way!;
             var way = Parts.Choice("Quality and size", items, now, ChooseWay, 168);
@@ -259,6 +273,7 @@ internal sealed class FileGroup
             return;
         }
 
+        _wayWasChosen = true;
         if (name.StartsWith('=') && Own().FirstOrDefault(own => own.Name == name[1..]) is { } preset)
         {
             _chosen = preset with { For = Key };
@@ -329,10 +344,10 @@ internal sealed class FileGroup
         bool copies = _chosen.Way == Preset.AsIs.Name;
         bool picture = Target.Kind == Kind.Picture || Target == Formats.Pdf && Kind == Kind.Picture;
         if (Items.Count > 1 && (Kind == Kind.Picture && Target == Formats.Pdf || Choices.CanJoin(Kind, Target)))
-            Labelled("Files", Parts.Choice("Files", [(Parts.T("One for each"), false, null), (Parts.T("All in one"), true, (string?)null)], BecomesOne, value => SetAndShow(_chosen with { Together = value })));
+            Labelled("Files", Parts.Choice("Files", [(Parts.T("One for each"), false, null), (Parts.T("Join into one"), true, (string?)null)], BecomesOne, value => SetAndShow(_chosen with { Together = value })));
         if (picture && Kind != Kind.Video && Key != "animation" && Target != Formats.Ico)
         {
-            Labelled("Longest side", Side("Longest side"));
+            Labelled("Longest side, in pixels", Side("Longest side, in pixels"));
             if (!hasLimit && (Target == Formats.Jpg || Target == Formats.WebP || Target == Formats.Avif || Target == Formats.Jxl))
                 Labelled("Quality, 1 to 100", Number("Quality, 1 to 100", _chosen.Quality, "Automatic", 1, 100, value => _chosen = _chosen with { Quality = value }));
         }
@@ -437,25 +452,27 @@ internal sealed class FileGroup
         if (isRight)
             _wrong.Remove(name);
         else
-            _wrong.Add(name);
+            _wrong[name] = Parts.T("The longest side is 16 to 30,000 pixels, or a share such as 50%.");
         _chosen = _chosen with { Side = text.Length == 0 || !isRight ? null : text };
         return isRight;
     }, Parts.T("In pixels, or a share such as 50%."));
 
-    private readonly HashSet<string> _wrong = [];
+    /// <summary>What was typed and makes no sense, and what would.</summary>
+    private readonly Dictionary<string, string> _wrong = [];
 
     private Wpf.Ui.Controls.TextBox Number(string name, int? value, string hint, int least, int most, Action<int?> changed)
     {
+        string right = Parts.T("A number from {0} to {1}.", least.ToString("N0", CultureInfo.CurrentCulture), most.ToString("N0", CultureInfo.CurrentCulture));
         return Field(name, value?.ToString(CultureInfo.CurrentCulture) ?? "", Parts.T(hint), 136, text =>
         {
             int? number = int.TryParse(text, NumberStyles.None, CultureInfo.CurrentCulture, out int typed) && typed >= least && typed <= most ? typed : null;
             if (number is null && text.Trim().Length > 0)
-                _wrong.Add(name);
+                _wrong[name] = $"{Parts.T(name)}: {right}";
             else
                 _wrong.Remove(name);
             changed(number);
-            return !_wrong.Contains(name);
-        }, Parts.T("A number from {0} to {1}.", least.ToString("N0", CultureInfo.CurrentCulture), most.ToString("N0", CultureInfo.CurrentCulture)));
+            return !_wrong.ContainsKey(name);
+        }, right);
     }
 
     /// <summary>Whether everything that was typed makes sense.</summary>
@@ -468,11 +485,12 @@ internal sealed class FileGroup
 
     /// <summary>What this file becomes, and how.</summary>
     /// <param name="number">Which one of all files it is.</param>
-    public Job JobFor(FileItem item, int number)
+    /// <param name="count">How many there are.</param>
+    public Job JobFor(FileItem item, int number, int count = 1)
     {
         var target = item.Target ?? Target;
         var options = target == Target ? Options() : OptionsFor(target) with { OnePdf = false, Join = false };
-        return new Job(item.Source, target, options with { Edit = item.Edit, Pages = item.Pages, Number = number });
+        return new Job(item.Source, target, options with { Edit = item.Edit, Pages = item.Pages, Number = number, Count = count });
     }
 
     /// <summary>The same as commands for a script: one for all of them, and one for each that someone changed.</summary>
@@ -508,6 +526,9 @@ internal sealed class FileGroup
         }
 
         (item.Edit, item.Pages, item.Target, item.Job) = (window.Edit, window.Pages, window.OwnTarget, null);
+        if (!TakeOver())
+            Fit();
+        ShowChoices();
         ShowRows();
         Changed?.Invoke();
     }
@@ -530,8 +551,26 @@ internal sealed class FileGroup
         _guessing.Cancel();
         _soon.Stop();
         _guess.Text = ByteSize.Show(Items.Sum(item => item.Source.Size));
-        if (!_isLocked && IsReady)
+        _guess.SetResourceReference(TextBlock.ForegroundProperty, IsReady ? "TextFillColorSecondaryBrush" : "SystemFillColorCriticalBrush");
+        if (IsNext)
+            _guess.Text = Parts.T("Press Convert once the others are done.");
+        else if (!IsReady)
+            _guess.Text = _wrong.Count > 0 ? string.Join(" ", _wrong.Values) : Parts.T("Type a size, for example 10 MB or 500 KB.");
+        else if (!_isLocked)
             _soon.Start();
+    }
+
+    /// <summary>It came while others are converted, so it has to wait.</summary>
+    public bool IsNext
+    {
+        get => _isNext;
+        set
+        {
+            if (_isNext == value)
+                return;
+            _isNext = value;
+            GuessSoon();
+        }
     }
 
     /// <summary>A few of them are converted for it, and thrown away.</summary>

@@ -17,13 +17,19 @@ public static partial class Names
         return pattern.IndexOfAny(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) >= 0 ? new Message("Names can't have {0} in them.", "/ \\ : * ? \" < > |") : null;
     }
 
-    internal static string Fill(string pattern, Source source, int number)
+    /// <summary>How a photo with the name "Beach" would be called.</summary>
+    public static string Example(string pattern) => Part().Replace(string.IsNullOrWhiteSpace(pattern) ? "{name}" : pattern.Trim(), part => part.Value.ToLowerInvariant() switch
+    {
+        "{name}" => "Beach", "{number}" => "1", "{date}" => "2026-07-14", var other => other,
+    }) + ".jpg";
+
+    internal static string Fill(string pattern, Source source, int number, int count)
     {
         string own = Path.GetFileNameWithoutExtension(source.Path);
         string name = Part().Replace(pattern, part => part.Value.ToLowerInvariant() switch
         {
             "{name}" => own,
-            "{number}" => number.ToString("000", CultureInfo.InvariantCulture),
+            "{number}" => number.ToString("D" + Math.Max(number, count).ToString(CultureInfo.InvariantCulture).Length, CultureInfo.InvariantCulture),
             "{date}" => DateOf(source).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             var other => other,
         }).Trim();

@@ -96,7 +96,8 @@ fn longest_side(document: &Document) -> f32 {
                 .ok();
         }
     }
-    if longest > 0.0 { longest } else { 842.0 }
+    // Some apps make pages of a meter from a photo, with a dot for each point. Nobody prints them that large.
+    if longest > 0.0 { longest.min(1191.0) } else { 842.0 }
 }
 
 fn is_picture(dict: &Dictionary) -> bool {

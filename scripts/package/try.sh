@@ -52,7 +52,7 @@ check "needs no screen" env -u DISPLAY -u WAYLAND_DISPLAY "$program" --cli forma
 # The app.
 for n in 1 2 3; do
     from=$(now)
-    "$program" --quit-when-shown | grep -q Shown
+    "$program" --quit-when-shown "$work/picture.png" | grep -q Shown # with a file, the main window comes first
     echo "start $n: $(($(now) - from)) ms"
 done
 "$program" >> "$out/app.log" 2>&1 &

@@ -122,7 +122,9 @@ internal sealed class FileRow
             };
         }
 
-        string about = state is State.Done or State.Failed or State.Skipped && job!.Message is { } message ? Parts.T(message) : _item.Changes;
+        string about = state is State.Done or State.Failed or State.Skipped && job!.Message is { } message ? Parts.T(message) : state == State.Stopped ? Parts.T("Stopped") : _item.Changes;
+        if (state == State.Done && job is { IsPart: true, Files: [var together] })
+            about = $"{System.IO.Path.GetFileName(together)}{(about.Length > 0 ? ": " : "")}{about}"; // its name is new
         if (_about.Text != about)
             _about.Text = about;
         if (about.Length > 0 != _texts.Children.Contains(_about))

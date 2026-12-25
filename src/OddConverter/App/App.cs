@@ -117,12 +117,39 @@ public partial class App : Application
         LocalizationService.ApplyCurrentCulture(Preferences.Current.Language);
         ApplyFluentControlTheme();
         Theme.Changed += ApplyFluentControlTheme;
-        var window = OpenMain(_files);
+        if (Preferences.Current.Welcomed is null)
+            Preferences.Change(to => to.Welcomed = !_isNewHere); // who used it before needs no first start
         WatchSystem();
         SingleInstance.Listen(files => Dispatcher.BeginInvoke(() => Receive(files)));
         Dispatcher.BeginInvoke(() => _ = AfterStartAsync(), DispatcherPriority.ApplicationIdle);
+        _ = OpenFirstAsync();
+    }
+
+    private async Task OpenFirstAsync()
+    {
+        // A file that was opened from Finder is told only after the start, and it comes before the first start.
+        if (Preferences.Current.Welcomed == false && _files.Length == 0 && OperatingSystem.IsMacOS())
+            await Task.Delay(300);
+        if (Windows.OfType<MainWindow>().Any())
+            return;
+        Window window = Preferences.Current.Welcomed == false && _files.Length == 0 ? OpenStart() : OpenMain(_files);
         if (_arguments.Contains("--quit-when-shown"))
             window.ContentRendered += (_, _) => { Console.WriteLine("Shown."); Shutdown(); };
+    }
+
+    internal static StartWindow OpenStart()
+    {
+        var window = new StartWindow();
+        window.Closed += (_, _) =>
+        {
+            if (window.IsPostponed)
+                return;
+            Preferences.Change(to => to.Welcomed = true);
+            // Later, so that nothing opens when the whole app is being closed.
+            Current.Dispatcher.BeginInvoke(() => OpenMain([]));
+        };
+        window.Show();
+        return window;
     }
 
     private static MainWindow OpenMain(IEnumerable<string> files)
@@ -141,6 +168,17 @@ public partial class App : Application
     /// <summary>Files from the right-click menu, "Open with", or a second start.</summary>
     internal static void Receive(string[] files)
     {
+        if (Current.Windows.OfType<StartWindow>().FirstOrDefault() is { } start)
+        {
+            if (files.Length == 0)
+            {
+                start.Activate();
+                return;
+            }
+
+            start.Postpone();
+        }
+
         var window = Current.Windows.OfType<MainWindow>().FirstOrDefault() ?? OpenMain([]);
         if (window.WindowState == WindowState.Minimized)
             window.WindowState = WindowState.Normal;

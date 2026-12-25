@@ -271,7 +271,7 @@ public sealed partial class CommandLineTests : IDisposable
     public async Task Names_follow_a_pattern_and_what_is_there_can_be_left_out()
     {
         string[] typed = [_samples["photo.jpg"], _samples["clear.png"], "--to", "webp", "-o", _folder, "--name", "{name}-{number}"];
-        Assert.Equal([In("clear-002.webp"), In("photo-001.webp")], (await Run(typed)).Out.Split(Environment.NewLine).Order());
+        Assert.Equal([In("clear-2.webp"), In("photo-1.webp")], (await Run(typed)).Out.Split(Environment.NewLine).Order());
         var again = await Run([.. typed, "--skip-existing", "--json"]);
         Assert.All(Lines(again.Out), line => Assert.Equal("unchanged", line.GetProperty("state").GetString()));
         Assert.Equal(2, Directory.GetFiles(_folder).Length);
@@ -327,10 +327,10 @@ public sealed partial class CommandLineTests : IDisposable
     public void Every_setting_and_option_has_a_command()
     {
         // These are no choices, only what the app remembers. Presets have a command of their own.
-        string[] remembered = [nameof(Preferences.LastFolder), nameof(Preferences.LastNewsSeen), nameof(Preferences.AskedAboutFileMenu), nameof(Preferences.AskedAboutTerminal), nameof(Preferences.LastTargets), nameof(Preferences.Presets)];
+        string[] remembered = [nameof(Preferences.LastFolder), nameof(Preferences.LastNewsSeen), nameof(Preferences.Welcomed), nameof(Preferences.LastTargets), nameof(Preferences.Presets)];
         Assert.Equal(typeof(Preferences).GetProperties(BindingFlags.Instance | BindingFlags.Public).Select(property => property.Name).Except(remembered).Order(), Setting.All.Select(setting => setting.Property).OfType<string>().Order());
         // A new option of the engine needs one here, and in OptionsOf.
-        Assert.Equal(28, typeof(Options).GetProperties().Length);
+        Assert.Equal(29, typeof(Options).GetProperties().Length);
     }
 
     [GeneratedRegex("(?:Answer\\(|Choice\\(|Tick\\(|Labelled\\(|(?:IconButton|Setting|Opens)\\('[^']+', |= new\\()\"([^\"]+)\"")]

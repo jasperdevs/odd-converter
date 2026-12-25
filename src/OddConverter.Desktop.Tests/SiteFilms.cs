@@ -258,7 +258,7 @@ public class SiteFilms
             return;
         _film = name;
         _shots.Clear();
-        Preferences.Change(to => (to.AskedAboutFileMenu, to.Folder, to.LastTargets) = (true, null, []));
+        Preferences.Change(to => (to.Folder, to.LastTargets) = (null, []));
         Preferences.Current.ShowMessageWhenDone = false;
         play();
         _window.Close();

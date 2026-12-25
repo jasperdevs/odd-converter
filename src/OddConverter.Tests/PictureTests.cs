@@ -115,6 +115,26 @@ public sealed class PictureTests(Samples samples)
         Assert.True(white.GetPixel(1, 1).ToColor()!.R > 64_000);
     }
 
+    /// <summary>With nothing else in its details, the old ones stayed.</summary>
+    [Fact]
+    public void A_location_is_removed_when_it_is_all_there_is()
+    {
+        using (var photo = new MagickImage(MagickColors.Teal, 60, 40))
+        {
+            var exif = new ExifProfile();
+            exif.SetValue(ExifTag.GPSLatitudeRef, "N");
+            exif.SetValue(ExifTag.GPSLatitude, [new Rational(48), new Rational(51), new Rational(30)]);
+            photo.SetProfile(exif);
+            photo.Write(samples["only-place.jpg"]);
+        }
+
+        foreach (var target in new[] { Formats.WebP, Formats.Png, Formats.Jpg })
+        {
+            using var clean = new MagickImage(Make("only-place.jpg", target, new Options { RemoveLocation = true }));
+            Assert.Null(clean.GetExifProfile()?.GetValue(ExifTag.GPSLatitude));
+        }
+    }
+
     [Fact]
     public void Location_can_be_removed_and_the_rest_stays()
     {
