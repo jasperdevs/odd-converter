@@ -1,0 +1,59 @@
+using System.Globalization;
+
+namespace OddConverter.Engine;
+
+/// <summary>Something to tell the user. The text is in English; the app looks up its translation and then fills in the values.</summary>
+public sealed record Message(string Text, params object[] Values)
+{
+    public override string ToString() => Values.Length == 0 ? Text : string.Format(CultureInfo.CurrentCulture, Text, Values);
+
+    public static implicit operator Message(string text) => new(text);
+}
+
+/// <summary>A file could not be converted, for a reason that people understand.</summary>
+public sealed class ConversionException(Message reason, Exception? inner = null) : Exception(reason.ToString(), inner)
+{
+    public Message Reason { get; } = reason;
+}
+
+/// <summary>The file is fine as it is, so nothing was made of it.</summary>
+public sealed class NothingToDoException(Message reason) : Exception(reason.ToString())
+{
+    public static readonly Message AsSmallAsItGets = "It is as small as it gets already.", FitsAlready = "It is small enough already.";
+
+    public Message Reason { get; } = reason;
+}
+
+public static class Problems
+{
+    public static readonly Message
+        Damaged = "The file is damaged, or it is not what its name says.",
+        Empty = "The file is empty.",
+        Full = "There is not enough space on the disk.",
+        InUse = "Another program is using the file.",
+        Missing = "The file is not there anymore.",
+        NoAccess = "You are not allowed to open this file.",
+        NoSaving = "You can't save files in this folder. Choose another one.",
+        Unknown = "OddConverter can't read this kind of file.";
+
+    /// <summary>What went wrong, in plain words.</summary>
+    public static Message Explain(Exception problem) => problem switch
+    {
+        ConversionException known => known.Reason,
+        NothingToDoException fine => fine.Reason,
+        AggregateException { InnerException: { } inner } => Explain(inner),
+        FileNotFoundException or DirectoryNotFoundException => Missing,
+        UnauthorizedAccessException => NoAccess,
+        PathTooLongException => "The name of the file or its folder is too long.",
+        IOException io when IsFull(io) => Full,
+        IOException io when OperatingSystem.IsWindows() && (io.HResult & 0xFFFF) is 32 or 33 => InUse,
+        OutOfMemoryException => "There is not enough memory for this file.",
+        ImageMagick.MagickResourceLimitErrorException => "The picture is too large for this computer.",
+        ImageMagick.MagickException => Damaged,
+        HttpRequestException => "The download did not work. Check your connection and try again.",
+        InvalidDataException or FormatException => Damaged,
+        _ => new("It did not work: {0}", problem.Message),
+    };
+
+    private static bool IsFull(IOException problem) => OperatingSystem.IsWindows() ? (problem.HResult & 0xFFFF) is 112 or 39 : problem.HResult == 28 || problem.Message.Contains("No space left", StringComparison.OrdinalIgnoreCase);
+}

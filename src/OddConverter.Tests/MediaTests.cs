@@ -1,0 +1,168 @@
+using OddConverter.Engine;
+
+namespace OddConverter.Tests;
+
+public sealed class MediaTests(Samples samples)
+{
+    private (string Path, MediaInfo Info, Job Job) Make(string name, Format target, Options? options = null)
+    {
+        var job = samples.Convert(name, target, options);
+        Assert.True(job.State == State.Done, job.Message?.ToString());
+        return (job.Files[0], MediaInfo.Read(job.Files[0], default), job);
+    }
+
+    [Fact]
+    public void What_plays_everywhere_is_copied()
+    {
+        var (_, info, _) = Make("film.mts", Formats.Mp4);
+        Assert.Equal(("h264", "aac"), (info.Video!.Codec, info.Sound!.Codec));
+        var original = MediaInfo.Read(samples["film.mts"], default);
+        Assert.Equal(original.Length.TotalSeconds, info.Length.TotalSeconds, 0.15);
+        // Encoding again would leave the name of the encoder's settings changed; copying leaves every picture as it was.
+        Assert.Equal(Pictures(samples["film.mts"]), Pictures(samples.Convert("film.mts", Formats.Mp4).Files[0]));
+    }
+
+    private static string Pictures(string path)
+    {
+        string list = Path.GetTempFileName();
+        Ffmpeg.Run(["-i", path, "-map", "0:v", "-f", "md5", list], null, default);
+        string result = File.ReadAllText(list);
+        File.Delete(list);
+        return result;
+    }
+
+    [Fact]
+    public void Everything_else_becomes_what_plays_everywhere()
+    {
+        foreach (var name in new[] { "film.webm", "film.avi", "hdr.mov", "large.mkv" })
+        {
+            var info = Make(name, Formats.Mp4).Info;
+            Assert.True(info.Video!.IsOrdinary && info.Video.Codec == "h264", name);
+            Assert.True(info.Sound!.Codec is "aac" or "mp3", name);
+        }
+    }
+
+    [Fact]
+    public void Hdr_is_bright_enough_as_ordinary_video_and_stays_hdr_as_h265()
+    {
+        var (_, info, job) = Make("hdr.mov", Formats.Mp4);
+        Assert.False(info.Video!.IsHdr);
+        Assert.Contains("bt709", info.Video.Colors, StringComparison.Ordinal);
+        Assert.Contains("HDR", job.Message!.ToString(), StringComparison.Ordinal);
+
+        info = Make("hdr.mov", Formats.Mkv, new Options { Codec = VideoCodec.H265, Quality = Quality.Small }).Info;
+        Assert.True(info.Video!.IsHdr);
+        info = Make("hdr.mov", Formats.Mp4, new Options { Goal = VideoGoal.KeepAsIs }).Info;
+        Assert.True(info.Video!.IsHdr);
+    }
+
+    [Fact]
+    public void Upright_videos_stay_upright()
+    {
+        // Copied: the note about it stays. Encoded: the picture itself is turned.
+        Assert.Equal((180, 320), Make("turned.mov", Formats.Mp4).Info.Video!.Shown);
+        var encoded = Make("turned.mov", Formats.Mp4, new Options { Codec = VideoCodec.H265 }).Info.Video!;
+        Assert.Equal((180, 320, 0), (encoded.Width, encoded.Height, encoded.Rotation));
+        Assert.Equal((90, 160), Make("turned.mov", Formats.Mp4, new Options { MaxPixels = 90 }).Info.Video!.Shown);
+    }
+
+    [Fact]
+    public void Videos_fit()
+    {
+        long size = new FileInfo(samples["large.mkv"]).Length;
+        foreach (var (target, most) in new[] { (Formats.Mp4, size / 10), (Formats.WebM, size / 10), (Formats.Mp4, 60_000L), (Formats.Gif, 200_000L) })
+        {
+            var (path, info, _) = Make("large.mkv", target, new Options { MaxBytes = most });
+            Assert.InRange(new FileInfo(path).Length, most / 5, most);
+            Assert.InRange(info.Length.TotalSeconds, 1.8, 2.3);
+        }
+
+        var job = samples.Convert("large.mkv", Formats.Mp4, new Options { MaxBytes = 5000 });
+        Assert.Equal(State.Failed, job.State);
+        Assert.Contains("too long", job.Message!.ToString(), StringComparison.Ordinal);
+        Assert.Equal(State.Skipped, samples.Convert("film.mp4", Formats.Mp4, new Options { MaxBytes = 100_000_000 }).State);
+    }
+
+    [Fact]
+    public void Location_can_be_removed()
+    {
+        Assert.Contains("+52.5200", Ffmpeg.Describe(Make("film.mp4", Formats.Mov).Path, default), StringComparison.Ordinal);
+        foreach (var target in new[] { Formats.Mp4, Formats.Mov })
+        {
+            string text = Ffmpeg.Describe(Make("film.mp4", target, new Options { RemoveLocation = true }).Path, default);
+            Assert.DoesNotContain("+52.5200", text, StringComparison.Ordinal);
+            Assert.Contains("Holiday", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("Holiday", Ffmpeg.Describe(Make("film.mp4", target, new Options { RemoveDetails = true }).Path, default), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Subtitles_and_titles_stay()
+    {
+        Assert.Equal("mov_text", Assert.Single(Make("words.mkv", Formats.Mp4).Info.Texts).Codec);
+        Assert.Equal("webvtt", Assert.Single(Make("words.mkv", Formats.WebM).Info.Texts).Codec);
+        foreach (var target in new[] { Formats.Mp3, Formats.M4a, Formats.Flac, Formats.Ogg, Formats.Opus, Formats.Aiff })
+            Assert.Contains("Tön", Ffmpeg.Describe(Make("song.wav", target).Path, default), StringComparison.Ordinal);
+        foreach (var target in new[] { Formats.M4a, Formats.Flac })
+            Assert.NotNull(Make("song.mp3", target).Info.Cover);
+    }
+
+    [Fact]
+    public void Sound_is_copied_out_of_a_video()
+    {
+        var (_, info, _) = Make("film.mp4", Formats.M4a);
+        Assert.Equal(MediaInfo.Read(samples["film.mp4"], default).Sound!.Kbps, info.Sound!.Kbps, 8.0);
+        Assert.Null(info.Video);
+    }
+
+    [Fact]
+    public void Sound_can_be_left_out_and_made_small()
+    {
+        Assert.Null(Make("film.mp4", Formats.Mp4, new Options { RemoveSound = true }).Info.Sound);
+        Assert.InRange(new FileInfo(Make("song.wav", Formats.Mp3, new Options { MaxBytes = 12_000 }).Path).Length, 5000, 12_000);
+        Assert.Equal(State.Failed, samples.Convert("song.wav", Formats.Flac, new Options { MaxBytes = 2000 }).State);
+    }
+
+    [Fact]
+    public void A_damaged_video_says_so()
+    {
+        var bytes = File.ReadAllBytes(samples["film.mp4"]);
+        File.WriteAllBytes(samples["cut.mp4"], bytes[..(bytes.Length / 3)]);
+        var job = samples.Convert("cut.mp4", Formats.WebM);
+        Assert.Contains("damaged", job.Message?.Text ?? "nothing said", StringComparison.Ordinal);
+        File.WriteAllBytes(samples["noise.mp4"], [.. bytes[..40], .. Enumerable.Range(0, 5000).Select(i => (byte)(i * 7))]);
+        job = samples.Convert("noise.mp4", Formats.Mp3);
+        Assert.Equal((State.Failed, Problems.Damaged), (job.State, job.Message!));
+    }
+
+    [Fact]
+    public void Long_videos_get_smaller_pictures_instead_of_blurred_ones()
+    {
+        var large = Media.Fit.Choose(8_000_000, 1920, 1080, 30, true)!;
+        Assert.Equal((1920, 1080, 30.0), (large.Width, large.Height, large.Fps));
+        var small = Media.Fit.Choose(400_000, 1920, 1080, 60, true)!;
+        Assert.InRange(small.Height, 240, 500);
+        Assert.True(small.Fps <= 30);
+        Assert.Null(Media.Fit.Choose(20_000, 1920, 1080, 30, true));
+    }
+
+    [Fact]
+    public void Reads_what_FFmpeg_says()
+    {
+        var info = MediaInfo.Parse("""
+            Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'x.mov':
+              Duration: 01:02:03.50, start: 0.000000, bitrate: 1936 kb/s
+              Stream #0:0[0x1](und): Video: hevc (Main 10) (hvc1 / 0x31637668), yuv420p10le(tv, bt2020nc/bt2020/arib-std-b67), 3840x2160 [SAR 1:1 DAR 16:9], 1852 kb/s, 29.97 fps, 30 tbr, 600 tbn (default)
+                Side data:
+                  DOVI configuration record: version: 1.0, profile: 8, level: 5, rpu flag: 1
+                  displaymatrix: rotation of -90.00 degrees
+              Stream #0:1[0x2](eng): Audio: aac (LC) (mp4a / 0x6134706D), 44100 Hz, stereo, fltp, 173 kb/s (default)
+              Stream #0:2: Audio: none, 0 channels
+              Stream #0:3[0x0]: Video: mjpeg (Baseline), yuvj420p(pc, bt470bg/unknown/unknown), 160x120, 90k tbr, 90k tbn (attached pic)
+            """)!;
+        Assert.Equal(new TimeSpan(0, 1, 2, 3, 500), info.Length);
+        Assert.Equal(("hevc", 3840, 2160, 29.97, -90, 8, true, 1852), (info.Video!.Codec, info.Video.Width, info.Video.Height, info.Video.Fps, info.Video.Rotation, info.Video.DolbyProfile, info.Video.IsHdr, info.Video.Kbps));
+        Assert.Equal(("aac", 44100, "stereo", 173, "eng"), (info.Sound!.Codec, info.Sound.Rate, info.Sound.Channels, info.Sound.Kbps, info.Sound.Language));
+        Assert.Equal((3, 1, 1), (info.Cover, info.Sounds.Count, info.Videos.Count));
+    }
+}

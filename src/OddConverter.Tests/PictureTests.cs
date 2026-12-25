@@ -1,0 +1,174 @@
+using ImageMagick;
+using OddConverter.Engine;
+
+namespace OddConverter.Tests;
+
+public sealed class PictureTests(Samples samples)
+{
+    private string Make(string name, Format target, Options? options = null)
+    {
+        var job = samples.Convert(name, target, options);
+        Assert.True(job.State == State.Done, job.Message?.ToString());
+        return Assert.Single(job.Files);
+    }
+
+    private static void IsUpright(string path)
+    {
+        using var picture = new MagickImage(path);
+        Assert.True(picture.Width > picture.Height, "it lies on its side");
+        Assert.True(picture.Orientation is Orientation.TopLeft or Orientation.Undefined, "other programs would turn it again");
+        using var pixels = picture.GetPixels();
+        var red = pixels.GetPixel((int)picture.Width / 12, (int)picture.Height / 12).ToColor()!;
+        var green = pixels.GetPixel((int)picture.Width * 23 / 24, (int)picture.Height * 23 / 24).ToColor()!;
+        Assert.True(red.R > red.G * 2 && green.G > green.R * 1.3, $"{red} {green}");
+    }
+
+    [Theory]
+    [InlineData("turned.jpg")]
+    [InlineData("phone.heic")]
+    [InlineData("phone-turned.heic")]
+    [InlineData("really-heic.jpg")]
+    public void Photos_are_upright(string name)
+    {
+        foreach (var target in new[] { Formats.Png, Formats.WebP, Formats.Avif, Formats.Tiff })
+            IsUpright(Make(name, target));
+    }
+
+    [Fact]
+    public void Pages_of_a_pdf_are_upright_and_keep_their_photo()
+    {
+        var job = samples.Convert("pages.pdf", Formats.Png);
+        Assert.Equal(3, job.Files.Count);
+        IsUpright(job.Files[0]);
+        IsUpright(job.Files[1]);
+        Assert.Contains("DCTDecode", File.ReadAllText(samples["pages.pdf"], System.Text.Encoding.Latin1), StringComparison.Ordinal);
+        Assert.DoesNotContain("TestCamera", File.ReadAllText(samples["pages.pdf"], System.Text.Encoding.Latin1), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void All_ways_a_camera_can_be_held_are_right_in_a_pdf()
+    {
+        for (ushort turn = 1; turn <= 8; turn++)
+        {
+            string path = samples[$"turn{turn}.jpg"];
+            using (var picture = new MagickImage(samples["photo.jpg"]))
+            {
+                // The other way around, so that following the note makes it right.
+                Action<MagickImage> undo = turn switch
+                {
+                    2 => one => one.Flop(),
+                    3 => one => one.Rotate(180),
+                    4 => one => one.Flip(),
+                    5 => one => one.Transpose(),
+                    6 => one => one.Rotate(-90),
+                    7 => one => one.Transverse(),
+                    8 => one => one.Rotate(90),
+                    _ => _ => { },
+                };
+                undo(picture);
+                var exif = picture.GetExifProfile()!;
+                exif.SetValue(ExifTag.Orientation, turn);
+                picture.SetProfile(exif);
+                picture.Orientation = (Orientation)turn;
+                picture.Write(path);
+            }
+
+            string pdf = Make($"turn{turn}.jpg", Formats.Pdf);
+            File.Copy(pdf, samples[$"turn{turn}.pdf"]);
+            IsUpright(Make($"turn{turn}.pdf", Formats.Png));
+            IsUpright(Make($"turn{turn}.jpg", Formats.Png));
+        }
+    }
+
+    [Fact]
+    public void Color_profile_stays()
+    {
+        foreach (var target in new[] { Formats.Png, Formats.WebP, Formats.Avif, Formats.Tiff })
+        {
+            using var picture = new MagickImage(Make("photo.jpg", target));
+            Assert.Contains("Adobe", picture.GetColorProfile()?.Description ?? "", StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Print_colors_become_ordinary_ones()
+    {
+        using var picture = new MagickImage(Make("print.jpg", Formats.Png));
+        Assert.Equal(ColorSpace.sRGB, picture.ColorSpace);
+        IsUpright(Make("print.jpg", Formats.WebP));
+    }
+
+    [Fact]
+    public void Transparency_stays_or_becomes_white()
+    {
+        foreach (var target in new[] { Formats.WebP, Formats.Avif, Formats.Jxl, Formats.Gif, Formats.Tiff, Formats.Ico })
+        {
+            using var picture = new MagickImage(Make("clear.png", target));
+            using var pixels = picture.GetPixels();
+            Assert.Equal(0, pixels.GetPixel(1, 1).ToColor()!.A);
+        }
+
+        var job = samples.Convert("clear.png", Formats.Jpg);
+        Assert.Contains("white", job.Message!.ToString(), StringComparison.Ordinal);
+        using var flat = new MagickImage(job.Files[0]);
+        using var white = flat.GetPixels();
+        Assert.True(white.GetPixel(1, 1).ToColor()!.R > 64_000);
+    }
+
+    [Fact]
+    public void Location_can_be_removed_and_the_rest_stays()
+    {
+        foreach (var target in new[] { Formats.WebP, Formats.Png, Formats.Jpg })
+        {
+            using var kept = new MagickImage(Make("photo.jpg", target == Formats.Jpg ? Formats.Avif : target));
+            Assert.NotNull(kept.GetExifProfile()?.GetValue(ExifTag.GPSLatitude));
+            using var clean = new MagickImage(Make("photo.jpg", target, new Options { RemoveLocation = true }));
+            Assert.Null(clean.GetExifProfile()!.GetValue(ExifTag.GPSLatitude));
+            Assert.Null(clean.GetExifProfile()!.GetValue(ExifTag.GPSLongitude));
+            Assert.Equal("TestCamera", clean.GetExifProfile()!.GetValue(ExifTag.Make)!.Value);
+            using var bare = new MagickImage(Make("photo.jpg", target, new Options { RemoveDetails = true }));
+            Assert.Null(bare.GetExifProfile());
+            Assert.NotNull(bare.GetColorProfile());
+        }
+    }
+
+    [Fact]
+    public void Drawings_are_drawn_large_enough()
+    {
+        using var usual = new MagickImage(Make("drawing.svg", Formats.Png));
+        Assert.Equal((1024u, 512u), (usual.Width, usual.Height));
+        using var wanted = new MagickImage(Make("drawing.svg", Formats.Png, new Options { MaxPixels = 300 }));
+        Assert.Equal((300u, 150u), (wanted.Width, wanted.Height));
+    }
+
+    [Fact]
+    public void Animations_keep_their_pictures_and_time()
+    {
+        foreach (var (from, target) in new[] { ("moving.gif", Formats.WebP), ("moving.webp", Formats.Gif) })
+        {
+            using var frames = new MagickImageCollection(Make(from, target));
+            Assert.Equal(6, frames.Count);
+            Assert.Equal(1.0, frames.Sum(frame => frame.AnimationDelay / (double)frame.AnimationTicksPerSecond), 2);
+        }
+
+        var film = MediaInfo.Read(Make("moving.webp", Formats.Mp4), default);
+        Assert.InRange(film.Length.TotalSeconds, 0.9, 1.2);
+    }
+
+    [Fact]
+    public void Result_fits()
+    {
+        foreach (var target in new[] { Formats.Jpg, Formats.WebP, Formats.Avif, Formats.Png, Formats.Pdf })
+            Assert.InRange(new FileInfo(Make("phone.heic", target, new Options { MaxBytes = 9000 })).Length, 500, 9000);
+        var job = samples.Convert("phone.heic", Formats.Jpg, new Options { MaxBytes = 100 });
+        Assert.Equal(State.Failed, job.State);
+        Assert.Empty(Directory.GetFileSystemEntries(job.Options.Folder!));
+    }
+
+    [Fact]
+    public void Icon_has_all_sizes()
+    {
+        using var icon = new MagickImageCollection(Make("phone.heic", Formats.Ico));
+        Assert.Equal([256, 128, 64, 48, 32, 24, 16], icon.Select(one => (int)one.Width));
+    }
+}

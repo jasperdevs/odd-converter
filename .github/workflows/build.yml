@@ -1,0 +1,79 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Every conversion is tried on every system. FFmpeg is downloaded like the app does it, which tests that too.
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: Windows x64 }
+          - { os: windows-11-arm, name: Windows Arm }
+          - { os: ubuntu-22.04, name: Linux x64 }
+          - { os: ubuntu-22.04-arm, name: Linux Arm }
+          - { os: macos-15, name: Mac Apple silicon }
+          - { os: macos-15-intel, name: Mac Intel, rid: osx-x64 }
+    runs-on: ${{ matrix.os }}
+    name: Tests on ${{ matrix.name }}
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Conversions
+        run: dotnet test src/OddConverter.Tests ${{ matrix.rid && format('-r {0}', matrix.rid) || '' }} --logger "console;verbosity=normal"
+
+      - name: Windows of the app
+        if: runner.os != 'Windows'
+        run: dotnet test src/OddConverter.Desktop.Tests ${{ matrix.rid && format('-r {0}', matrix.rid) || '' }} --logger "console;verbosity=normal"
+        env:
+          ODDCONVERTER_TEST_PICTURES: ${{ github.workspace }}/pictures
+
+      - name: Upload pictures
+        if: always() && runner.os != 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pictures-${{ matrix.os }}
+          path: pictures/
+          if-no-files-found: ignore
+
+  solution:
+    runs-on: windows-latest
+    name: Whole solution
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - run: dotnet restore OddConverter.sln
+
+      - name: Audit packages
+        run: dotnet list OddConverter.sln package --vulnerable --include-transitive
+
+      - name: Build
+        run: dotnet build OddConverter.sln -c Debug --no-restore -warnaserror

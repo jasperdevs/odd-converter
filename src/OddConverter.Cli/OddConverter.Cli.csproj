@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The command line for Windows, beside the app. On macOS and Linux the app itself does this. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>oddconvert</AssemblyName>
+    <RootNamespace>OddConverter.Cli</RootNamespace>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RollForward>Major</RollForward>
+    <RuntimeIdentifiers>win-x64;win-arm64;linux-x64;linux-arm64;osx-x64;osx-arm64</RuntimeIdentifiers>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OddConverter.Engine\OddConverter.Engine.csproj" />
+  </ItemGroup>
+
+</Project>
