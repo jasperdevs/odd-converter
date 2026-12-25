@@ -196,6 +196,7 @@ internal sealed class EditWindow : Window
 
     private async Task OpenOnceAsync()
     {
+        _ = SayThatItOpensAsync();
         try
         {
             if (_source.Format.Kind is Kind.Video or Kind.Sound)
@@ -216,8 +217,10 @@ internal sealed class EditWindow : Window
                 ShowPlace();
             }
 
-            _message.Text = "";
             await DrawAsync();
+            _message.Text = "";
+            if (_bar is not null)
+                _ = FillStripAsync(_bar, _about!);
             await GuessAsync();
         }
         catch (OperationCanceledException) { }
@@ -226,6 +229,14 @@ internal sealed class EditWindow : Window
             Log.Warning("edit", _source.Format.Id, ex);
             _message.Text = Parts.T(Problems.Explain(ex));
         }
+    }
+
+    /// <summary>Most files are there at once, and then a word that only flashes would be in the way.</summary>
+    private async Task SayThatItOpensAsync()
+    {
+        await Task.Delay(400);
+        if (!_closing.IsCancellationRequested && _source.Format.Kind != Kind.Sound && _view.Picture is null && _message.Text.Length == 0)
+            _message.Text = Parts.T("Opening...");
     }
 
     /// <summary>The picture as it is turned now. While one is made, only the newest wish counts.</summary>
@@ -302,7 +313,6 @@ internal sealed class EditWindow : Window
         _strip.Visibility = Visibility.Visible;
         _end!.PlaceholderText = Edit.Time(Rounded(about.Length));
         ShowLength();
-        _ = FillStripAsync(_bar, about);
     }
 
     private static TimeSpan Rounded(TimeSpan time) => TimeSpan.FromMilliseconds(Math.Round(time.TotalMilliseconds / 10) * 10);

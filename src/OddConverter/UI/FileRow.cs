@@ -52,12 +52,11 @@ internal sealed class FileRow
             _edit = Parts.IconButton('\uE70F', "Preview and edit", () => open(item));
         if (does.Targets.Count > 1)
         {
-            _target = Parts.IconButton('\uE70D', "Convert to", ChooseTarget);
+            _target = Parts.IconButton('\uE70D', "What this file becomes", ChooseTarget);
             _target.Width = double.NaN;
             _target.MinWidth = 72;
             _target.Padding = new Thickness(8, 0, 8, 0);
             _target.Content = WindowParts.Row(6, _becomes, Parts.Glyph('\uE70D', 10, "TextFillColorSecondaryBrush"));
-            _target.ToolTip = Parts.T("What this file becomes");
         }
 
         var line = new Grid { MinHeight = 44 };

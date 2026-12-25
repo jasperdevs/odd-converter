@@ -149,6 +149,33 @@ public sealed class EditTests(Samples samples)
     }
 
     [Fact]
+    public async Task What_a_part_of_a_video_will_take_is_not_guessed_too_high()
+    {
+        string film = samples["grainy.mp4"];
+        Ffmpeg.Run(["-f", "lavfi", "-i", "testsrc2=s=640x360:d=16:r=30", "-vf", "noise=alls=40:allf=t", "-c:v", "libx264", "-preset", "veryfast", "-b:v", "3M", "-maxrate", "3M", "-bufsize", "3M", "-pix_fmt", "yuv420p", film], null, default);
+        var options = new Options { Edit = new Edit { Start = TimeSpan.FromSeconds(4) } };
+        var guess = await Preview.SizeAsync(Source.Open(film), Formats.Mp4, options, TestContext.Current.CancellationToken);
+        long real = new FileInfo(Make("grainy.mp4", Formats.Mp4, options).Files[0]).Length;
+        Assert.InRange(guess!.Value.Bytes, real * 0.75, real * 1.3);
+        Assert.InRange(guess.Value.Bytes, 1, new FileInfo(film).Length);
+    }
+
+    [Fact]
+    public async Task What_a_large_photo_will_take_is_guessed_from_a_part_of_it()
+    {
+        string photo = samples["grainy.png"];
+        using (var picture = new MagickImage(MagickColors.SeaGreen, 2400, 1600))
+        {
+            picture.AddNoise(NoiseType.Gaussian);
+            picture.Write(photo);
+        }
+
+        var guess = await Preview.SizeAsync(Source.Open(photo), Formats.Jpg, new Options(), TestContext.Current.CancellationToken);
+        long real = new FileInfo(Make("grainy.png", Formats.Jpg, new Options()).Files[0]).Length;
+        Assert.InRange(guess!.Value.Bytes, real * 0.75, real * 1.3);
+    }
+
+    [Fact]
     public void A_part_behind_the_end_is_said()
     {
         var job = samples.Convert("film.mp4", Formats.Mp4, new Options { Edit = new Edit { Start = TimeSpan.FromMinutes(5) } });

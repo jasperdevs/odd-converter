@@ -60,6 +60,11 @@ function Find-Window([string] $title = 'OddConverter', [int] $seconds = 20) {
     for ($i = 0; $i -lt $seconds * 20; $i++) {
         $found = $A::RootElement.FindFirst($Tree::Children, [System.Windows.Automation.PropertyCondition]::new($A::NameProperty, $title))
         if ($found) { return $found }
+        # One that belongs to another window is found within that.
+        foreach ($window in $A::RootElement.FindAll($Tree::Children, [System.Windows.Automation.PropertyCondition]::new($A::ProcessIdProperty, $script:app.Id))) {
+            $found = $window.FindFirst($Tree::Children, [System.Windows.Automation.PropertyCondition]::new($A::NameProperty, $title))
+            if ($found) { return $found }
+        }
         Start-Sleep -Milliseconds 50
     }
     Note "NOT FOUND: window $title"

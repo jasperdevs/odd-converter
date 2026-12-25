@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using OddConverter.Engine;
@@ -107,6 +108,14 @@ internal static class Parts
     public static System.Windows.Controls.ComboBox Choice<TValue>(string name, IEnumerable<(string Text, TValue Value, string? Tip)> items, TValue selected, Action<TValue> chosen, double width = 160)
     {
         var box = new System.Windows.Controls.ComboBox { MinWidth = width, FontSize = Sizes.Text, VerticalAlignment = VerticalAlignment.Center };
+        // Someone who chose something and then turns the wheel wants to see more files, not to choose something else.
+        box.PreviewMouseWheel += (_, e) =>
+        {
+            if (box.IsDropDownOpen || VisualTreeHelper.GetParent(box) is not UIElement around)
+                return;
+            e.Handled = true;
+            around.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = UIElement.MouseWheelEvent });
+        };
         foreach (var (text, value, tip) in items)
         {
             var item = new ComboBoxItem { Content = text, Tag = value, ToolTip = tip };

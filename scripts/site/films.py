@@ -81,8 +81,8 @@ def glass(back, at, areas, color):
         back.paste(shown, (round(area["X"] + at[0]), round(area["Y"] + at[1])), rounded(shown, area["Radius"]))
 
 
-def on_mac(back, picture, at, areas, unit, lights=True):
-    """A window of a Mac, from a picture that is see-through where the glass is."""
+def on_mac(back, picture, at, areas, unit, lights=19):
+    """A window of a Mac, from a picture that is see-through where the glass is. Its buttons are so far from the top."""
     at = (round(at[0]), round(at[1]))
     box = (*at, at[0] + picture.width, at[1] + picture.height)
     whole = back.copy()
@@ -95,7 +95,7 @@ def on_mac(back, picture, at, areas, unit, lights=True):
             big = Image.new("L", (round(14 * unit) * 4,) * 2)
             ImageDraw.Draw(big).ellipse((0, 0, big.width - 1, big.height - 1), fill=255)
             dot = big.resize((round(14 * unit),) * 2, Image.Resampling.LANCZOS)
-            window.paste(color, (round((19 + i * 23) * unit), round(19 * unit)), dot)
+            window.paste(color, (round((19 + i * 23) * unit), round(lights * unit)), dot)
     # The thin light edge of dark windows.
     edge = Image.new("L", (window.width * 2, window.height * 2))
     ImageDraw.Draw(edge).rounded_rectangle((0, 0, edge.width - 1, edge.height - 1), 16 * unit * 2, outline=60, width=max(2, round(unit * 2)))
@@ -142,7 +142,7 @@ class Film:
         self.name, self.width, self.height, self.dark, self.pointer = name, width, height, dark, True
         self.frames, self.mouse, self.base, self.origin, self.scale, self.still = [], (width * 0.82, height * 0.96), None, (0, 0), 1, None
 
-    def window(self, picture, zoom, areas=(), lights=True):
+    def window(self, picture, zoom, areas=(), lights=19):
         """What the window shows from now on."""
         size = (round(picture.width * zoom), round(picture.height * zoom))
         self.origin, self.scale = (round((self.width - size[0]) / 2), round((self.height - size[1]) / 2)), zoom * SHARP
@@ -247,7 +247,8 @@ def play(folder, name):
             continue
         picture = Image.open(folder / f"{name}-{shot['name']}.png")
         zoom = (1500 if hero else 1000) / picture.width
-        film.window(picture, zoom, shot["glass"])
+        # Beside the main window, all have the usual bar of a Mac, which is lower.
+        film.window(picture, zoom, shot["glass"], 9 if name in ("cut", "compare") and shot["name"] != "files" else 19)
         if shot["name"].startswith("working"):
             film.hold(0.1)
             continue

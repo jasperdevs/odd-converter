@@ -45,17 +45,37 @@ public static class Preview
     /// <summary>Pictures from a video, evenly spread, for the strip that it is cut on.</summary>
     /// <param name="found">Called on any thread with each as soon as it is there.</param>
     public static Task MomentsAsync(Source source, TimeSpan length, int count, int height, Action<int, byte[]> found, CancellationToken stop) => Task.Run(() =>
+    {
+        var video = MediaInfo.Read(source.Path, stop).Video ?? throw new ConversionException("There is only sound in this file, and no picture.");
+        using var folder = new TemporaryFolder();
+        // A short video is read once from its beginning to its end. In a long one that would take too long.
+        if (length < TimeSpan.FromSeconds(60))
+        {
+            Media.Small(source, video, length / count / 2, count / length.TotalSeconds, count, height, Path.Combine(folder.Path, "all-%02d.png"), stop);
+            for (int i = 0; i < count; i++)
+                Show(i, Path.Combine(folder.Path, $"all-{i + 1:00}.png"));
+            return;
+        }
+
         Parallel.For(0, count, new ParallelOptions { MaxDegreeOfParallelism = 3, CancellationToken = stop }, i =>
         {
             try
             {
-                found(i, Moment(source, length * ((i + 0.5) / count), Edit.None, height * 3, stop).Item1);
+                Media.Small(source, video, length * ((i + 0.5) / count), null, 1, height, Path.Combine(folder.Path, $"at{i}-%02d.png"), stop);
+                Show(i, Path.Combine(folder.Path, $"at{i}-01.png"));
             }
-            catch (Exception ex) when (ex is FfmpegException or ConversionException or IOException)
+            catch (Exception ex) when (ex is FfmpegException or IOException)
             {
                 // One picture less in the strip.
             }
-        }), stop);
+        });
+
+        void Show(int i, string file)
+        {
+            if (File.Exists(file))
+                found(i, File.ReadAllBytes(file));
+        }
+    }, stop);
 
     /// <summary>What a sound looks like from its beginning to its end, grey on nothing, to be seen on dark and on light.</summary>
     /// <returns>In so many pieces.</returns>
@@ -134,6 +154,13 @@ public static class Preview
         {
             if (source.Size > 150_000_000)
                 return null;
+            // A large photo takes seconds. A quarter of it from its middle says enough.
+            if (source is { Size: > 1_500_000, Format.Kind: Kind.Picture, IsAnimated: false } && target.Kind == Kind.Picture && options is { MaxBytes: null, KeepsSize: true, Edit.Crop: null })
+            {
+                var (part, _) = Conversion.Convert(source, target, options with { Edit = options.Edit with { Crop = Crop.Part(0.25, 0.25, 0.5, 0.5) } }, _ => { }, stop);
+                return new(new FileInfo(part[0]).Length * 4, false);
+            }
+
             var (files, _) = Conversion.Convert(source, target, options, _ => { }, stop);
             return new(files.Sum(file => new FileInfo(file).Length), true);
         }
@@ -147,8 +174,9 @@ public static class Preview
         double share = length / info.Length;
         if (target.Kind == Kind.Video && info.Video is not null && Media.IsCopied(source, info with { Length = length }, target, options))
             return new((long)(source.Size * share), false);
+        long most = Math.Min(options.MaxBytes ?? long.MaxValue, Media.MostBytes(info, target, options, length) ?? long.MaxValue);
         if (length.TotalSeconds <= 8)
-            return Part(options.Edit.Start, length) is { } all ? new(Math.Min(all, options.MaxBytes ?? long.MaxValue), false) : null;
+            return Part(options.Edit.Start, length) is { } all ? new(Math.Min(all, most), false) : null;
 
         // From the beginning, the middle and the end of it. What a file takes that does not grow is counted once too often, which is little.
         const double Each = 2;
@@ -160,7 +188,7 @@ public static class Preview
             bytes += part;
         }
 
-        return new((long)Math.Min(bytes / (3 * Each) * length.TotalSeconds, options.MaxBytes ?? double.MaxValue), false);
+        return new((long)Math.Min(bytes / (3 * Each) * length.TotalSeconds, most), false);
 
         long? Part(TimeSpan from, TimeSpan time)
         {

@@ -218,7 +218,7 @@ public class SiteFilms
             Add(window, "IMG_2041.heic", "IMG_2042.heic");
             Shot("files", Button(window, "Preview and edit"));
             window.Close();
-            var edit = Edit("IMG_2041.heic", Formats.WebP);
+            var edit = Edit("IMG_2041.heic", Formats.Jpg);
             Shot("opened", Button(edit, "Compare"));
             edit.CompareForTest();
             AppThread.WaitFor(() => edit.IsReadyForTest);
@@ -279,7 +279,13 @@ public class SiteFilms
     private EditWindow Edit(string name, Format target)
     {
         var source = Source.Open(Path.Combine(Folder!, "in", name));
-        var edit = new EditWindow(new FileItem(source), Formats.TargetsOf(source), target, _ => new Options()) { Width = 700, Height = 540 };
+        var edit = new EditWindow(new FileItem(source), Formats.TargetsOf(source), target, _ => new Options()) { Width = 700, Height = 540 + 32 };
+        // The bar with the name comes from the system, and is not in a picture that is made in memory.
+        var inside = (UIElement)edit.Content;
+        edit.Content = null;
+        var title = new TextBlock { Text = name, Height = 32, Padding = new Thickness(0, 7, 0, 0), FontWeight = FontWeights.SemiBold, TextAlignment = TextAlignment.Center };
+        DockPanel.SetDock(title, Dock.Top);
+        edit.Content = new DockPanel { Children = { title, inside } };
         _window = edit;
         edit.Show();
         AppThread.WaitFor(() => edit.IsReadyForTest);

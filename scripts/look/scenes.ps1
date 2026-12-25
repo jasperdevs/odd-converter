@@ -7,6 +7,10 @@ function Set-Dark([bool] $on) {
     Start-Sleep 2
 }
 
+# The runner says something about its memory, and that lies in the middle of the screen.
+$note = $A::RootElement.FindFirst($Tree::Children, [System.Windows.Automation.PropertyCondition]::new($A::NameProperty, 'System Properties'))
+if ($note) { $note.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close() }
+
 foreach ($dark in $false, $true) {
     Set-Dark $dark
     $look = $dark ? 'dark' : 'light'
@@ -70,6 +74,7 @@ Scene 'convert' {
 
 Scene 'pause' {
     Open-App "$Files\Birthday party.mov", "$Files\Lecture 01.mkv"; Start-Sleep 3
+    Click 'Convert to' 600; Press 'web'; Press '{ENTER}' 900 # what plays everywhere is only copied, and that is done too soon
     Click 'Convert' 5000
     Click 'Pause' 2500; Click 'Resume' 2500
     Add-ToApp $photos; Start-Sleep 2
@@ -79,6 +84,7 @@ Scene 'pause' {
 
 Scene 'cancel' {
     Open-App "$Files\Birthday party.mov", "$Files\Lecture 01.mkv"; Start-Sleep 3
+    Click 'Convert to' 600; Press 'web'; Press '{ENTER}' 900
     Click 'Convert' 2500
     Click 'Cancel' 2000
     Click 'Try again' 2000

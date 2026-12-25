@@ -166,7 +166,7 @@ internal static partial class Media
         return ([file.Keep(source, options, target.Extension, stop)], note);
 
         // MKV and WebM only say how much everything takes together.
-        int VideoKbps() => video.Kbps > 0 ? video.Kbps : Math.Max(0, info.Kbps - info.Sounds.Sum(sound => sound.Kbps));
+        int VideoKbps() => KbpsOf(info, video);
 
         void Run(string[] codec, string? filters, int? soundBits, int pass, double from, double to)
         {
@@ -397,6 +397,14 @@ internal static partial class Media
     /// <summary>Whether nothing is made anew, so that it takes as much as before.</summary>
     internal static bool IsCopied(Source source, MediaInfo info, Format target, Options options) => Decide(source, info, target, options).Copies;
 
+    /// <summary>Small pictures of a video as PNGs. <paramref name="to"/> has a %02d for their number, from 1.</summary>
+    /// <param name="every">How many for each second. Null for a single one, which is the nearest that can be shown without those before it, so it is there at once.</param>
+    internal static void Small(Source source, VideoStream video, TimeSpan from, double? every, int count, int height, string to, CancellationToken stop)
+    {
+        var filters = Filters(video, Edit.None, VideoCodec.H264, Even((double)height * video.Shown.Width / Math.Max(1, video.Shown.Height)), Even(height), true, every);
+        Ffmpeg.Run([.. every is null ? ["-skip_frame", "nokey", "-noaccurate_seek"] : Array.Empty<string>(), "-ss", Ffmpeg.Number(from.TotalSeconds), "-i", "file:" + source.Path, "-map", $"0:{video.Index}", "-vf", filters!, "-frames:v", $"{count}", "-pix_fmt", "rgb24", to], null, stop);
+    }
+
     /// <summary>One picture of a video as a PNG.</summary>
     internal static void Frame(Source source, VideoStream video, TimeSpan at, Edit edit, string to, CancellationToken stop)
     {
@@ -435,13 +443,25 @@ internal static partial class Media
         return [.. kept];
     }
 
+    private static int KbpsOf(MediaInfo info, VideoStream video) => video.Kbps > 0 ? video.Kbps : Math.Max(0, info.Kbps - info.Sounds.Sum(sound => sound.Kbps));
+
+    /// <summary>The most kbit that a second of the new video takes in the long run. 0 when there is no such limit.</summary>
+    /// <remarks>Encoding again adds nothing, so the result needs hardly more than the original did. Older kinds need more for the same.</remarks>
+    private static int Most(VideoStream video, bool isH264, Options options, int kbps) =>
+        options.Quality == Quality.Best || options.ExactQuality is not null || kbps <= 0 ? 0 : (int)Math.Max(300, kbps * (isH264 && video.Codec is ("hevc" or "vp9" or "av1") ? 1.7 : 1.1));
+
+    /// <summary>The most that a whole video can become, with its sound. Null when there is no such limit.</summary>
+    /// <remarks>A short part can take more, because the encoder may save up for two seconds and spend that at once.</remarks>
+    internal static long? MostBytes(MediaInfo info, Format target, Options options, TimeSpan length) =>
+        target.Kind == Kind.Video && info.Video is { } video && Most(video, CodecFor(target, options) == VideoCodec.H264, options, KbpsOf(info, video)) is > 0 and var most
+            ? (long)((most * (length.TotalSeconds + 2) + info.Sounds.Sum(sound => Math.Max(sound.Kbps, 320)) * length.TotalSeconds) * 125)
+            : null;
+
     /// <summary>Pairs of an option and its value.</summary>
     /// <param name="kbps">How much the original uses, if that is known.</param>
     private static string[] Encoder(string name, VideoStream video, Options options, int kbps = 0)
     {
-        // Encoding again adds nothing, so the result needs hardly more than the original did. Older kinds need more for the same.
-        double more = video.Codec is "hevc" or "vp9" or "av1" && (name.Contains("264", StringComparison.Ordinal)) ? 1.7 : 1.1;
-        int most = options.Quality == Quality.Best || options.ExactQuality is not null || kbps <= 0 ? 0 : (int)Math.Max(300, kbps * more);
+        int most = Most(video, name.Contains("264", StringComparison.Ordinal), options, kbps);
         string[] cap = most == 0 ? [] : ["-maxrate", $"{most}k", "-bufsize", $"{most * 2}k"];
         // 1 to 100 is what people know. Encoders count the other way around, and only the middle of that is of any use.
         int Level(int small, int good, int best) => options.ExactQuality is { } exact ? (int)Math.Round(45 - Math.Clamp(exact, 1, 100) * 0.30) : options.Pick(small, good, best);

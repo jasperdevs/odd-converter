@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import docx
+from docx.oxml.ns import qn
 import numpy as np
 import pillow_heif
 from PIL import Image, ImageDraw, ImageFilter
@@ -71,6 +72,10 @@ def small():
 def texts():
     for name, title, pages in (("Letter", "Our summer party", 1), ("Offer", "Offer 2026-118", 4)):
         document = docx.Document()
+        for style in document.styles.element.iter(qn("w:rFonts")):  # one that every computer has
+            style.attrib.clear()
+            style.set(qn("w:ascii"), "Arial")
+            style.set(qn("w:hAnsi"), "Arial")
         document.add_heading(title, 1)
         for page in range(pages):
             for _ in range(5):

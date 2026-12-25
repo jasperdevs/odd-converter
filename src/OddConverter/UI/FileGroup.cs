@@ -499,9 +499,14 @@ internal sealed class FileGroup
     private void Open(FileItem item)
     {
         var window = new EditWindow(item, Formats.TargetsOf(item.Source), item.Target is null || Formats.TargetsOf(item.Source).Contains(Target) ? Target : item.Target, OptionsFor) { Owner = Window.GetWindow(View) };
+        Close(); // the window says how large it gets, and needs the computer for itself
         window.ShowDialog();
         if (!window.IsDone)
+        {
+            GuessSoon();
             return;
+        }
+
         (item.Edit, item.Pages, item.Target, item.Job) = (window.Edit, window.Pages, window.OwnTarget, null);
         ShowRows();
         Changed?.Invoke();
@@ -535,6 +540,7 @@ internal sealed class FileGroup
         var guessing = _guessing = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         _isGuessing = true;
         long all = Items.Sum(item => item.Source.Size);
+        _guess.Text = $"{ByteSize.Show(all)} → …";
         int most = Kind == Kind.Video ? 2 : 5;
         var some = Items.Count <= most ? [.. Items] : Enumerable.Range(0, most).Select(i => Items[i * (Items.Count - 1) / (most - 1)]).ToList();
         try
@@ -558,7 +564,12 @@ internal sealed class FileGroup
         catch (OperationCanceledException) { } // something else was chosen, or it takes too long to be worth it
         finally
         {
-            _isGuessing &= guessing != _guessing;
+            if (guessing == _guessing)
+            {
+                _isGuessing = false;
+                if (_guess.Text.EndsWith('…'))
+                    _guess.Text = ByteSize.Show(all);
+            }
         }
     }
 
