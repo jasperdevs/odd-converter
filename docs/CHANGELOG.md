@@ -3,8 +3,14 @@ The first version of OddConverter.
 ### New
 - **Pictures.** HEIC, AVIF, WebP, JPEG XL, SVG, PSD, and camera RAW become JPG, PNG, WebP, AVIF, or five other formats.
 - **Videos and sound.** Nearly everything becomes MP4, MKV, WebM, MOV, GIF, MP3, M4A, WAV, FLAC, OGG, or Opus. If copying is enough, it takes seconds and nothing is lost.
-- **PDFs, tables, and data.** Pictures into one PDF, and a PDF into pictures or text. Tables and data between Excel, CSV, JSON, YAML, and TOML.
+- **Documents.** Word, OpenDocument, EPUB, HTML, and Markdown become a PDF, or each other. For some of them, a part is downloaded the first time.
+- **PDFs.** Pictures into one PDF, and a PDF into pictures or text. Join PDFs, take pages out, or make them smaller.
+- **Tables and data.** Between Excel, CSV, JSON, YAML, and TOML.
+- **Cut, crop, and turn.** Click the pencil beside a file. Several videos, sounds, or PDFs can become one file.
+- **See it first.** Compare a picture before and after, and see how large new files will be.
 - **Make it fit.** Choose "Small enough for Discord", or type a size.
+- **Your own way.** Save what you chose as a preset, name new files by a pattern, and give single files another format.
+- **Pause.** Go on whenever you like, and see how long it still takes.
 - **Whole folders.** Add hundreds of files at once. If one can't be converted, it says why, and the others go on.
 - **Right-click a file.** In File Explorer, in Finder, and in the file managers of Linux.
 - **In the terminal too.** Everything the app does, `oddconverter` does as well. Scripts can get JSON.

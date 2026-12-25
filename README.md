@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  Drop your files and press Convert. Pictures, videos, sound, PDFs, and tables, all on your own computer.
+  Drop your files and press Convert. Pictures, videos, sound, documents, and tables, all on your own computer.
   <br />
   OddConverter is fast, free, open source, and modern. No uploads, no account, no ads.
 </p>
@@ -29,9 +29,14 @@
     <td width="33%" valign="top"><img src="site/public/assets/site/sound.webp" alt="" width="100%" /><strong>Sound</strong><br />MP3, M4A, WAV, FLAC, OGG, and Opus, or the sound of a video.</td>
   </tr>
   <tr>
-    <td width="33%" valign="top"><img src="site/public/assets/site/pdf.webp" alt="" width="100%" /><strong>PDFs</strong><br />Pictures into one PDF, and a PDF into pictures or text.</td>
+    <td width="33%" valign="top"><img src="site/public/assets/site/pdf.webp" alt="" width="100%" /><strong>PDFs</strong><br />Pictures into one PDF, and a PDF into pictures or text. Join them, take pages out, or make them smaller.</td>
     <td width="33%" valign="top"><img src="site/public/assets/site/tables.webp" alt="" width="100%" /><strong>Tables and data</strong><br />Excel, CSV, and TSV, and between JSON, YAML, and TOML.</td>
     <td width="33%" valign="top"><img src="site/public/assets/site/animations.webp" alt="" width="100%" /><strong>Animations</strong><br />A GIF into a small video or a WebP, and back.</td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top"><img src="site/public/assets/site/documents.webp" alt="" width="100%" /><strong>Documents</strong><br />Word, OpenDocument, EPUB, HTML, and Markdown into a PDF, or into each other.</td>
+    <td width="33%" valign="top"><img src="site/public/assets/site/cut.webp" alt="" width="100%" /><strong>Cut, crop, and turn</strong><br />Drag the ends of a video, crop it, or join several into one.</td>
+    <td width="33%" valign="top"><img src="site/public/assets/site/compare.webp" alt="" width="100%" /><strong>See it first</strong><br />Before and after, and how large the new file will be.</td>
   </tr>
   <tr>
     <td width="33%" valign="top"><img src="site/public/assets/site/copy.webp" alt="" width="100%" /><strong>Seconds, not minutes</strong><br />Video that already fits is copied and not encoded again.</td>
@@ -57,13 +62,13 @@ It never changes, deletes, or overwrites a file you had. Dates, rotation, color 
 | Video | MP4, MOV, MKV, WebM, AVI, WMV, FLV, MPEG, TS, 3GP, OGV, MXF | MP4, MOV, MKV, WebM |
 | Sound | MP3, M4A, WAV, FLAC, OGG, Opus, AIFF, AAC, WMA, AMR, AC-3, APE, WavPack, CAF, MKA | MP3, M4A, WAV, FLAC, OGG, Opus, AIFF |
 | Subtitles | SRT, VTT, ASS | SRT, VTT, ASS |
-| Documents | PDF, Markdown | PDF, HTML, Text |
+| Documents | PDF, Word, OpenDocument, RTF, EPUB, HTML, Markdown | PDF, Word, OpenDocument, RTF, EPUB, HTML, Markdown, Text |
 | Tables | Excel, Excel 97, CSV, TSV | Excel, CSV, TSV |
 | Data | JSON, YAML, TOML | JSON, YAML, TOML |
 
 </details>
 
-Word, PowerPoint, and e-books are left out, because the results would be bad without the app that made them.
+A PDF can't become a Word file, because the result would be bad. PowerPoint and Word 97 files become a PDF if you have LibreOffice, which is free. OddConverter downloads Pandoc the first time some documents need it.
 
 ## In the terminal too
 
@@ -95,6 +100,12 @@ Put pictures into one PDF:
 
 ```bash
 oddconverter *.jpg -o album.pdf
+```
+
+Cut a part out of a video:
+
+```bash
+oddconverter talk.mp4 --start 1:20 --end 2:05
 ```
 
 Get the answers as JSON, for a script:
