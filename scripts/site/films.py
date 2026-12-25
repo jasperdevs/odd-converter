@@ -4,7 +4,9 @@
     ODDCONVERTER_SITE_FILMS=<folder> …SiteFilms          the app converts them, and saves how that looks
     python scripts/site/films.py <folder> <ffmpeg> [film…]
 
-What it adds is the desktop behind the window, the mouse, and the files that are dropped. Needs Pillow and numpy.
+What it adds is what a Mac adds: what shines through the glass, the buttons of the window, its shadow, and the mouse. And
+the ground, and the files that are dropped. .github/workflows/films.yml does all of it on a Mac, with the letters of
+Apple. Needs Pillow, numpy, fonttools and brotli.
 """
 import json
 import math
@@ -12,20 +14,30 @@ import re
 import subprocess
 import sys
 from functools import lru_cache
+from io import BytesIO
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
+from fontTools.ttLib import TTFont
+from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
 FOLDER, FFMPEG, ONLY = Path(sys.argv[1]), sys.argv[2], sys.argv[3:]
 OUT = ROOT / "site/public/assets/site"
 SOLID, DARK, LIGHT, PALE = (200, 63, 2), (148, 44, 2), (213, 68, 7), (252, 198, 181)  # the shades in site/src/index.css
 FPS = 30
-FONTS = Path("C:/Windows/Fonts")
+SHARP = 2.5  # pixels of the pictures of the app for each of its units
+MONO = next((path for path in map(Path, ("/System/Library/Fonts/SFNSMono.ttf", "/System/Library/Fonts/Menlo.ttc", "C:/Windows/Fonts/CascadiaMono.ttf", "C:/Windows/Fonts/consola.ttf")) if path.exists()), None)
 
 
-def font(size, name="segoeui.ttf"):
-    return ImageFont.truetype(str(FONTS / name), round(size))
+@lru_cache
+def onest(size, weight=400):
+    """The font of the website."""
+    font, plain = TTFont(ROOT / "site/node_modules/@fontsource-variable/onest/files/onest-latin-wght-normal.woff2"), BytesIO()
+    font.flavor = None
+    font.save(plain)
+    made = ImageFont.truetype(BytesIO(plain.getvalue()), round(size))
+    made.set_variation_by_axes([weight])
+    return made
 
 
 def shape(size, points, turn=0):
@@ -43,13 +55,13 @@ LOGO = [[tuple(map(float, point.split())) for point in re.findall(r"[-\d.]+ [-\d
 
 
 @lru_cache
-def desktop(width, height, dark):
+def desktop(width, height, dark=False):
+    """The color of OddConverter with one very large logo, cut off at the edge."""
     # Dark at the top of the website, so that it stands out from the page there.
     ground, mark = (DARK, SOLID) if dark else (SOLID, LIGHT)
     back = Image.new("RGB", (width, height), ground)
-    for x, y, size, turn in ((0.02, 0.05, 0.62, 0.3), (0.98, 0.95, 0.75, 1.0), (0.95, -0.02, 0.34, 0.6), (0.03, 1.0, 0.36, 0.1)):
-        size = round(size * width)
-        back.paste(mark, (round(x * width - size / 2), round(y * height - size / 2)), shape(size, LOGO, turn))
+    size = round(width * 1.15)
+    back.paste(mark, (round(width * 0.34), round(-height * 0.42)), shape(size, LOGO, 0.24))
     return back
 
 
@@ -57,6 +69,38 @@ def rounded(picture, radius):
     mask = Image.new("L", (picture.width * 2, picture.height * 2))
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, mask.width - 1, mask.height - 1), radius * 2, fill=255)
     return mask.resize(picture.size, Image.Resampling.LANCZOS)
+
+
+def glass(back, at, areas, radius):
+    """What a Mac shows where a picture has a hole for its glass: what lies behind, blurred and darker."""
+    for area in areas:
+        x, y, width, height = (round(area[key]) for key in ("X", "Y", "Width", "Height"))
+        x, y, room = x + round(at[0]), y + round(at[1]), radius * 3
+        behind = back.crop((x - room, y - room, x + width + room, y + height + room)).filter(ImageFilter.GaussianBlur(radius)).crop((room, room, room + width, room + height))
+        behind = Image.blend(ImageEnhance.Color(behind).enhance(1.5), Image.new("RGB", behind.size, (30, 30, 32)), 0.58)
+        back.paste(behind, (x, y), rounded(behind, area["Radius"]))
+
+
+def on_mac(back, picture, at, areas, unit, lights=True):
+    """A window of a Mac, from a picture that is see-through where the glass is."""
+    at = (round(at[0]), round(at[1]))
+    box = (*at, at[0] + picture.width, at[1] + picture.height)
+    whole = back.copy()
+    glass(whole, at, areas, round(30 * unit))
+    window = whole.crop(box).convert("RGBA")
+    window.alpha_composite(picture)
+    draw = ImageDraw.Draw(window)
+    if lights:
+        for i, color in enumerate(((255, 95, 87), (254, 188, 46), (40, 200, 64))):
+            big = Image.new("L", (round(14 * unit) * 4,) * 2)
+            ImageDraw.Draw(big).ellipse((0, 0, big.width - 1, big.height - 1), fill=255)
+            dot = big.resize((round(14 * unit),) * 2, Image.Resampling.LANCZOS)
+            window.paste(color, (round((19 + i * 23) * unit), round(19 * unit)), dot)
+    # The thin light edge of dark windows.
+    edge = Image.new("L", (window.width * 2, window.height * 2))
+    ImageDraw.Draw(edge).rounded_rectangle((0, 0, edge.width - 1, edge.height - 1), 16 * unit * 2, outline=60, width=max(2, round(unit * 2)))
+    window.paste((255, 255, 255), (0, 0), edge.resize(window.size, Image.Resampling.LANCZOS))
+    put(back, window.convert("RGB"), at, 16 * unit, 0.45, back.width / 26)
 
 
 def put(back, picture, at, radius, shadow=0.36, spread=34):
@@ -70,12 +114,16 @@ def put(back, picture, at, radius, shadow=0.36, spread=34):
 
 @lru_cache
 def pointer(size):
-    points = [(0, 0), (0, 17), (4, 13.4), (6.6, 19.6), (9.4, 18.4), (6.9, 12.4), (12.2, 12.2)]
+    """The big black one of a Mac."""
+    points = [(1, 1), (1, 17), (4.8, 13.4), (7.3, 19.3), (9.8, 18.2), (7.3, 12.5), (12.5, 12.5)]
     big = Image.new("RGBA", (size * 3, size * 3))
+    at = [(x * size * 3 / 21, y * size * 3 / 21) for x, y in points]
+    shade = big.copy()
+    ImageDraw.Draw(shade).polygon([(x + size * 0.06, y + size * 0.16) for x, y in at], fill=(0, 0, 0, 110))
+    big = Image.alpha_composite(big, shade.filter(ImageFilter.GaussianBlur(size * 0.1)))
     draw = ImageDraw.Draw(big)
-    at = [(x * size * 3 / 24 + size * 0.2, y * size * 3 / 24 + size * 0.2) for x, y in points]
     draw.polygon(at, fill=(0, 0, 0, 255))
-    draw.line([*at, at[0], at[1]], fill=(255, 255, 255, 255), width=round(size * 0.17), joint="curve")
+    draw.line([*at, at[0], at[1]], fill=(255, 255, 255, 255), width=round(size * 0.19), joint="curve")
     return big.resize((size, size), Image.Resampling.LANCZOS)
 
 
@@ -85,42 +133,57 @@ def paper(kind, size):
     card = Image.new("RGBA", (size, round(size * 1.25)))
     draw = ImageDraw.Draw(card)
     draw.rounded_rectangle((0, 0, card.width - 1, card.height - 1), size // 9, fill=(255, 255, 255, 255), outline=(215, 215, 215, 255), width=max(1, size // 50))
-    draw.text((size / 2, card.height / 2), kind, font=font(size * 0.29, "seguisb.ttf"), fill=(*SOLID, 255), anchor="mm")
+    draw.text((size / 2, card.height / 2), kind, font=onest(size * 0.27, 700), fill=(*SOLID, 255), anchor="mm")
     return card
 
 
 class Film:
     def __init__(self, name, width=1200, height=800, dark=False):
-        self.name, self.width, self.height, self.dark = name, width, height, dark
+        self.name, self.width, self.height, self.dark, self.pointer = name, width, height, dark, True
         self.frames, self.mouse, self.base, self.origin, self.scale, self.still = [], (width * 0.82, height * 0.96), None, (0, 0), 1, None
 
-    def window(self, picture, zoom):
+    def window(self, picture, zoom, areas=(), lights=True):
         """What the window shows from now on."""
         size = (round(picture.width * zoom), round(picture.height * zoom))
-        self.origin, self.scale = ((self.width - size[0]) / 2, (self.height - size[1]) / 2), zoom * 2.5
+        self.origin, self.scale = (round((self.width - size[0]) / 2), round((self.height - size[1]) / 2)), zoom * SHARP
         back = desktop(self.width, self.height, self.dark).copy()
-        put(back, picture.resize(size, Image.Resampling.LANCZOS), self.origin, 8 * self.scale, spread=self.width / 32)
+        areas = [{key: value * zoom for key, value in area.items()} for area in areas]
+        on_mac(back, picture.convert("RGBA").resize(size, Image.Resampling.LANCZOS), self.origin, areas, self.scale, lights)
         self.base = back
+
+    def open(self, picture, x, y, zoom, areas):
+        """A list over the window, which is glass."""
+        picture = picture.convert("RGBA").resize((round(picture.width * zoom), round(picture.height * zoom)), Image.Resampling.LANCZOS)
+        at = tuple(map(round, self.place(x, y)))
+        areas = [{key: value * zoom for key, value in area.items()} for area in areas]
+        shown = self.base.copy()
+        for area in areas:
+            shade = Image.new("L", shown.size)
+            ImageDraw.Draw(shade).rounded_rectangle((at[0] + area["X"], at[1] + area["Y"] + 8, at[0] + area["X"] + area["Width"], at[1] + area["Y"] + area["Height"] + 8), area["Radius"], fill=110)
+            shown.paste((0, 0, 0), (0, 0), shade.filter(ImageFilter.GaussianBlur(16)))
+        glass(shown, at, areas, 24)
+        layer = shown.convert("RGBA")
+        layer.alpha_composite(picture, at)
+        return layer.convert("RGB")
 
     def place(self, x, y):
         return self.origin[0] + x * self.scale, self.origin[1] + y * self.scale
 
     def frame(self, seconds, over=None, at=None, drag=None, press=0.0):
-        shown, at = self.base.copy(), at or self.mouse
-        if over:
-            shown.paste(over[0], over[1], over[0])
-        size = round(self.width / 30)
+        shown, at = (over or self.base).copy(), at or self.mouse
+        size = round(self.width / 21)
         if drag:
             for i, kind in reversed(list(enumerate(drag[:3]))):
-                card = paper(kind, round(size * 1.7)).rotate(-8 * i + 5, expand=True, resample=Image.Resampling.BICUBIC)
-                shown.paste(card, (round(at[0] + size * (0.3 + 0.75 * i)), round(at[1] + size * (0.35 + 0.1 * i))), card)
+                card = paper(kind, round(size * 1.2)).rotate(-8 * i + 5, expand=True, resample=Image.Resampling.BICUBIC)
+                shown.paste(card, (round(at[0] + size * (0.3 + 0.55 * i)), round(at[1] + size * (0.45 + 0.08 * i))), card)
         if press:
             ring = Image.new("L", shown.size)
-            r = size * (0.35 + press * 0.75)
+            r = size * (0.25 + press * 0.55)
             ImageDraw.Draw(ring).ellipse((at[0] - r, at[1] - r, at[0] + r, at[1] + r), fill=round(110 * (1 - press)))
-            shown.paste(SOLID, (0, 0), ring)
-        arrow = pointer(size)
-        shown.paste(arrow, (round(at[0] - size * 0.07), round(at[1] - size * 0.07)), arrow)
+            shown.paste((255, 255, 255), (0, 0), ring)
+        if self.pointer:
+            arrow = pointer(size)
+            shown.paste(arrow, (round(at[0] - size * 0.05), round(at[1] - size * 0.05)), arrow)
         self.frames.append((shown, seconds))
 
     def move(self, to, seconds=0.55, over=None, drag=None):
@@ -176,23 +239,21 @@ def play(folder, name):
     hero = name == "hero"
     film = Film(name, 1800, 1200, dark=True) if hero else Film(name)
     shots = json.loads((folder / f"{name}.json").read_text())
-    zoom = 0.9 if hero else 0.72
     working = [shot for shot in shots if shot["name"].startswith("working")]
     most = 26 if hero else 16
     skip = {shot["name"] for i, shot in enumerate(working) if len(working) > most and round(i * most / len(working)) == round((i - 1) * most / len(working)) and i}
     for i, shot in enumerate(shots):
         if shot["name"] in skip:
             continue
-        film.window(Image.open(folder / f"{name}-{shot['name']}.png").convert("RGB"), zoom)
+        picture = Image.open(folder / f"{name}-{shot['name']}.png")
+        zoom = (1500 if hero else 1000) / picture.width
+        film.window(picture, zoom, shot["glass"])
         if shot["name"].startswith("working"):
             film.hold(0.1)
             continue
         over = None
         if shot["list"]:
-            list_ = Image.open(folder / shot["list"]["file"]).convert("RGBA")
-            list_ = list_.resize((round(list_.width * zoom), round(list_.height * zoom)), Image.Resampling.LANCZOS)
-            x, y = film.place(shot["list"]["X"], shot["list"]["Y"])
-            over = (list_, (round(x), round(y)))
+            over = film.open(Image.open(folder / shot["list"]["file"]), shot["list"]["X"], shot["list"]["Y"], zoom, shot["list"]["glass"])
         if shot["name"] == "empty":
             film.hold(0.35)
             film.mouse = (film.width * 0.97, film.height * 1.02)
@@ -212,95 +273,56 @@ def play(folder, name):
     film.save()
 
 
+def taken(film, name):
+    """What scripts/site/mac.sh took of the screen of a Mac."""
+    film.base = Image.open(FOLDER / f"{name}.png").convert("RGB").resize((film.width, film.height), Image.Resampling.LANCZOS)
+    film.origin, film.scale = (0, 0), film.width / 900
+
+
+FINDER = {"file": (330, 230), "actions": (420, 400), "entry": (640, 400)}  # in the 900 x 600 that mac.sh takes
+
+
 def menu():
-    """Explorer is drawn. What the menu says is what OddConverter puts there."""
+    """The menu of Finder, and then what OddConverter shows."""
     film = Film("menu")
-    for step in ("files", "menu"):
-        window = Image.new("RGB", (980, 640), (255, 255, 255))
-        draw = ImageDraw.Draw(window)
-        draw.rectangle((0, 0, 980, 64), fill=(243, 243, 243))
-        draw.text((32, 32), "Photos", font=font(26), fill=(30, 30, 30), anchor="lm")
-        for n, x in enumerate((860, 930)):
-            draw.text((x, 32), "\uE922\uE8BB"[n], font=font(19, "SegoeIcons.ttf"), fill=(30, 30, 30), anchor="mm")
-        thumbs = sorted((FOLDER / "in").glob("IMG_*.heic"))
-        import pillow_heif
-        pillow_heif.register_heif_opener()
-        for n in range(6):
-            x, y = 40 + n % 4 * 232, 100 + n // 4 * 250
-            if n < 3:
-                draw.rounded_rectangle((x - 12, y - 12, x + 212, y + 214), 8, fill=(204, 228, 247))
-            thumb = Image.open(thumbs[n % 3]).resize((200, 150), Image.Resampling.LANCZOS)
-            window.paste(thumb if n < 3 else thumb.transpose(Image.Transpose.FLIP_LEFT_RIGHT), (x, y))
-            draw.text((x + 100, y + 180), f"IMG_{2041 + n}.heic", font=font(22), fill=(30, 30, 30), anchor="mm")
-        if step == "menu":
-            put(window, card := Image.new("RGB", (460, 372), (249, 249, 249)), (380, 200), 12, 0.3, 26)
-            draw = ImageDraw.Draw(window)
-            for n, words in enumerate(("Open", "Convert with OddConverter", "Copy", "Rename", "Delete", "Properties")):
-                y = 212 + n * 58
-                if n == 1:
-                    draw.rounded_rectangle((388, y + 3, 832, y + 55), 6, fill=(235, 235, 235))
-                    mark = shape(30, LOGO)
-                    window.paste(SOLID, (404, y + 14), mark)
-                draw.text((452, y + 29), words, font=font(24), fill=(30, 30, 30), anchor="lm")
-        film.window(window, 1)
-        film.scale = 1
-        film.hold(0.4)
-        if step == "files":
-            film.move(film.place(385, 205), 0.7)
-        else:
-            film.move(film.place(610, 298), 0.6)
-        film.click()
+    taken(film, "finder-files")
+    film.hold(0.5)
+    film.move(film.place(*FINDER["file"]), 0.7)
+    film.click()
+    taken(film, "finder-menu")
     film.hold(0.2)
-    film.window(Image.open(FOLDER / "menu-files.png").convert("RGB"), 0.72)
-    film.still = len(film.frames) - 5
-    film.hold(1.2)
-    film.window(Image.open(FOLDER / "menu-done.png").convert("RGB"), 0.72)
-    film.hold(1.6)
+    film.move(film.place(*FINDER["actions"]), 0.6)
+    taken(film, "finder-actions")
+    film.hold(0.2)
+    film.move(film.place(*FINDER["entry"]), 0.6)
+    film.still = len(film.frames) - 1
+    film.hold(0.2)
+    film.click()
+    shots = json.loads((FOLDER / "menu.json").read_text())
+    for shot in (shots[0], shots[-1]):
+        picture = Image.open(FOLDER / f"menu-{shot['name']}.png")
+        film.window(picture, 1000 / picture.width, shot["glass"])
+        film.hold(1.4)
     film.save()
 
 
 def commands():
-    """A terminal, with what oddconverter really says."""
+    """The terminal of a Mac, while oddconverter works in it."""
     film = Film("commands")
-    lines = []
-
-    def show(typed=None, cursor=True):
-        window = Image.new("RGB", (1040, 600), (12, 12, 12))
-        draw = ImageDraw.Draw(window)
-        draw.rectangle((0, 0, 1040, 56), fill=(32, 32, 32))
-        draw.text((30, 28), "Terminal", font=font(22), fill=(230, 230, 230), anchor="lm")
-        mono, y = font(25, "consola.ttf"), 84
-        for text, color in [*lines, *([(typed + ("█" if cursor else ""), (242, 242, 242))] if typed is not None else [])]:
-            draw.text((30, y), text, font=mono, fill=color)
-            y += 37
-        film.window(window, 1)
-
-    prompt = "PS C:\\Photos> "
-    for command, answers in COMMANDS:
-        for n in range(0, len(command) + 1, 2):
-            show(prompt + command[:n])
-            film.hold(0.06)
-        show(prompt + command)
-        film.hold(0.35)
-        lines.append((prompt + command, (242, 242, 242)))
-        for answer in answers:
-            lines.append((answer, (190, 190, 190)))
-            show()
-            film.hold(0.16)
-        lines.append(("", (0, 0, 0)))
+    film.pointer = False
+    for file in sorted(FOLDER.glob("terminal-*.png")):
+        taken(film, file.stem)
+        film.hold(0.6 if file.stem.endswith("done") else 0.06 if file.stem.endswith("typed") else 0.25)
     film.still = len(film.frames) - 1
-    show(prompt)
     film.hold(2)
     film.save()
 
 
-COMMANDS = [
-    ("oddconverter Summer --to jpg", json.loads((FOLDER / "commands.json").read_text())[0] if (FOLDER / "commands.json").exists() else []),
-    ('oddconverter "Birthday party.mov" --fit 10MB', json.loads((FOLDER / "commands.json").read_text())[1] if (FOLDER / "commands.json").exists() else []),
-]
-
 if __name__ == "__main__":
-    drawn_films = {"menu": menu, "commands": commands}
-    names = ONLY or [path.stem for path in FOLDER.glob("*.json") if (FOLDER / f"{path.stem}-files.png").exists() or path.stem == "location"] + list(drawn_films)
+    if ONLY == ["ground"]:
+        desktop(1800, 1200).save(FOLDER / "ground.png")
+        sys.exit()
+    drawn_films = {name: film for name, film, needs in (("menu", menu, "finder-actions.png"), ("commands", commands, "terminal-00-typed.png")) if (FOLDER / needs).exists()}
+    names = ONLY or [path.stem for path in FOLDER.glob("*.json") if (FOLDER / f"{path.stem}-files.png").exists() and path.stem not in ("menu", "dark") or path.stem == "location"] + list(drawn_films)
     for name in names:
         drawn_films[name]() if name in drawn_films else play(FOLDER, name)

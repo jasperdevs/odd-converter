@@ -13,7 +13,7 @@ namespace OddConverter.WindowTests;
 /// <summary>Every window in every state worth looking at, with files made for it. Both versions of the app are tested with these.</summary>
 internal static class Scenes
 {
-    public static readonly string[] Names = ["Empty", "Terminal", "Files", "Options", "Damaged", "Working", "Done", "Message", "Settings", "Converting", "About", "Narrow", "WhatsNew", "Sure"];
+    public static readonly string[] Names = ["Empty", "Terminal", "Files", "Options", "Damaged", "Working", "Done", "Message", "Settings", "Converting", "About", "Narrow", "WhatsNew", "Sure", "Three"];
 
     /// <param name="wait">Lets the windows work until this is true.</param>
     public static Window Open(string name, Action<Func<bool>> wait)
@@ -40,12 +40,20 @@ internal static class Scenes
                 return Shown(dialog);
         }
 
-        var window = Shown(new MainWindow());
+        var window = new MainWindow();
+        if (name == "Three") // for the picture of all three systems, see scripts/site/pictures.py
+#if WINDOWS
+            window.Height = 603;
+#else
+            window.Height = SystemLook.IsMac ? 538 : 556; // GNOME adds its title bar
+#endif
+        Shown(window);
         if (name is "Empty" or "Terminal")
             return window;
         window.Add(name switch
         {
             "Files" => [Photo(folder, "Holiday 01.jpg", 900), Photo(folder, "Holiday 02.jpg", 700), Photo(folder, "Recipe.png", 800), Film(folder, "Birthday party.mov", 84), Film(folder, "A very long name of a video that somebody downloaded from somewhere, final version (2).mkv", 612), Text(folder, "Budget.csv", "Month;Rent\nMay;800\n")],
+            "Three" => [Photo(folder, "Beach.jpg", 2400), Photo(folder, "Mountains.jpg", 2000), Photo(folder, "Red panda.jpg", 1800), Film(folder, "Birthday party.mov", 65_700), Text(folder, "Budget.csv", string.Concat(Enumerable.Repeat("Month;Rent\nMay;800\n", 900)))],
             "Options" => [Film(folder, "Birthday party.mov", 84), Photo(folder, "Holiday 01.jpg", 900)],
             "Damaged" => [Photo(folder, "Holiday 01.jpg", 900), Text(folder, "Notes.xyz", "?"), Text(folder, "Empty.jpg", "")],
             _ => [Photo(folder, "Holiday 01.jpg", 900), Photo(folder, "Photo ελληνικά 日本.jpg", 700), Text(folder, "Broken.jpg", "\u00FF\u00D8\u00FF\u00E0 this is no picture"), Photo(folder, "Small.png", 200)],

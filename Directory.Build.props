@@ -1,7 +1,7 @@
 <Project>
   <!-- The one place for the version. A release is this number, a line in docs/CHANGELOG.md, and a tag v<number>. -->
   <PropertyGroup>
-    <Version>0.1.0</Version>
+    <Version>1.0.0</Version>
     <Authors>jasperdevs</Authors>
     <Product>OddConverter</Product>
     <RepositoryUrl>https://github.com/jasperdevs/odd-converter</RepositoryUrl>

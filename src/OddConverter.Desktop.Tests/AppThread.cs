@@ -42,7 +42,9 @@ internal static class AppThread
         };
     }
 
-    public static void Run(Action test)
+    public static void Run(Action test) => Run(test, TimeSpan.FromMinutes(3));
+
+    public static void Run(Action test, TimeSpan most)
     {
         Exception? problem = null;
         using var done = new ManualResetEventSlim();
@@ -52,7 +54,7 @@ internal static class AppThread
             catch (Exception ex) { problem = ex; }
             done.Set();
         });
-        if (!done.Wait(TimeSpan.FromMinutes(3)))
+        if (!done.Wait(most))
             throw new TimeoutException("The window did not finish.");
         if (problem is not null)
             ExceptionDispatchInfo.Throw(problem);
@@ -111,7 +113,7 @@ internal static class AppThread
         if (Environment.GetEnvironmentVariable("ODDCONVERTER_TEST_PICTURES") is not { Length: > 0 } folder)
             return;
         Directory.CreateDirectory(folder);
-        using var picture = Draw(window, scale);
+        using var picture = Draw(window.Surface!, scale, out _);
         // What the system has behind the glass: here one color, which shows where the glass is.
         using (var canvas = new SKCanvas(picture))
         using (var behind = new SKPaint { Color = SystemLook.IsDark ? new SKColor(0x54, 0x2C, 0x1C) : new SKColor(0xF6, 0xDD, 0xD0), BlendMode = SKBlendMode.DstOver })
@@ -120,16 +122,16 @@ internal static class AppThread
         picture.Encode(file, SKEncodedImageFormat.Png, 100);
     }
 
-    /// <summary>The window as it is drawn. The glass is a hole, for what is behind the window.</summary>
-    public static SKBitmap Draw(Window window, double scale)
+    /// <summary>A window or a list as it is drawn. The glass is a hole, for what is behind it.</summary>
+    /// <param name="glass">Where that is, in pixels.</param>
+    public static SKBitmap Draw(Surface surface, double scale, out List<GlassArea> glass)
     {
-        var surface = window.Surface!;
         var size = surface.Root.RenderSize;
         var picture = new SKBitmap((int)Math.Ceiling(size.Width * scale), (int)Math.Ceiling(size.Height * scale), SKColorType.Bgra8888, SKAlphaType.Premul);
         using var drawing = new SKCanvas(picture);
         drawing.Clear(SKColors.Transparent);
         drawing.Scale((float)(scale / surface.Scale));
-        Glass.Collect(() => surface.Draw(drawing));
+        glass = Glass.Collect(() => surface.Draw(drawing));
         return picture;
     }
 }

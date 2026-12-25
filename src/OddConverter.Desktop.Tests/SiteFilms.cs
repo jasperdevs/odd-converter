@@ -5,15 +5,15 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using OddConverter.Services;
 using OddConverter.UI;
-using Windows.UI.ViewManagement;
+using OddSnap.Toolkit;
+using SkiaSharp;
 using Xunit;
-using Color = Windows.UI.Color;
 
-namespace OddConverter.Windows.Tests;
+namespace OddConverter.Desktop.Tests;
 
 /// <summary>
-/// Pictures of the app at work, for the website. scripts/site/films.py makes the files, starts this, and turns what it
-/// saves into films. Everything in them is the real app that converts real files.
+/// Pictures of the app at work on a Mac, for the website. scripts/site/films.py turns what this saves into films, and
+/// .github/workflows/films.yml starts it. Everything in them is the real app that converts real files.
 /// </summary>
 public class SiteFilms
 {
@@ -30,25 +30,12 @@ public class SiteFilms
     public void Films()
     {
         Assert.SkipWhen(string.IsNullOrEmpty(Folder), "Only for scripts/site/films.py.");
-        Exception? problem = null;
-        WindowLookTests.Windows.Value.Invoke(() =>
-        {
-            try { All(); }
-            catch (Exception ex) { problem = ex; }
-        });
-        Assert.Null(problem);
+        AppThread.Run(All, TimeSpan.FromMinutes(20));
     }
 
     private void All()
     {
-        // The blue that Windows comes with.
-        UISettings.Instead = type => type switch
-        {
-            UIColorType.AccentDark3 => Rgb(0x001A68), UIColorType.AccentDark2 => Rgb(0x003E92), UIColorType.AccentDark1 => Rgb(0x0067C0),
-            UIColorType.AccentLight1 => Rgb(0x0091F8), UIColorType.AccentLight2 => Rgb(0x4CC2FF), UIColorType.AccentLight3 => Rgb(0x99EBFF),
-            _ => Rgb(0x0078D4),
-        };
-        WindowLookTests.SetTheme(dark: false);
+        AppThread.UseLook(mac: true, dark: true);
 
         Film("hero", () =>
         {
@@ -91,7 +78,7 @@ public class SiteFilms
             Shot("files", preset);
             Open("presets", preset, 3);
             preset.SelectedIndex = 3;
-            WindowLookTests.Pump(200);
+            Pump(200);
             var size = Find<Wpf.Ui.Controls.TextBox>(window.Groups[0].View).First();
             Shot("size", size);
             foreach (var typed in (string[])["", "2", "25", "25 ", "25 M", "25 MB"])
@@ -135,7 +122,7 @@ public class SiteFilms
             var more = Button(window, "More options");
             Shot("files", more);
             window.Groups[0].OpenMore();
-            WindowLookTests.Pump(300);
+            Pump(300);
             var height = Lists(window, 0)[2];
             Shot("more", height);
             Open("heights", height, 4);
@@ -196,24 +183,16 @@ public class SiteFilms
         });
         Film("location", () =>
         {
-            var settings = new SettingsWindow { MinHeight = 0, Width = 600, Height = 420 };
+            var settings = new SettingsWindow { Width = 780, Height = 500 };
             _window = settings;
             settings.Show();
             settings.Pages[1].IsChecked = true;
-            WindowLookTests.Pump(400);
-            var toggle = Find<ToggleButton>(_window).Where(button => button.GetType().Name == "ToggleSwitch").ElementAt(0);
-            toggle.BringIntoView(new Rect(0, -120, 40, 300));
+            Pump(400);
+            var toggle = Find<ToggleButton>(_window).OfType<Wpf.Ui.Controls.ToggleSwitch>().ElementAt(0);
             Shot("off", toggle);
             toggle.IsChecked = true;
             Shot("on");
             toggle.IsChecked = false;
-        });
-        WindowLookTests.SetTheme(dark: true);
-        Film("dark", () =>
-        {
-            var window = Main();
-            Add(window, "IMG_2041.heic", "IMG_2042.heic", "Birthday party.mov");
-            Shot("files");
         });
     }
 
@@ -227,25 +206,25 @@ public class SiteFilms
         Preferences.Current.ShowMessageWhenDone = false;
         play();
         _window.Close();
-        WindowLookTests.Pump(50);
+        Pump(50);
         File.WriteAllText(Path.Combine(Folder!, name + ".json"), JsonSerializer.Serialize(_shots));
     }
 
     private MainWindow Main()
     {
         // As small as it gets, so its words can be read in a picture on a phone.
-        var window = new MainWindow { Width = _film == "hero" ? 640 : 600, Height = _film == "hero" ? 510 : 420 };
+        var window = new MainWindow { Width = _film == "hero" ? 640 : 600, Height = _film == "hero" ? 500 : 420 };
         _window = window;
         window.Show();
-        WindowLookTests.Pump(300);
+        Pump(300);
         return window;
     }
 
     private static void Add(MainWindow window, params string[] names)
     {
         window.Add(names.Select(name => Path.Combine(Folder!, "in", name)));
-        WindowLookTests.WaitFor(() => !window.IsBusy);
-        WindowLookTests.Pump(300);
+        AppThread.WaitFor(() => !window.IsBusy);
+        Pump(300);
     }
 
     private void Convert(MainWindow window)
@@ -253,12 +232,12 @@ public class SiteFilms
         _ = window.ConvertForTest();
         for (int i = 0; window.IsBusy; i++)
         {
-            WindowLookTests.Pump(150);
+            Pump(150);
             if (window.IsBusy && i < 40)
                 Shot($"working{i:00}");
         }
 
-        WindowLookTests.Pump(200);
+        Pump(200);
         foreach (var group in window.Groups)
             foreach (var file in group.Items.SelectMany(item => item.Job?.Files ?? []))
                 File.Delete(file); // so the next film doesn't get a " (2)"
@@ -268,7 +247,7 @@ public class SiteFilms
 
     private static FrameworkElement Button(MainWindow window, string name)
     {
-        WindowLookTests.Pump(200); // it may have just been made
+        Pump(200); // it may have just been made
         return Find<ButtonBase>(window).First(button => System.Windows.Automation.AutomationProperties.GetName(button) == name || button.Content as string == name || Find<TextBlock>(button).Any(text => text.Text == name));
     }
 
@@ -284,33 +263,53 @@ public class SiteFilms
         }
     }
 
+    private static void Pump(int milliseconds)
+    {
+        for (var until = DateTime.UtcNow.AddMilliseconds(milliseconds); ;)
+        {
+            AppThread.Settle();
+            if (DateTime.UtcNow >= until)
+                return;
+            Thread.Sleep(5);
+        }
+    }
+
     /// <summary>A list that is open, with the mouse on its way to one of its choices.</summary>
     private void Open(string name, ComboBox list, int choice)
     {
         list.IsDropDownOpen = true;
-        WindowLookTests.Pump(500);
-        var popup = (Popup)list.Template.FindName("Popup", list) ?? Find<Popup>(list).First();
-        var shown = (FrameworkElement)popup.Child;
+        Pump(500);
+        var shown = (FrameworkElement)Find<Popup>(list).First().Child!;
+        var item = (ComboBoxItem)list.Items[choice]!;
+        // As if the mouse were there already.
+        foreach (var other in list.Items.OfType<ComboBoxItem>())
+            other.IsHighlighted = other == item;
+        Pump(50);
         string file = $"{_film}-{name}-list.png";
-        // With the room around it, which its shadow is in.
-        var root = (FrameworkElement)PresentationSource.FromVisual(shown)!.RootVisual;
-        WindowLookTests.Save(root, null, root.RenderSize, Path.Combine(Folder!, file), Scale);
-        var at = _window.PointFromScreen(root.PointToScreen(default));
-        var item = (FrameworkElement)list.ItemContainerGenerator.ContainerFromIndex(choice);
+        var surface = shown.Surface!;
+        var glass = Save(surface, file);
+        var at = _window.PointFromScreen(surface.Root.PointToScreen(default));
         var to = _window.PointFromScreen(item.PointToScreen(new Point(item.ActualWidth * 0.4, item.ActualHeight * 0.6)));
-        Shot(name, null, new { file, at.X, at.Y }, to);
+        Shot(name, null, new { file, at.X, at.Y, glass }, to);
         list.IsDropDownOpen = false;
-        WindowLookTests.Pump(300);
+        Pump(300);
     }
 
     /// <param name="next">What gets clicked after this.</param>
     private void Shot(string name, FrameworkElement? next = null, object? list = null, Point? to = null)
     {
-        WindowLookTests.Pump(name.StartsWith("working", StringComparison.Ordinal) ? 1 : 200);
-        WindowLookTests.Save(_window, Path.Combine(Folder!, $"{_film}-{name}.png"), Scale);
+        Pump(name.StartsWith("working", StringComparison.Ordinal) ? 1 : 200);
+        var glass = Save(_window.Surface!, $"{_film}-{name}.png");
         to ??= next is null ? null : _window.PointFromScreen(next.PointToScreen(new Point(next.ActualWidth * 0.55, next.ActualHeight * 0.6)));
-        _shots.Add(new { name, list, to = to is { } point ? new { point.X, point.Y } : null });
+        _shots.Add(new { name, glass, list, to = to is { } point ? new { point.X, point.Y } : null });
     }
 
-    private static Color Rgb(int color) => new() { A = 255, R = (byte)(color >> 16), G = (byte)(color >> 8), B = (byte)color };
+    /// <returns>Where the picture has a hole for the glass of the system.</returns>
+    private static List<object> Save(Surface surface, string file)
+    {
+        using var picture = AppThread.Draw(surface, Scale, out var glass);
+        using var stream = File.Create(Path.Combine(Folder!, file));
+        picture.Encode(stream, SKEncodedImageFormat.Png, 60);
+        return [.. glass.Select(area => (object)new { area.Bounds.X, area.Bounds.Y, area.Bounds.Width, area.Bounds.Height, area.Radius })];
+    }
 }
