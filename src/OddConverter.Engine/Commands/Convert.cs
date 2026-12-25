@@ -76,7 +76,7 @@ internal static partial class Commands
                 await Ffmpeg.Part.GetAsync(done => run.Progress((long)(done * 1000), 1000, $"Getting {Ffmpeg.Part.Name}, {Ffmpeg.Part.Megabytes} MB, only this once"), run.Stop).ConfigureAwait(false);
             foreach (var job in jobs)
             {
-                if (await Preview.SizeAsync(job.Source, job.Target, job.Options, run.Stop).ConfigureAwait(false) is not { } size)
+                if (await Preview.SizeAsync(job.Source, job.Target, job.Options, run.Stop).ConfigureAwait(false) is not { Problem: null } size)
                     Failed(run, job.Source.Path, "Nobody can tell before it is done.", job);
                 else
                     run.Result(new(job.Source.Path, "estimated") { From = job.Source.Format.Id, To = job.Target.Id, Bytes = size.Bytes, IsExact = size.IsExact }, Plain.Result, one => $"{one.File}: {ByteSize.Show(job.Source.Size)} → {(size.IsExact ? "" : "about ")}{ByteSize.Show(size.Bytes)}");

@@ -156,10 +156,12 @@ internal sealed class FileRow
             };
         }
 
-        string says = state is State.Done or State.Failed or State.Skipped && job!.Message is { } message ? Parts.T(message) : state == State.Stopped ? Parts.T("Stopped") : "";
+        string says = state is State.Done or State.Failed or State.Skipped && job!.Message is { } message ? Parts.T(message) : state == State.Stopped ? Parts.T("Stopped") : state == State.Waiting && _item.Ahead is { } ahead ? Parts.T(ahead) : "";
         // A new name has to be seen: who sends a photo without its location must not take the wrong one.
         string? named = state == State.Done && job is { Files: [var file] } && (job.IsPart || System.IO.Path.GetFileNameWithoutExtension(file) != System.IO.Path.GetFileNameWithoutExtension(_item.Source.Path)) ? System.IO.Path.GetFileName(file) : null;
-        string about = string.Join(" · ", ((string?[])[named, _item.Changes(_item.Target ?? _does.Usual()), says]).Where(part => !string.IsNullOrEmpty(part)));
+        string? pixels = state == State.Done && job!.Pixels is { } size ? $"{size.Width} × {size.Height}" : null;
+        string? without = state != State.Done || job!.IsPart || job.Target.Kind is not (Kind.Picture or Kind.Video) ? null : job.Options.RemoveDetails ? Parts.T("Without details") : job.Options.RemoveLocation ? Parts.T("Without location") : null;
+        string about = string.Join(" · ", ((string?[])[named, without, _item.Changes(_item.Target ?? _does.Usual()), pixels, says]).Where(part => !string.IsNullOrEmpty(part)));
         if (_about.Text != about)
             _about.Text = about;
         if (about.Length > 0 != _texts.Children.Contains(_about))

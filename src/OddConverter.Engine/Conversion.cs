@@ -25,6 +25,15 @@ public sealed class Job(Source source, Format target, Options options)
 
     public long ResultSize { get; internal set; }
 
+    /// <summary>How large the new picture or video is in pixels, if that was to change.</summary>
+    public (int Width, int Height)? Pixels { get; private set; }
+
+    internal void Measure(IReadOnlyList<string> files)
+    {
+        if (files.Count == 1 && !IsPart && Target.Kind is Kind.Picture or Kind.Video && Target != Formats.Ico && (!Options.KeepsSize || Options.MaxBytes is not null))
+            Pixels = Preview.PixelsOf(files[0], Target);
+    }
+
     /// <summary>Why it failed, or something worth knowing about the result.</summary>
     public Message? Message { get; internal set; }
 
@@ -133,6 +142,7 @@ public static class Conversion
                     needs = await room.TakeAsync(await Task.Run(() => Images.MemoryFor(job.Source, job.Target), stop).ConfigureAwait(false), stop).ConfigureAwait(false);
                 Start(job);
                 var (files, note) = await Task.Run(() => Convert(job.Source, job.Target, job.Options, done => Report(job, done, stop), stop), stop).ConfigureAwait(false);
+                await Task.Run(() => job.Measure(files), CancellationToken.None).ConfigureAwait(false);
                 Finish(job, State.Done, files, note);
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested)

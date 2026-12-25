@@ -32,6 +32,7 @@ internal sealed class EditWindow : Window
     private readonly Format _usual;
     private readonly PictureView _view = new() { Margin = new Thickness(Sizes.WindowEdge, 8, Sizes.WindowEdge, 0) };
     private readonly TextBlock _message = Parts.Words("", quiet: true), _size = Parts.Words("", quiet: true, wraps: false), _length = Parts.Words("", quiet: true, wraps: false), _now = Parts.Words("", quiet: true, wraps: false), _where = Parts.Words("", quiet: true, wraps: false);
+    private readonly TextBlock _note = Parts.Words("", Sizes.SmallText);
     private readonly CancellationTokenSource _closing = new();
     private readonly DispatcherTimer _soon = new() { Interval = TimeSpan.FromMilliseconds(350) };
     private readonly System.Windows.Controls.ComboBox? _shapes;
@@ -55,7 +56,7 @@ internal sealed class EditWindow : Window
     public EditWindow(FileItem item, IReadOnlyList<Format> targets, Format usual, Func<Format, Options> optionsFor)
     {
         (_source, _targets, _usual, _optionsFor) = (item.Source, targets, usual, optionsFor);
-        (Edit, Pages, _own) = (item.Edit, item.Pages, item.Target);
+        (Edit, Moment, Pages, _own) = (item.Edit, item.Moment, item.Pages, item.Target);
         Title = _source.Name;
         Width = _source.Format.Kind == Kind.Video ? 1000 : 820; // there is more to do with a video
         Height = 660;
@@ -113,7 +114,7 @@ internal sealed class EditWindow : Window
 
         if (hasTime)
         {
-            _start = Typed("Start", Edit.Start > TimeSpan.Zero ? Edit.Time(Edit.Start) : "", "0:00", 96, "Such as 1:23 or 0:05.5.", _ => TimeTyped());
+            _start = Typed("Start", At > TimeSpan.Zero ? Edit.Time(At) : "", "0:00", 96, "Such as 1:23 or 0:05.5.", _ => TimeTyped());
             _end = Typed("End", Edit.End is { } end ? Edit.Time(end) : "", "", 96, "Such as 1:23 or 0:05.5.", _ => TimeTyped(isEnd: true));
             Tool(WindowParts.Row(4, Here("Start", "Start here", _start), _start), 12);
             Tool(_endPlace = WindowParts.Row(4, Here("End", "End here", _end), _end), 12);
@@ -125,12 +126,15 @@ internal sealed class EditWindow : Window
         {
             var target = Parts.Choice("Convert to", _targets.Select(format => (format.Name, format, (string?)null)), Target, format =>
             {
+                // What plays then is not what would be taken.
+                if (TakesMoment || IsMoment(_source, format))
+                    StopPlaying(draws: true);
                 _own = format == _usual ? null : format;
                 // Who paused it and now wants a picture wants this one.
                 if (TakesMoment && _bar is not null)
                     SetMoment(_bar.Position);
-                else
-                    ShowCut();
+                ShowTimes();
+                ShowCut();
                 Changed();
             }, 112);
             target.ToolTip = Parts.T("Convert to");
@@ -175,7 +179,10 @@ internal sealed class EditWindow : Window
 
         foreach (var height in (GridLength[])[isSound ? GridLength.Auto : new(1, GridUnitType.Star), isSound ? new(1, GridUnitType.Star) : GridLength.Auto, GridLength.Auto, GridLength.Auto])
             layout.RowDefinitions.Add(new RowDefinition { Height = height });
-        UIElement[] rows = [_view, _strip, tools, footer];
+        _note.Margin = new Thickness(Sizes.WindowEdge, 4, Sizes.WindowEdge, 0);
+        _note.SetResourceReference(TextBlock.ForegroundProperty, "SystemFillColorCautionBrush");
+        Parts.Announce(_note);
+        UIElement[] rows = [_view, _strip, new StackPanel { Children = { tools, _note } }, footer];
         for (int row = 0; row < rows.Length; row++)
         {
             Grid.SetRow(rows[row], row);
@@ -207,6 +214,12 @@ internal sealed class EditWindow : Window
 
     /// <summary>What was changed.</summary>
     public Edit Edit { get; private set; }
+
+    /// <summary>The picture of a video that was chosen, for when it becomes one.</summary>
+    public TimeSpan? Moment { get; private set; }
+
+    /// <summary>Where it begins, or the picture that is taken.</summary>
+    private TimeSpan At => TakesMoment ? Moment ?? Edit.Start : Edit.Start;
 
     /// <summary>The pages that were chosen, or null for all.</summary>
     public string? Pages { get; private set; }
@@ -291,7 +304,7 @@ internal sealed class EditWindow : Window
                 _drawAgain = false;
                 bool isVideo = _source.Format.Kind == Kind.Video;
                 if (_original is null || isVideo || _source.Format == Formats.Pdf)
-                    _original = (await Preview.PictureAsync(_source, Pixels, _bar?.Position ?? Edit.Start, _page, _closing.Token)).Png;
+                    _original = (await Preview.PictureAsync(_source, Pixels, _bar?.Position ?? At, _page, _closing.Token)).Png;
                 var turned = Edit with { Crop = null };
                 byte[] shown = _original;
                 if (turned.Turn != 0 || turned.Mirror)
@@ -356,7 +369,7 @@ internal sealed class EditWindow : Window
             _ = DrawAsync();
         };
         _play!.IsEnabled = true;
-        _bar.MoveTo(Edit.Start);
+        _bar.MoveTo(At);
         ShowNow();
         _strip.Children.Add(_bar);
         _strip.Visibility = Visibility.Visible;
@@ -406,13 +419,24 @@ internal sealed class EditWindow : Window
         // Behind the last picture there is nothing.
         var last = _about!.Length - TimeSpan.FromSeconds(0.1);
         at = at > last ? last > TimeSpan.Zero ? last : TimeSpan.Zero : at;
-        Edit = Edit with { Start = at, End = Edit.End > at ? Edit.End : null };
-        _isTyping = true;
-        _start!.Text = at > TimeSpan.Zero ? Edit.Time(Rounded(at)) : "";
-        _end!.Text = Edit.End is { } end ? Edit.Time(Rounded(end)) : "";
-        _isTyping = false;
+        Moment = at;
+        ShowTimes();
         ShowCut();
         ChangedSoon();
+    }
+
+    /// <summary>What is chosen, in the two boxes.</summary>
+    private void ShowTimes()
+    {
+        if (_start is null || _end is null)
+            return;
+        _isTyping = true;
+        _start.Text = At > TimeSpan.Zero ? Edit.Time(Rounded(At)) : "";
+        _end.Text = Edit.End is { } end ? Edit.Time(Rounded(end)) : "";
+        _isTyping = false;
+        MarkWrong(_start, false);
+        MarkWrong(_end, false);
+        Refuse(null);
     }
 
     /// <summary>What is taken: a part of it, or a moment.</summary>
@@ -422,8 +446,8 @@ internal sealed class EditWindow : Window
         {
             var whole = RecordingTimeline.Whole(_about.Length);
             _bar.Timeline = TakesMoment ? whole : whole.WithEnd(Edit.End ?? _about.Length).WithStart(Edit.Start);
-            if (TakesMoment && _player is null && _bar.Position != Edit.Start)
-                _bar.MoveTo(Edit.Start);
+            if (TakesMoment && _player is null && _bar.Position != At)
+                _bar.MoveTo(At);
             ShowNow();
         }
 
@@ -460,7 +484,7 @@ internal sealed class EditWindow : Window
             return;
         if (isMoment)
         {
-            _length.Text = Parts.T("One picture, at {0}", Edit.Time(Rounded(Edit.Start)));
+            _length.Text = Parts.T("One picture, at {0}", Edit.Time(Rounded(_player is null || _bar is null ? At : _bar.Position)));
             return;
         }
 
@@ -566,6 +590,8 @@ internal sealed class EditWindow : Window
                 return;
             _bar.MoveTo(at);
             ShowNow();
+            if (TakesMoment)
+                ShowLength();
             if (frame is not null)
                 _view.Picture = Drawn(frame);
         }));
@@ -630,11 +656,11 @@ internal sealed class EditWindow : Window
         StopPlaying(draws: false);
         var (start, end) = (_start!.Text.Trim(), _end!.Text.Trim());
         TimeSpan? from = start.Length == 0 ? TimeSpan.Zero : Edit.ParseTime(start), to = end.Length == 0 ? null : Edit.ParseTime(end);
-        bool fromIsRight = from is not null && (_about is null || from < _about.Length), toIsRight = end.Length == 0 || to is not null && to > (from ?? TimeSpan.Zero);
+        bool fromIsRight = from is not null && (_about is null || from < _about.Length), toIsRight = end.Length == 0 || TakesMoment || to is not null && to > (from ?? TimeSpan.Zero);
         MarkWrong(_start, !fromIsRight);
         MarkWrong(_end, !toIsRight);
         Refuse(fromIsRight && toIsRight ? null
-            : from is null || end.Length > 0 && to is null ? Parts.T("Write a time like 1:23 or 0:05.5.")
+            : from is null || !toIsRight && to is null ? Parts.T("Write a time like 1:23 or 0:05.5.")
             : !fromIsRight ? Parts.T("It is only {0} long.", Edit.Time(Rounded(_about!.Length)))
             : Parts.T("The end has to come after the start."));
         if (!_done.IsEnabled)
@@ -643,11 +669,14 @@ internal sealed class EditWindow : Window
             return;
         }
 
-        Edit = Edit with { Start = from!.Value, End = _about is not null && to >= _about.Length ? null : to };
+        if (TakesMoment)
+            Moment = from;
+        else
+            Edit = Edit with { Start = from!.Value, End = _about is not null && to >= _about.Length ? null : to };
         if (_bar is not null && _about is not null)
         {
             // Who sets the end wants to see the end.
-            _bar.MoveTo(isEnd && Edit.End is { } last ? last : Edit.Start);
+            _bar.MoveTo(isEnd && Edit.End is { } last ? last : At);
         }
 
         ShowCut();
@@ -686,7 +715,7 @@ internal sealed class EditWindow : Window
 
     private void Reset()
     {
-        (Edit, Pages) = (Edit.None, null);
+        (Edit, Moment, Pages) = (Edit.None, null, null);
         _isTyping = true;
         if (_pages is not null)
             _pages.Text = "";
@@ -739,7 +768,7 @@ internal sealed class EditWindow : Window
 
     // What it becomes
 
-    private Options Options() => _optionsFor(Target) with { Edit = Edit, Pages = Pages };
+    private Options Options() => _optionsFor(Target) with { Edit = FileItem.EditFor(_source, Target, Edit, Moment), Pages = Pages };
 
     private void ChangedSoon()
     {
@@ -754,6 +783,7 @@ internal sealed class EditWindow : Window
         var guessing = _guessing = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
         string before = ByteSize.Show(_source.Size);
         _size.Text = $"{before} → …";
+        _note.Visibility = Visibility.Collapsed;
         try
         {
             if (_isComparing && Target.Kind is Kind.Picture or Kind.Document)
@@ -762,13 +792,18 @@ internal sealed class EditWindow : Window
                 guessing.Token.ThrowIfCancellationRequested();
                 _view.Names = ($"{Parts.T("Before")}  {before}", $"{Parts.T("After")}  {ByteSize.Show(size.Bytes)}");
                 _view.Result = Open(png);
-                _size.Text = $"{before} → {ByteSize.Show(size.Bytes)}";
+                _size.Text = $"{before} → {ByteSize.Show(size.Bytes)}{FileGroup.Describe(size)}";
                 return;
             }
 
             var guess = await Preview.SizeAsync(_source, Target, Options(), guessing.Token);
             guessing.Token.ThrowIfCancellationRequested();
-            _size.Text = guess is not { } found ? before : found.IsExact ? $"{before} → {ByteSize.Show(found.Bytes)}" : Parts.T("{0} → about {1}", before, ByteSize.Show(found.Bytes));
+            _size.Text = guess is not { Problem: null } found ? before : (found.IsExact ? $"{before} → {ByteSize.Show(found.Bytes)}" : Parts.T("{0} → about {1}", before, ByteSize.Show(found.Bytes))) + FileGroup.Describe(found);
+            if ((guess?.Problem ?? guess?.Note) is { } note)
+            {
+                _note.Text = Parts.T(note);
+                _note.Visibility = Visibility.Visible;
+            }
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
@@ -819,6 +854,7 @@ internal sealed class EditWindow : Window
 
     private void Finish()
     {
+        StopPlaying(draws: false); // what is seen is what is taken
         IsDone = true;
         Close();
     }

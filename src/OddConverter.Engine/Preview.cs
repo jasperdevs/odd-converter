@@ -4,7 +4,20 @@ namespace OddConverter.Engine;
 
 /// <summary>How large a result will be, before it is made.</summary>
 /// <param name="IsExact">It was made to find out. Otherwise it is from a few moments of it.</param>
-public readonly record struct Guess(long Bytes, bool IsExact);
+public readonly record struct Guess(long Bytes, bool IsExact)
+{
+    /// <summary>How large the picture will be in pixels, if that is not like the original.</summary>
+    public (int Width, int Height)? Pixels { get; init; }
+
+    /// <summary>How many pictures a second a video will have, if they become fewer.</summary>
+    public double? Fps { get; init; }
+
+    /// <summary>Good to know before it is made.</summary>
+    public Message? Note { get; init; }
+
+    /// <summary>Why it won't work.</summary>
+    public Message? Problem { get; init; }
+}
 
 /// <summary>Shows what is in a file and what would become of it, without making anything that stays.</summary>
 public static class Preview
@@ -140,6 +153,25 @@ public static class Preview
         return (ToPng(picture, longest), new Guess(size, true), note);
     }, stop).ConfigureAwait(false);
 
+    /// <summary>How large a picture or video is, as it is seen. Null when nobody can say.</summary>
+    internal static (int Width, int Height)? PixelsOf(string path, Format format)
+    {
+        try
+        {
+            if (format.Kind == Kind.Video)
+                return MediaInfo.Read(path, default).Video?.Shown;
+            if (format.Kind != Kind.Picture)
+                return null;
+            var picture = new MagickImageInfo(path);
+            var (width, height) = ((int)picture.Width, (int)picture.Height);
+            return picture.Orientation >= Orientation.LeftTop ? (height, width) : (width, height);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return null;
+        }
+    }
+
     private static Options Alone(Options options, TemporaryFolder folder) => options with { Folder = folder.Path, FileName = null, NamePattern = null, Replace = null, OnePdf = false, Join = false, KeepDates = false, LeaveSame = false, KeepPicture = options.KeepPicture || options.LeaveSame && (options.RemoveLocation || options.RemoveDetails) };
 
     /// <summary>How large a result will be. Pictures and documents are made to find out, and of long videos three short parts.</summary>
@@ -153,6 +185,10 @@ public static class Preview
         catch (NothingToDoException)
         {
             return new Guess(source.Size, true);
+        }
+        catch (ConversionException ex)
+        {
+            return new Guess(source.Size, false) { Problem = ex.Reason };
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -176,28 +212,43 @@ public static class Preview
             }
 
             var (files, _) = Conversion.Convert(source, target, options, _ => { }, stop);
-            return new(files.Sum(file => new FileInfo(file).Length), true);
+            return new(files.Sum(file => new FileInfo(file).Length), true) { Pixels = NewPixels(files) };
         }
 
         if (!Ffmpeg.IsReady)
             return null;
+        if (Conversion.FitsAlready(source, target, options))
+            return new(source.Size, true);
         var info = MediaInfo.Read(source.Path, stop);
         if (info.Length <= TimeSpan.Zero)
             return null;
         var length = options.Edit.LengthOf(info.Length);
+        Media.CheckSmallest(info, target, options, length);
         double share = length / info.Length;
         if (target.Kind == Kind.Video && info.Video is not null && Media.IsCopied(source, info with { Length = length }, target, options))
         {
-            if (options.Edit.Start > TimeSpan.Zero)
-                share = (length + options.Edit.Start - Media.StartOfCopy(source, info.Video, options.Edit.Start, stop).Begins) / info.Length;
-            return new((long)(source.Size * share), false);
+            var begins = options.Edit.Start > TimeSpan.Zero ? Media.StartOfCopy(source, info.Video, options.Edit.Start, stop).Begins : TimeSpan.Zero;
+            long about = (long)(source.Size * (length + options.Edit.Start - begins) / info.Length);
+            var turned = options.Edit.Turned(info.Video.Shown);
+            // Parts of a video differ a lot in size. To copy one takes no longer than to look at it.
+            if (options.Edit.ChangesLength && about < 300_000_000)
+            {
+                var (files, _) = Conversion.Convert(source, target, options, _ => { }, stop);
+                about = files.Sum(file => new FileInfo(file).Length);
+            }
+
+            return new(about, false) { Note = Media.BeginsEarlier(options.Edit.Start, begins), Pixels = turned == info.Video.Shown ? null : turned };
         }
 
+        (int, int)? pixels = null;
+        double? fewer = null;
+        if (target.Kind == Kind.Video && info.Video is { } video)
+            Plan(false);
         long most = Math.Min(options.MaxBytes ?? long.MaxValue, Media.MostBytes(info, target, options, length) ?? long.MaxValue);
         if (target == Formats.Gif && length.TotalSeconds > 2)
             return Moving();
         if (length.TotalSeconds <= 8)
-            return Part(options.Edit.Start, length) is { } all ? new(Math.Min(all, most), false) : null;
+            return Part(options.Edit.Start, length) is { } all ? Found(all) : null;
 
         // From the beginning, the middle and the end of it. What a file takes that does not grow is counted once too often, which is little.
         const double Each = 2;
@@ -209,7 +260,32 @@ public static class Preview
             bytes += part;
         }
 
-        return new((long)Math.Min(bytes / (3 * Each) * length.TotalSeconds, most), false);
+        return Found(bytes / (3 * Each) * length.TotalSeconds);
+
+        Guess Found(double size)
+        {
+            // Then it becomes less sharp than it would by itself.
+            if (size > options.MaxBytes)
+            {
+                pixels = null;
+                fewer = null;
+                if (target.Kind == Kind.Video)
+                    Plan(true);
+            }
+
+            return new((long)Math.Min(size, most), false) { Pixels = pixels, Fps = fewer };
+        }
+
+        void Plan(bool isTooLarge)
+        {
+            var (width, height, fps) = Media.Plan(source, info with { Length = length }, target, options, isTooLarge);
+            pixels = (width, height) == info.Video!.Shown ? null : (width, height);
+            fewer = fps;
+        }
+
+        (int, int)? NewPixels(string[] files) =>
+            files.Length == 1 && target.Kind == Kind.Picture && target != Formats.Ico && !options.KeepPicture && source.Format.Kind is Kind.Picture or Kind.Video
+            && PixelsOf(files[0], target) is { } now && now != PixelsOf(source.Path, source.Format) ? now : null;
 
         // A GIF has its first picture whole and of the others only what changed, so one alone says how to count the rest.
         Guess? Moving()
@@ -227,12 +303,14 @@ public static class Preview
             if (Part(options.Edit.Start + length * places[1], TimeSpan.FromSeconds(1 / fps)) is not { } first)
                 return null;
             double more = Math.Max(0, sum / places.Length - first) / Math.Max(1, Moment * fps - 1);
-            return new((long)Math.Min(first + more * (length.TotalSeconds * fps - 1), most), false);
+            return Found(first + more * (length.TotalSeconds * fps - 1));
         }
 
         long? Part(TimeSpan from, TimeSpan time)
         {
             var (files, _) = Conversion.Convert(source, target, options with { MaxBytes = null, Edit = options.Edit with { Start = from, End = from + time } }, _ => { }, stop);
+            if (target == Formats.Gif)
+                pixels = NewPixels(files);
             return files.Sum(file => new FileInfo(file).Length);
         }
     }

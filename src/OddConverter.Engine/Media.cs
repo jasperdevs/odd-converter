@@ -24,6 +24,9 @@ internal static partial class Media
     public static bool CanHold(Format format, VideoCodec codec) =>
         codec == VideoCodec.Auto || (format == Formats.WebM ? codec is VideoCodec.Vp9 or VideoCodec.Av1 : format != Formats.Mov || codec is VideoCodec.H264 or VideoCodec.H265);
 
+    internal static Message? BeginsEarlier(TimeSpan start, TimeSpan begins) =>
+        start - begins > TimeSpan.FromSeconds(0.05) ? new("It begins at {0}, because only from there it can be copied.", Edit.Time(begins)) : null;
+
     /// <summary>A copy can only begin at a picture that is whole by itself. There is one every few seconds.</summary>
     /// <returns>Where to look for it, and where it is.</returns>
     internal static (TimeSpan Seek, TimeSpan Begins) StartOfCopy(Source source, VideoStream video, TimeSpan start, CancellationToken stop)
@@ -143,7 +146,8 @@ internal static partial class Media
         if (!copies && video.DolbyProfile == 5)
             throw new ConversionException(OnlyCopies);
 
-        Message? note = null;
+        Message? note = null, earlier = null;
+        var length = info.Length;
         bool isWhole = true;
         using var file = new SafeFile(Conversion.FolderOf(source, options), target.Extension);
         using var logs = new TemporaryFolder();
@@ -156,8 +160,7 @@ internal static partial class Media
             {
                 // What comes before the start would stay in the file, hidden from players but not from people who look for it.
                 var (seek, begins) = StartOfCopy(source, video, edit.Start, stop);
-                if (edit.Start - begins > TimeSpan.FromSeconds(0.05))
-                    note = new("It begins at {0}, because only from there it can be copied.", Edit.Time(begins));
+                earlier = BeginsEarlier(edit.Start, begins);
                 info = info with { Length = info.Length + edit.Start - begins };
                 edit = edit with { Start = seek };
             }
@@ -201,11 +204,11 @@ internal static partial class Media
             if (video.DolbyProfile == 5)
                 throw new ConversionException(OnlyCopies);
             copies = false;
-            edit = options.Edit;
+            (edit, info, earlier) = (options.Edit, info with { Length = length }, null);
             FitInto(most);
         }
 
-        note = Check(file.Path, info, stop) ?? (isWhole ? note : Problems.PartsDamaged);
+        note = Check(file.Path, info, stop) ?? (isWhole ? note is { IsLoss: true } ? note : earlier ?? note : Problems.PartsDamaged);
         if (video.IsHdr && !copies && codecToUse is VideoCodec.H264 or VideoCodec.Vp9)
             note ??= "It was HDR. Its colors are adjusted, so it looks right everywhere.";
         return ([file.Keep(source, options, target.Extension, stop)], note);
@@ -260,6 +263,9 @@ internal static partial class Media
                 if (canCopy)
                 {
                     arguments.AddRange([$"-c:a:{number}", "copy"]);
+                    // Sound from before the start would stay in the file, where only players don't find it.
+                    if (edit.Start > TimeSpan.Zero && !copies)
+                        arguments.AddRange([$"-copypriorss:a:{number}", "0"]);
                 }
                 else
                 {
@@ -353,6 +359,9 @@ internal static partial class Media
         bool onlySmaller = again && (ordinary || target == Formats.WebM || target == Formats.Mkv) && !(options.RemoveLocation || options.RemoveDetails || options.RemoveSound || options.ChangesVolume || options.DrawSubtitles || edit != Edit.None)
             && options.SoundBitrate is null && (options.Codec == VideoCodec.Auto || video.Codec == NameOf(options.Codec));
 
+        // Who wants it as it is doesn't get it in worse just because the format is the same.
+        if (onlySmaller && options is { Goal: VideoGoal.KeepAsIs, Quality: not Quality.Small, ExactQuality: null } && !resized && !fewerFrames && !isTooLarge)
+            throw new NothingToDoException(NothingToDoException.Already(target));
         if (options.LeaveSame && onlySmaller && options.OnlyChangesFormat)
             throw new NothingToDoException(NothingToDoException.Already(target));
 
@@ -366,6 +375,32 @@ internal static partial class Media
         bool cutsWell = edit.Start == TimeSpan.Zero || options.Goal == VideoGoal.KeepAsIs;
         bool copies = fits && wanted && cutsWell && (!edit.ChangesPicture || onlyNoted) && !options.DrawSubtitles && !resized && !fewerFrames && !isTooLarge && !onlySmaller && options.Quality != Quality.Small && options.ExactQuality is null;
         return new(copies, onlySmaller, seen, width, height, resized, fewerFrames, isTooLarge, onlyNoted);
+    }
+
+    /// <summary>How large the picture of a new video will be, and how many of them for a second if that changes.</summary>
+    /// <param name="info">With the length that is taken.</param>
+    /// <param name="isTooLarge">It has to become smaller than it would by itself.</param>
+    internal static (int Width, int Height, double? Fps) Plan(Source source, MediaInfo info, Format target, Options options, bool isTooLarge = false)
+    {
+        var plan = Decide(source, info, target, options);
+        if (plan.Copies)
+            return (plan.Seen.Width, plan.Seen.Height, null);
+        if ((plan.IsTooLarge || isTooLarge) && options.MaxBytes is { } most && info.Length > TimeSpan.Zero)
+        {
+            double own = info.Video!.Fps;
+            var fit = Fit.Choose(most * 8 * 0.97 / info.Length.TotalSeconds, plan.Width, plan.Height, options.Fps ?? own, info.Sound is not null && !options.RemoveSound) ?? throw new ConversionException(VideoTooLong);
+            return (fit.Width, fit.Height, fit.Fps < own - 0.01 ? fit.Fps : null);
+        }
+
+        return (plan.Width, plan.Height, plan.FewerFrames ? options.Fps : null);
+    }
+
+    /// <summary>Says before all the work that a sound can't get that small.</summary>
+    internal static void CheckSmallest(MediaInfo info, Format target, Options options, TimeSpan length)
+    {
+        if (target.Kind == Kind.Sound && target != Formats.Wav && target != Formats.Flac && target != Formats.Aiff && options.MaxBytes is { } most && info.Kbps * 125.0 * length.TotalSeconds >= most
+            && most * 8 * 0.97 / Math.Max(0.1, length.TotalSeconds) / 1000 < (target.Id == "opus" ? 12 : 24))
+            throw new ConversionException(SoundTooLong);
     }
 
     /// <summary>What a video gives up to get small: sharpness and pictures per second, so that what is left still looks good.</summary>
@@ -741,6 +776,8 @@ internal static partial class Media
             if (copies)
             {
                 arguments.AddRange(["-c:a", "copy"]);
+                if (options.Edit.Start > TimeSpan.Zero)
+                    arguments.AddRange(["-copypriorss", "0"]);
             }
             else if (lossless)
             {

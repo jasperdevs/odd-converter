@@ -303,9 +303,9 @@ public class MainWindowTests
             window.PlayForTest();
             AppThread.WaitFor(() => window.PositionForTest > TimeSpan.FromSeconds(3));
             window.PlayForTest();
-            Assert.Equal(window.PositionForTest, window.Edit.Start);
-            Assert.InRange(window.Edit.Start.TotalSeconds, 3, 11.9);
-            Assert.Equal(Edit.Time(window.Edit.Start), new FileItem(Source.Open(Path.Combine(Services.AppPaths.Data, "files", "Skate park.mp4"))) { Edit = window.Edit }.Changes(Formats.Jpg));
+            Assert.Equal(window.PositionForTest, window.Moment);
+            Assert.InRange(window.Moment!.Value.TotalSeconds, 3, 11.9);
+            Assert.Equal(Edit.Time(window.Moment.Value), new FileItem(Source.Open(Path.Combine(Services.AppPaths.Data, "files", "Skate park.mp4"))) { Edit = window.Edit, Moment = window.Moment }.Changes(Formats.Jpg));
         }
         finally
         {
@@ -328,8 +328,19 @@ public class MainWindowTests
             var at = window.PositionForTest;
             var target = All(window).OfType<ComboBox>().First(box => AutomationProperties.GetName(box) == "Convert to");
             target.SelectedItem = target.Items.OfType<ComboBoxItem>().First(item => item.Tag is Format { Id: "jpg" });
-            Assert.Equal(at.TotalSeconds, window.Edit.Start.TotalSeconds, 0.011);
+            Assert.Equal(at.TotalSeconds, window.Moment!.Value.TotalSeconds, 0.011);
             Assert.Equal(at.TotalSeconds, window.PositionForTest.TotalSeconds, 0.011);
+            // The part that was cut before is still there for a video.
+            target.SelectedItem = target.Items.OfType<ComboBoxItem>().First(item => item.Tag is Format { Id: "mp4" });
+            Assert.Equal((2.5, 9.0), (window.Edit.Start.TotalSeconds, window.Edit.End!.Value.TotalSeconds));
+            Assert.Equal(["0:02.5", "0:09"], All(window).OfType<TextBox>().Where(box => AutomationProperties.GetName(box) is "Start" or "End").Select(box => box.Text));
+            // Who is done while it plays gets what is seen then.
+            target.SelectedItem = target.Items.OfType<ComboBoxItem>().First(item => item.Tag is Format { Id: "jpg" });
+            var before = window.Moment.Value;
+            window.PlayForTest();
+            AppThread.WaitFor(() => window.PositionForTest > before + TimeSpan.FromSeconds(0.5));
+            All(window).OfType<Button>().First(button => button.IsDefault).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Assert.True(window.Moment > before + TimeSpan.FromSeconds(0.4));
         }
         finally
         {
@@ -343,15 +354,15 @@ public class MainWindowTests
     {
         try
         {
-            Services.Preferences.Change(to => to.Presets = [new Services.Choices { Name = "For the shop", For = "picture", To = "avif", Way = "Smaller file", Side = "1000" }]);
+            Services.Preferences.Change(to => to.Presets = [new Services.Choices { Name = "For the shop", For = "picture", To = "avif", Way = "Smaller file", Side = "500" }]);
             var group = window.Groups.First(group => group.Kind == Kind.Picture);
             group.Rebuild();
             var preset = Choice(group, "Quality and size");
             preset.SelectedItem = preset.Items.OfType<ComboBoxItem>().First(item => item.Content as string == "For the shop");
             AppThread.Settle();
-            Assert.Equal(1000, group.Options().MaxPixels);
+            Assert.Equal(500, group.Options().MaxPixels);
             AppThread.WaitFor(() => !group.IsGuessing);
-            Assert.Contains(Texts(window), text => text.EndsWith("1000 px", StringComparison.Ordinal));
+            Assert.Contains(Texts(window), text => text.Contains(" · 500 × ", StringComparison.Ordinal));
             var target = Choice(group, "Convert to");
             target.SelectedItem = target.Items.OfType<ComboBoxItem>().First(item => item.Tag is Format { Id: "png" });
             AppThread.Settle();
@@ -361,6 +372,45 @@ public class MainWindowTests
         {
             Services.Preferences.Change(to => to.Presets = []);
         }
+    });
+
+    [Fact]
+    public void The_list_says_how_large_pictures_really_become_and_what_was_typed() => With("Files", window =>
+    {
+        var group = window.Groups.First(group => group.Kind == Kind.Picture);
+        group.OpenMore();
+        var side = All(window).OfType<TextBox>().First(box => AutomationProperties.GetName(box) == "Longest side, in pixels");
+        // Nothing gets larger, so nothing says so.
+        side.Text = "5000";
+        AppThread.WaitFor(() => !group.IsGuessing);
+        Assert.DoesNotContain(Texts(window), text => text.Contains("5000", StringComparison.Ordinal));
+        side.Text = "300";
+        AppThread.WaitFor(() => !group.IsGuessing);
+        Assert.Contains(Texts(window), text => text.Contains(" · 300 × ", StringComparison.Ordinal));
+        // A number counts more than the way that was chosen before, and the list says that too.
+        group.Choose(Formats.Jpg);
+        AppThread.Settle();
+        All(window).OfType<TextBox>().First(box => AutomationProperties.GetName(box) == "Quality, 1 to 100").Text = "5";
+        Assert.Equal("Own settings", (Choice(group, "Quality and size").SelectedItem as ComboBoxItem)!.Content);
+        Assert.Equal(5, group.Options().ExactQuality);
+        var ways = Choice(group, "Quality and size");
+        ways.SelectedItem = ways.Items.OfType<ComboBoxItem>().First(item => item.Tag as string == "Best quality");
+        AppThread.Settle();
+        Assert.Null(group.Options().ExactQuality);
+    });
+
+    [Fact]
+    public void A_photo_that_is_turned_is_not_called_the_same() => With("Files", window =>
+    {
+        var group = window.Groups.First(group => group.Kind == Kind.Picture);
+        foreach (var item in group.Items.Where(item => item.Source.Format != Formats.Jpg).ToList())
+            group.Remove(item);
+        group.Choose(Formats.Jpg);
+        AppThread.Settle();
+        Assert.Contains(Choice(group, "Quality and size").Items.OfType<ComboBoxItem>(), item => item.Tag as string == "Same quality");
+        group.Items[0].Edit = new Edit { Turn = 90 };
+        group.Rebuild();
+        Assert.DoesNotContain(Choice(group, "Quality and size").Items.OfType<ComboBoxItem>(), item => item.Tag as string == "Same quality");
     });
 
     [Fact]

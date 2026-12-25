@@ -19,7 +19,7 @@ Whatever the window can do, the command `oddconverter` can do too, with the same
 | "Quality and size": "Good quality", "Same quality" | Without any option |
 | "Quality and size": "Same quality", from JPG to JPG | `--quality same` |
 | "Quality and size": "Smaller file", "Best quality" | `--quality small`, `--quality best` |
-| "Quality and size": "Smallest file", for PDFs | `--quality 40` |
+| "Quality and size": "Even smaller file", for PDFs | `--quality 40` |
 | "Quality and size": "Fit into a file size" | `--fit 10MB` |
 | "Quality and size": "Small enough for Discord" | `--fit 20MB` |
 | "Quality and size": "Plays everywhere" | Without any option |

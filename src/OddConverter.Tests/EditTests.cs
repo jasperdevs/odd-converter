@@ -161,6 +161,41 @@ public sealed class EditTests(Samples samples)
     }
 
     [Fact]
+    public async Task What_is_said_before_is_what_comes_out()
+    {
+        string film = samples["promise.mp4"];
+        Ffmpeg.Run(["-f", "lavfi", "-i", "testsrc2=s=1280x720:d=6:r=30", "-f", "lavfi", "-i", "sine=duration=6", "-vf", "noise=alls=30:allf=t", "-c:v", "libx264", "-preset", "veryfast", "-b:v", "8M", "-g", "90", "-keyint_min", "90", "-sc_threshold", "0", "-pix_fmt", "yuv420p", "-c:a", "aac", film], null, default);
+        async Task<Guess> Ask(Format target, Options options) => (await Preview.SizeAsync(Source.Open(film), target, options, Stop))!.Value;
+
+        foreach (var options in new[] { new Options { MaxPixels = 480 }, new Options { MaxBytes = 700_000 }, new Options { MaxPixels = 2160, Fps = 60 }, new Options { Fps = 15 } })
+        {
+            var guess = await Ask(Formats.Mp4, options);
+            var made = MediaInfo.Read(Make("promise.mp4", Formats.Mp4, options).Files[0], Stop).Video!;
+            Assert.Equal(made.Shown, guess.Pixels ?? (1280, 720));
+            Assert.Equal(made.Fps, guess.Fps ?? 30, 0.1);
+        }
+
+        // The same format, kept as it is: there is nothing to do, and nothing gets worse.
+        Assert.Equal(State.Skipped, samples.Convert("promise.mp4", Formats.Mp4, new Options { Goal = VideoGoal.KeepAsIs }).State);
+        var cut = new Options { Goal = VideoGoal.KeepAsIs, Edit = new Edit { Start = TimeSpan.FromSeconds(4), End = TimeSpan.FromSeconds(5) } };
+        var copy = await Ask(Formats.Mp4, cut);
+        Assert.Contains("It begins at 0:03", copy.Note!.ToString(), StringComparison.Ordinal);
+        Assert.Equal(new FileInfo(Make("promise.mp4", Formats.Mp4, cut).Files[0]).Length, (double)copy.Bytes, 2000d);
+        Assert.Contains("too long", (await Ask(Formats.Mp3, new Options { MaxBytes = 5_000 })).Problem!.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory, InlineData("mp4"), InlineData("mkv"), InlineData("m4a")]
+    public void No_sound_from_before_the_start_stays_in_the_file(string target)
+    {
+        string film = samples["loud.mp4"];
+        Ffmpeg.Run(["-f", "lavfi", "-i", "testsrc2=s=320x240:d=10:r=25", "-f", "lavfi", "-i", "sine=duration=10", "-c:v", "libx264", "-g", "250", "-pix_fmt", "yuv420p", "-c:a", "aac", film], null, default);
+        string made = Make("loud.mp4", Formats.Find(target)!, new Options { Edit = new Edit { Start = TimeSpan.FromSeconds(6.3), End = TimeSpan.FromSeconds(8.3) } }).Files[0];
+        int parts = 0;
+        Ffmpeg.Start(["-hide_banner", "-loglevel", "error", "-nostdin", .. target == "mkv" ? Array.Empty<string>() : ["-ignore_editlist", "1"], "-i", "file:" + made, "-map", "0:a:0", "-c", "copy", "-f", "framecrc", "-"], null, null, TimeSpan.FromMinutes(1), default, line => parts += line.StartsWith("0,", StringComparison.Ordinal) ? 1 : 0);
+        Assert.InRange(parts, 80, 93); // 43 of them are a second
+    }
+
+    [Fact]
     public void Subtitles_come_out_of_a_video()
     {
         Assert.Contains("Hällo", File.ReadAllText(Make("words.mkv", Formats.Srt, new Options()).Files[0]), StringComparison.Ordinal);

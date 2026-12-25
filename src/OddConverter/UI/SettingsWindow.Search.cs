@@ -36,7 +36,7 @@ public sealed partial class SettingsWindow
     };
 
     /// <summary>What is not a setting, because it is different every time.</summary>
-    private static readonly string[] BesideFiles = ["save", "output", "destination", "quality", "format", "resolution", "bitrate", "codec", "volume", "compress", "size"];
+    private static readonly string[] BesideFiles = ["save", "output", "destination", "quality", "format", "resolution", "bitrate", "codec", "volume", "compress", "size", "where", "same folder", "PDF", "sound", "video", "picture"];
     private static readonly string[] Colors = ["dark", "light", "theme", "mode", "color", "colour"];
 
     private List<Entry>? _entries;
@@ -77,7 +77,7 @@ public sealed partial class SettingsWindow
         if (SearchResults.Items.Count == 0)
         {
             var none = Parts.Words(Parts.T(IsOneOf(Colors) ? "OddConverter is as light or dark as your system." : IsOneOf(BesideFiles) ? "You choose this beside your files." : "No matching settings"), Sizes.SmallText, quiet: true);
-            bool IsOneOf(string[] words) => typed.Length > 2 && Array.Exists(words, word => word.StartsWith(typed, StringComparison.OrdinalIgnoreCase) || typed.StartsWith(word, StringComparison.OrdinalIgnoreCase));
+            bool IsOneOf(string[] words) => typed.Length > 2 && Array.Exists(words, word => word.StartsWith(typed, StringComparison.OrdinalIgnoreCase) || $" {typed}".Contains(" " + word, StringComparison.OrdinalIgnoreCase));
             Parts.Announce(none);
             SearchResults.Items.Add(new ListBoxItem { Content = none, IsEnabled = false });
         }

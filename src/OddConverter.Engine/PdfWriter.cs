@@ -120,9 +120,18 @@ internal static class PdfWriter
         {
             { FileName: null } when isFolder => new DirectoryInfo(first.Root!).Name,
             // It is not the first one again, and should not look like a copy of it.
-            { FileName: null, NamePattern: null or "" } when jobs.Count > 1 => Names.Together(options.NameFor(first), options.NameFor(jobs[^1].Source), jobs.Count),
+            { FileName: null, NamePattern: null or "" } when jobs.Count > 1 => Together(),
             _ => options.NameFor(first),
         });
+
+        // Of two, the first comes first. Of more, "Page 1 - Page 9" is what is in it, in whatever order.
+        string Together()
+        {
+            string[] names = [.. jobs.Select(job => options.NameFor(job.Source))];
+            if (names.Length > 2 && names[0] != names[^1])
+                Array.Sort(names, NaturalOrder.Default);
+            return Names.Together(names[0], names[^1], jobs.Count);
+        }
     }
 
     private static void CheckSize(string path, Options options)
