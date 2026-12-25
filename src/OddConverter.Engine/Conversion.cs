@@ -58,6 +58,16 @@ public sealed class Job(Source source, Format target, Options options)
             _stopped.Cancel();
     }
 
+    /// <summary>Someone wants no locations anymore, and this one waits. What is being made already can't be changed.</summary>
+    /// <returns>Whether it was in time.</returns>
+    public bool RemoveLocation()
+    {
+        if (State != State.Waiting)
+            return false;
+        Options = Options with { RemoveLocation = true };
+        return true;
+    }
+
     internal double? Work { get; set; }
 
     /// <summary>How much work it is, in comparison to others.</summary>
@@ -367,6 +377,17 @@ public static class Conversion
             Kind.Table when target == Formats.Pdf => Documents.Convert(source, target, options, progress, stop),
             _ => Tables.Convert(source, target, options, stop),
         };
+    }
+
+    /// <summary>Why nothing is made of a file that has the format already, or null if something is.</summary>
+    public static Message? WhyLeft(Job job)
+    {
+        var (source, target, options) = (job.Source, job.Target, job.Options);
+        if (!options.LeaveSame || source.Format != target || job.IsPart)
+            return null;
+        if (target.Kind != Kind.Video)
+            return options.OnlyChangesFormat ? NothingToDoException.Already(target) : null;
+        return options.OnlyChangesFormat && Ffmpeg.IsReady ? Media.WhyLeft(source, target, options) : null;
     }
 
     private static bool HasResult(Job job)

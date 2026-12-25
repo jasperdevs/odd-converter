@@ -196,8 +196,7 @@ internal sealed class FileGroup
     /// <summary>Whether all of them have the format already that they get, so that they only become smaller.</summary>
     private bool IsAgain => Items.TrueForAll(item => item.Source.Format == Target);
 
-    /// <summary>Whether there is nothing to do but make them smaller. Who takes out pages, or turns a photo, wants it to look the same.</summary>
-    private bool IsForSize => IsAgain && !IsForDetails && Items.TrueForAll(item => item.Edit == Edit.None && item.Pages is null);
+    private static bool IsEdited(FileItem item) => item.Edit != Edit.None || item.Pages is not null;
 
     /// <summary>Whether something that is written in the files is to be taken out. Then the pictures should stay as they are.</summary>
     private bool IsForDetails => Kind == Kind.Picture && (_chosen.RemoveLocation == true || _chosen.RemoveDetails);
@@ -231,16 +230,19 @@ internal sealed class FileGroup
     private void Fit() => _chosen = _chosen with { For = Key, To = Target.Id, Way = _wayWasChosen && Ways().Any(way => way.Name == _chosen.Way) ? _chosen.Way : Ways().FirstOrDefault()?.Name };
 
     /// <summary>The ways to make this format, the best for most people first.</summary>
-    private IReadOnlyList<Preset> Ways()
+    private IReadOnlyList<Preset> Ways() => Ways(Target, IsAgain, Items.Exists(item => item.Edit != Edit.None), Items.TrueForAll(IsEdited));
+
+    private IReadOnlyList<Preset> Ways(Format target, bool isAgain, bool anyEdited, bool allEdited)
     {
-        var ways = Preset.For(Kind, Target, IsAgain);
+        var ways = Preset.For(Kind, target, isAgain);
         // It is not the same anymore once it is turned or smaller.
-        if (_chosen.Side is not null || _chosen.Quality is not null || Items.Exists(item => item.Edit != Edit.None))
+        if (_chosen.Side is not null || _chosen.Quality is not null || anyEdited)
             ways = [.. ways.Where(way => way != Preset.Untouched)];
         // The same format again is for getting smaller files.
         if (ways.Contains(Preset.Untouched) && IsForDetails)
             return [Preset.Untouched, .. ways.Where(way => way != Preset.Untouched)];
-        return IsForSize && ways.Count > 1 && !BecomesOne ? [.. ways.OrderBy(way => way.Name == Preset.Small.Name ? 0 : 1)] : ways;
+        // Who only drops them again wants them smaller. Who takes out pages, or turns a photo, wants it to look the same.
+        return isAgain && !IsForDetails && !allEdited && ways.Count > 1 && !BecomesOne ? [.. ways.OrderBy(way => way.Name == Preset.Small.Name ? 0 : 1)] : ways;
     }
 
     /// <summary>Whether all of them become one file. PDFs do, because that is what most people have several of them for.</summary>
@@ -332,8 +334,11 @@ internal sealed class FileGroup
         _choices.Children.Insert(place, _ways = MakeWays());
     }
 
-    /// <summary>What is chosen for the list is for all of them. A PDF of three photos in which two are missing would be bad to find out later.</summary>
-    private void BecomeAlike() => Items.ForEach(item => item.Target = null);
+    /// <summary>
+    /// A file with a format of its own keeps it, which its row shows. But a PDF of three photos in which two are missing would
+    /// be bad to find out later.
+    /// </summary>
+    private void BecomeAlike(bool all = false) => Items.ForEach(item => item.Target = all || BecomesOne || item.Target == Target ? null : item.Target);
 
     private Preset? Way => Ways().FirstOrDefault(way => way.Name == _chosen.Way);
     private bool AsksSize => Way is { AsksSize: true };
@@ -469,7 +474,7 @@ internal sealed class FileGroup
             Labelled("Files", Parts.Choice("Files", [(Parts.T("One for each"), false, null), (Parts.T("Join into one"), true, (string?)null)], BecomesOne, value =>
             {
                 if (value)
-                    BecomeAlike();
+                    BecomeAlike(all: true);
                 SetAndShow(_chosen with { Together = value });
             }));
         if (picture && Kind != Kind.Video && Key != "animation" && Target != Formats.Ico)
@@ -649,15 +654,37 @@ internal sealed class FileGroup
     }
 
     /// <summary>They were changed in the settings.</summary>
-    public void FollowNames()
+    /// <param name="keepsDone">They were changed while these were converted, so what is done stays done.</param>
+    public void FollowNames(bool keepsDone = false)
     {
         if (_usualPattern == Preferences.Current.NamePattern)
             return;
         _usualPattern = Preferences.Current.NamePattern;
         if (_names is not null)
             _names.PlaceholderText = _usualPattern ?? "{name}";
-        if (_ownPattern is null)
+        if (_ownPattern is null && !keepsDone)
             AgainQuietly();
+    }
+
+    private int _before, _all;
+
+    /// <summary>Files are counted through all lists, unless a list has names of its own.</summary>
+    public void FollowPlace(int before, int all)
+    {
+        if ((before, all) == (_before, _all))
+            return;
+        (_before, _all) = (before, all);
+        if (_ownPattern is null && _usualPattern?.Contains("{n", StringComparison.OrdinalIgnoreCase) == true && !_isLocked)
+            GuessSoon();
+    }
+
+    private (int Number, int Count) Counted => _ownPattern is null ? (_before + 1, Math.Max(_all, Items.Count)) : (1, Items.Count);
+
+    /// <summary>No locations anymore, from now on: also not in what waits, if nothing else was chosen for these files.</summary>
+    public void RemoveLocationsFromNow()
+    {
+        if (_chosen.RemoveLocation is null)
+            Items.ForEach(item => item.Job?.RemoveLocation());
     }
 
     /// <summary>What was typed and makes no sense, and what would.</summary>
@@ -685,6 +712,19 @@ internal sealed class FileGroup
     public Options Options() => OptionsFor(Target) with { OnePdf = BecomesOne, Join = BecomesOne && Choices.CanJoin(Kind, Target), Group = Key };
 
     private Options OptionsFor(Format target) => (target == Target ? _chosen : _chosen with { To = target.Id }).ToOptions(Preferences.Current, Kind, IsAgain) with { NamePattern = _ownPattern ?? Preferences.Current.NamePattern };
+
+    /// <summary>
+    /// What is chosen once the editor is closed. Who turns a photo or takes out pages wants it to look the same, so unless
+    /// something was chosen, that is another way than the one for only getting smaller. The editor has to say the size of that.
+    /// </summary>
+    private Options OptionsInEditor(FileItem item, Format target, bool isEdited)
+    {
+        if (_wayWasChosen || Items.Count > 1 && target != Target)
+            return OptionsFor(target);
+        bool isAgain = Items.TrueForAll(one => one.Source.Format == target);
+        var way = Ways(target, isAgain, isEdited || Items.Exists(one => one != item && one.Edit != Edit.None), isEdited && Items.TrueForAll(one => one == item || IsEdited(one))).FirstOrDefault();
+        return (_chosen with { To = target.Id, Way = way?.Name }).ToOptions(Preferences.Current, Kind, isAgain) with { NamePattern = _ownPattern ?? Preferences.Current.NamePattern };
+    }
 
     /// <summary>What this file becomes, and how.</summary>
     /// <param name="number">Which one of all files it is.</param>
@@ -721,7 +761,7 @@ internal sealed class FileGroup
 
     private void Open(FileItem item)
     {
-        var window = new EditWindow(item, Formats.TargetsOf(item.Source), item.Target is null || Formats.TargetsOf(item.Source).Contains(Target) ? Target : item.Target, OptionsFor) { Owner = Window.GetWindow(View) };
+        var window = new EditWindow(item, Formats.TargetsOf(item.Source), item.Target is null || Formats.TargetsOf(item.Source).Contains(Target) ? Target : item.Target, (target, isEdited) => OptionsInEditor(item, target, isEdited)) { Owner = Window.GetWindow(View) };
         Close(); // the window says how large it gets, and needs the computer for itself
         window.ShowDialog();
         if (!window.IsDone)
@@ -831,7 +871,7 @@ internal sealed class FileGroup
     /// <summary>What the first of them will be called, and the others if that is not clear from it.</summary>
     private string NamesBy(string pattern)
     {
-        string first = Engine.Names.First(pattern, Items[0].Source, Items.Count);
+        string first = Engine.Names.First(pattern, Items[0].Source, Counted.Count, Counted.Number);
         bool isAlike = Items.Count > 1 && !BecomesOne && !pattern.Contains("{n", StringComparison.OrdinalIgnoreCase) && !pattern.Contains("{date}", StringComparison.OrdinalIgnoreCase);
         return !isAlike ? first : $"{first}, {first} (2)" + (Items.Count > 2 ? ", …" : "");
     }
@@ -845,7 +885,7 @@ internal sealed class FileGroup
         int count = Items.Count;
         if (pattern is null && !BecomesOne)
             return;
-        var jobs = Items.Select((item, i) => JobFor(item, i + 1, count)).ToList();
+        var jobs = Items.Select((item, i) => JobFor(item, Counted.Number + i, Counted.Count)).ToList();
         if (pattern is null || BecomesOne)
         {
             _found = (pattern, first.Path, await Task.Run(() => Conversion.NameOfAll(jobs)) + Target.Extension);
@@ -881,14 +921,28 @@ internal sealed class FileGroup
         SaySize($"{ByteSize.Show(all)} → …");
         bool takesPictures = EditWindow.IsMoment(Items[0].Source, Target);
         const int Most = 5;
-        List<FileItem> some = Items.Count <= Most ? [.. Items] : [.. Enumerable.Range(0, Most).Select(i => Items[i * (Items.Count - 1) / (Most - 1)])];
+        List<FileItem> some = [], made = [.. Items];
         try
         {
             await FindNamesAsync();
             guessing.Token.ThrowIfCancellationRequested();
             SaySize($"{ByteSize.Show(all)} → …");
-            long before = 0, after = 0;
-            bool isExact = some.Count == Items.Count;
+            // What has the format already stays as it is, and that is better known before.
+            var same = Items.Where(item => item.Source.Format == (item.Target ?? Target)).Select(item => (Item: item, Job: JobFor(item, 1))).ToList();
+            var left = await Task.Run(() => same.AsParallel().AsOrdered().WithDegreeOfParallelism(4).Select(one => (one.Item, Why: Conversion.WhyLeft(one.Job))).Where(one => one.Why is not null).ToList());
+            guessing.Token.ThrowIfCancellationRequested();
+            foreach (var (item, why) in left)
+                Know(item, why);
+            made = [.. Items.Except(left.Select(one => one.Item))];
+            if (made.Count == 0)
+            {
+                SaySize(ByteSize.Show(all));
+                return;
+            }
+
+            some = made.Count <= Most ? [.. made] : [.. Enumerable.Range(0, Most).Select(i => made[i * (made.Count - 1) / (Most - 1)])];
+            long stays = left.Sum(one => one.Item.Source.Size), before = 0, after = 0;
+            bool isExact = some.Count == made.Count;
             var began = System.Diagnostics.Stopwatch.StartNew();
             List<Guess> guesses = [];
             List<(FileItem Item, Guess Guess)> sizes = [];
@@ -919,20 +973,20 @@ internal sealed class FileGroup
             guessing.Token.ThrowIfCancellationRequested();
             if (before == 0)
                 return;
-            _details = Describe(guesses, some.Count == Items.Count);
+            _details = Describe(guesses, some.Count == Items.Count && left.Count == 0);
             // One picture of a long video is not larger than one of a short video.
-            double whole = takesPictures ? (double)after / guesses.Count * Items.Count : (double)after / before * all;
+            double whole = stays + (takesPictures ? (double)after / guesses.Count * made.Count : (double)after / before * (all - stays));
             string then = ByteSize.Show((long)whole);
             // What only some of them lose for the limit can't stand above all.
             if (_details.Length == 0 && AsksSize)
                 foreach (var (item, guess) in sizes.Where(size => size.Guess is { Pixels: not null, Note: null }))
                     Know(item, Describe(guess).TrimStart(' ', '·'));
-            SaySize(isExact && before == all ? $"{ByteSize.Show(all)} → {then}" : Parts.T("{0} → about {1}", ByteSize.Show(all), then));
+            SaySize(isExact && before == all - stays ? $"{ByteSize.Show(all)} → {then}" : Parts.T("{0} → about {1}", ByteSize.Show(all), then));
             // Nobody expects a GIF of a short video to be five times as large.
             if (after > before * 2 && whole > 50_000_000)
                 _guess.SetResourceReference(TextBlock.ForegroundProperty, "SystemFillColorCautionBrush");
             // What was cut may begin elsewhere, which is worth knowing of more than a few.
-            foreach (var item in Items.Except(some).Where(item => item.Edit.Start > TimeSpan.Zero).Take(5).ToList())
+            foreach (var item in made.Except(some).Where(item => item.Edit.Start > TimeSpan.Zero).Take(5).ToList())
             {
                 var job = JobFor(item, 1);
                 var guess = await Preview.SizeAsync(job.Source, job.Target, job.Options, guessing.Token);

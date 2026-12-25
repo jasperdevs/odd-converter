@@ -250,6 +250,68 @@ public class MainWindowTests
     });
 
     [Fact]
+    public void A_file_keeps_its_own_format_when_the_list_gets_another() => With("Files", window =>
+    {
+        var group = window.Groups.First(group => group.Kind == Kind.Picture);
+        var own = group.Items[0];
+        own.Target = Formats.Tiff;
+        group.Choose(Formats.WebP);
+        AppThread.Settle();
+        Assert.Equal((Formats.Tiff, Formats.WebP), (group.JobFor(own, 1).Target, group.JobFor(group.Items[1], 2).Target));
+        group.Choose(Formats.Tiff);
+        Assert.Null(own.Target);
+        own.Target = Formats.WebP;
+        // Of a PDF of all of them, none is missing.
+        group.Choose(Formats.Pdf);
+        Assert.Null(own.Target);
+        AppThread.Settle();
+    });
+
+    [Fact]
+    public void What_has_the_format_already_is_said_before() => With("Files", window =>
+    {
+        var group = window.Groups.First(group => group.Kind == Kind.Picture);
+        var png = group.Items.First(item => item.Source.Format == Formats.Png);
+        foreach (var item in group.Items.ToList())
+            item.Target = null;
+        group.Choose(Formats.Jpg);
+        group.Choose(Formats.Png);
+        AppThread.WaitFor(() => !group.IsGuessing);
+        Assert.Equal("It is PNG already.", png.Ahead!.ToString());
+        Assert.All(group.Items.Where(item => item != png), item => Assert.NotEqual("It is PNG already.", item.Ahead?.ToString()));
+    });
+
+    [Fact]
+    public void Files_are_counted_through_all_lists_and_the_lists_say_so() => With("Files", window =>
+    {
+        try
+        {
+            Services.Preferences.Change(to => to.NamePattern = "Film {number}");
+            AppThread.WaitFor(() => !window.Groups.Any(group => group.IsGuessing));
+            int before = window.Groups[0].Items.Count;
+            Assert.True(before > 0 && window.Groups.Count > 1);
+            Assert.Contains(Texts(window), text => text.EndsWith(" · Film 1", StringComparison.Ordinal));
+            Assert.Contains(Texts(window), text => text.EndsWith($" · Film {before + 1}", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Services.Preferences.Change(to => to.NamePattern = null);
+        }
+    });
+
+    [Fact]
+    public void No_locations_from_now_on_is_also_for_what_waits() => With("Files", window =>
+    {
+        var group = window.Groups.First(group => group.Kind == Kind.Picture);
+        var (waits, works) = (group.Items[0], group.Items[1]);
+        (waits.Job, works.Job) = (group.JobFor(waits, 1), group.JobFor(works, 2));
+        works.Job.Pretend(0.5);
+        group.RemoveLocationsFromNow();
+        Assert.Equal((true, false), (waits.Job.Options.RemoveLocation, works.Job.Options.RemoveLocation));
+        (waits.Job, works.Job) = (null, null);
+    });
+
+    [Fact]
     public void One_file_shows_the_format_that_it_becomes() => With("Files", window =>
     {
         var group = window.Groups.First(group => group.Kind == Kind.Picture);

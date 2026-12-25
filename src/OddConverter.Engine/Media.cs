@@ -40,6 +40,23 @@ internal static partial class Media
         return onlyCut ? new("It is cut exactly, so it is encoded again. \"Keep as it is\" copies it.") : null;
     }
 
+    internal static Message? WhyLeft(Source source, Format target, Options options)
+    {
+        try
+        {
+            _ = Decide(source, MediaInfo.Read(source.Path, default), target, options);
+            return null;
+        }
+        catch (NothingToDoException ex)
+        {
+            return ex.Reason;
+        }
+        catch (Exception ex) when (ex is FfmpegException or ConversionException or IOException)
+        {
+            return null; // it is said when it is converted
+        }
+    }
+
     /// <summary>How much work a video is, in comparison to the bytes of a photo. A short one with many bytes is done sooner than a long one with few.</summary>
     internal static double? WorkFor(Source source, Format target, Options options, CancellationToken stop)
     {

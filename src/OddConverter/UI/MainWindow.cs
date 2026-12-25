@@ -134,7 +134,19 @@ internal sealed partial class MainWindow : Window
     private void PreferencesChanged()
     {
         if (IsRunning)
+        {
+            // The rest follows once they are done, but a location that is out can't be taken back.
+            if (Preferences.Current.RemoveLocation && !_removesLocation)
+                _groups.ForEach(group => group.RemoveLocationsFromNow());
             return;
+        }
+
+        Follow(keepsDone: false);
+    }
+
+    /// <summary>Shows what was changed in the settings.</summary>
+    private void Follow(bool keepsDone)
+    {
         if (_removesLocation != Preferences.Current.RemoveLocation || _presets != Preferences.Current.Presets.Count)
         {
             (_removesLocation, _presets) = (Preferences.Current.RemoveLocation, Preferences.Current.Presets.Count);
@@ -143,7 +155,7 @@ internal sealed partial class MainWindow : Window
         }
 
         foreach (var group in _groups)
-            group.FollowNames();
+            group.FollowNames(keepsDone);
 
         ShowBottom();
     }
@@ -247,6 +259,13 @@ internal sealed partial class MainWindow : Window
 
     private void ShowBottom()
     {
+        int before = 0, all = Items.Count();
+        foreach (var group in _groups)
+        {
+            group.FollowPlace(before, all);
+            before += group.Items.Count;
+        }
+
         bool hadFocus = _bottom.IsKeyboardFocusWithin || _top.IsKeyboardFocusWithin;
         _progress = null;
         _status = null;
@@ -640,6 +659,7 @@ internal sealed partial class MainWindow : Window
         if (_closing.IsCancellationRequested)
             return;
         _wasConverted = true;
+        Follow(keepsDone: true);
         foreach (var group in _groups)
         {
             group.Lock(false);

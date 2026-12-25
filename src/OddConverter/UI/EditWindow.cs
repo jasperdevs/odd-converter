@@ -27,7 +27,7 @@ internal sealed class EditWindow : Window
     private static readonly (string Name, string? Shape)[] Shapes = [("Whole picture", null), ("Free", "free"), ("1:1", "1:1"), ("4:3", "4:3"), ("3:2", "3:2"), ("16:9", "16:9"), ("9:16", "9:16"), ("4:5", "4:5")];
 
     private readonly Source _source;
-    private readonly Func<Format, Options> _optionsFor;
+    private readonly Func<Format, bool, Options> _optionsFor;
     private readonly IReadOnlyList<Format> _targets;
     private readonly Format _usual;
     private readonly PictureView _view = new() { Margin = new Thickness(Sizes.WindowEdge, 8, Sizes.WindowEdge, 0) };
@@ -52,8 +52,8 @@ internal sealed class EditWindow : Window
     private Format? _own;
 
     /// <param name="usual">What the other files in the list become.</param>
-    /// <param name="optionsFor">What was chosen for the list, for one of its formats.</param>
-    public EditWindow(FileItem item, IReadOnlyList<Format> targets, Format usual, Func<Format, Options> optionsFor)
+    /// <param name="optionsFor">What was chosen for the list, for one of its formats, and for a file that was changed here or not.</param>
+    public EditWindow(FileItem item, IReadOnlyList<Format> targets, Format usual, Func<Format, bool, Options> optionsFor)
     {
         (_source, _targets, _usual, _optionsFor) = (item.Source, targets, usual, optionsFor);
         (Edit, Moment, Pages, _own) = (item.Edit, item.Moment, item.Pages, item.Target);
@@ -782,7 +782,7 @@ internal sealed class EditWindow : Window
 
     // What it becomes
 
-    private Options Options() => _optionsFor(Target) with { Edit = FileItem.EditFor(_source, Target, Edit, Moment), Pages = Pages };
+    private Options Options() => _optionsFor(Target, Edit != Edit.None || Pages is not null) with { Edit = FileItem.EditFor(_source, Target, Edit, Moment), Pages = Pages };
 
     private void ChangedSoon()
     {

@@ -114,7 +114,7 @@ internal static class Scenes
             "Crop" => (Formats.Jpg, new Edit { Crop = Crop.Parse("4:5") }),
             _ => (Formats.Jpg, Edit.None),
         };
-        var window = Shown(new EditWindow(new FileItem(source) { Edit = edit, Pages = name == "Pages" ? "1-2" : null }, Formats.TargetsOf(source), target, format => new Options { Quality = Quality.Small }));
+        var window = Shown(new EditWindow(new FileItem(source) { Edit = edit, Pages = name == "Pages" ? "1-2" : null }, Formats.TargetsOf(source), target, (_, _) => new Options { Quality = Quality.Small }));
         wait(() => window.IsReadyForTest);
         if (name is "Compare" or "Zoom")
         {

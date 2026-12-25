@@ -27,7 +27,8 @@ public static partial class Names
     }) + ".jpg";
 
     /// <summary>What this file would be called, as the first of so many.</summary>
-    public static string First(string pattern, Source source, int count) => Fill(pattern, source, 1, count);
+    /// <param name="number">Which one it is, if others come before it.</param>
+    public static string First(string pattern, Source source, int count, int number = 1) => Fill(pattern, source, number, count);
 
     internal static string Fill(string pattern, Source source, int number, int count)
     {

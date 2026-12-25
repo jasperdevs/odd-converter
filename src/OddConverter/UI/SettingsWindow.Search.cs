@@ -32,12 +32,13 @@ public sealed partial class SettingsWindow
         ["Leave out what is there already"] = ["overwrite", "replace", "skip", "duplicate"],
         ["Show in the right-click menu"] = ["context menu", "menu", "Explorer", "Finder"],
         ["Use in the terminal"] = ["command", "CLI", "PowerShell", "PATH"],
+        ["Language"] = ["Deutsch", "Español", "Français", "Italiano", "Português", "Polski", "Nederlands", "Türkçe", "Русский", "Українська", "العربية", "中文", "日本語", "한국어", "translation"],
         ["UI scale"] = ["font size", "text size", "zoom", "bigger", "larger", "magnify"],
         ["Tell me"] = ["notification", "alert"],
     };
 
     /// <summary>What is not a setting, because it is different every time.</summary>
-    private static readonly string[] BesideFiles = ["quality", "format", "resolution", "bitrate", "codec", "volume", "compress", "size", "PDF", "sound", "video", "picture"];
+    private static readonly string[] BesideFiles = ["quality", "format", "resolution", "bitrate", "codec", "volume", "compress", "size", "PDF", "sound", "video", "picture", "subtitle", "trim", "cut", "crop", "rotate", "turn", "join", "merge", "pages"];
     private static readonly string[] BesideConvert = ["save", "output", "destination", "folder", "where", "same folder"];
     private static readonly string[] Colors = ["dark", "light", "theme", "mode", "color", "colour"];
 

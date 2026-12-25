@@ -25,7 +25,7 @@ The order is a judgment. Nobody publishes good numbers. It follows what Smallpdf
 
 | Feature | Who has it | Ours |
 |---|---|---|
-| Another format for one file | HandBrake, Permute | A small list in its row |
+| Another format for one file | HandBrake, Permute | A small list in its row. It stays when the list gets another format |
 | Trim, crop, turn, mirror | Permute, Shutter Encoder, HandBrake | "Preview and edit" in the row |
 | Mute, even volume, louder | HandBrake, Permute, Shutter Encoder | "Options" |
 | Play it while cutting | Shutter Encoder (not checked in the research, from memory) | Play button in the editor, or the space bar. "Start here" and "End here" take the moment that is shown |
@@ -61,13 +61,13 @@ The order is a judgment. Nobody publishes good numbers. It follows what Smallpdf
 | Deleting originals | They are never touched. That is a promise of the app |
 | Quality slider for videos | "Smaller", "Good", "Best" and a size cover what people want from it |
 | Turning a JPG without making it anew | It would be a note that says "turned", which some websites ignore. At "Best quality" nobody sees the difference |
-| Bringing back a file's own format after the list got another one | What is chosen for the list is for all of them, or a list would hide exceptions |
 | Asking which list a late file belongs to | It joins the work if its list is being converted, and else waits for the next "Convert", which the list says |
 | Saying each time that nothing is enlarged | The size in pixels that comes out is shown before converting |
 | A quality choice in the window that compares | It shows what is chosen in the list. Two places for one choice would disagree |
 | Finding a button or a setting that does not exist by its name ("delete", "threads") | The search is for settings, and there are none for these |
-| A word when the format of the whole list replaces that of one file | The row shows the new format at once |
 | Opening the settings during a conversion | The buttons there are "Pause" and "Cancel". A settings window that is open already works, and changes the next conversion |
+| The date and place of a video in a picture taken from it | A picture from the middle of it has another time. The file keeps the name of the video |
+| The new name in each row before converting | The list says the first ones, and what is taken. The row says it afterwards |
 | Exact size of long videos before converting | It would take as long as converting. Three short parts are tried, and it says "about" |
 
 ## Still worse than the best other app
