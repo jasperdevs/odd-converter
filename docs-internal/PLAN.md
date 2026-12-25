@@ -13,13 +13,13 @@ Whoever continues: read this, then `ARCHITECTURE.md`. The brief of the family is
 
 - [x] Research
 - [x] Skeleton on three systems
-- [ ] Engine: pictures, video and sound, documents, tables, make it fit
-- [ ] Command line
-- [ ] Main window, options, settings, first start, what's new, updates
-- [ ] Right-click menus
-- [ ] Actions: build, test, start, pictures, packages
-- [ ] Logo and name
-- [ ] Website and README
+- [x] Engine: pictures, video and sound, documents, tables, make it fit
+- [x] Command line
+- [x] Main window, options, settings, first start, what's new, updates
+- [x] Right-click menus
+- [x] Actions: build, test, start, pictures, packages
+- [x] Logo and name
+- [x] Website and README
 - [ ] Languages
 - [ ] Review by someone fresh, fixes
 - [ ] Release

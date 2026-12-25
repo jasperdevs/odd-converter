@@ -13,7 +13,7 @@ internal sealed record Preset(string Name, string Note, Func<Options, Options> A
         Best = new("Best quality", "For editing later. The files are larger.", options => options with { Quality = Quality.Best }),
         Fit = new("Fit into a size", "Never larger than the size you type.", options => options, AsksSize: true),
         Everywhere = new("Plays everywhere", "Every phone, TV, browser and program can play it.", options => options),
-        Discord = new("Small enough for Discord", "Under 10 MB, the limit without Nitro.", options => options with { MaxBytes = 10_000_000 }),
+        Discord = new("Small enough for Discord", "Under 10 MB, so it can be sent without Nitro.", options => options with { MaxBytes = 10_000_000 }),
         AsIs = new("Keep as it is", "Only the file around it changes. Takes seconds and loses nothing, but not everything can play it.", options => options with { Goal = VideoGoal.KeepAsIs }),
         Same = new("Same quality", "Nothing gets lost.", options => options);
 

@@ -1,0 +1,37 @@
+name: Bug report
+description: Something in OddConverter does not work
+labels: [bug]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What went wrong?
+      placeholder: I dropped a video, and...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      description: Which format, what it should become, and which options. If you can share the file, or a small one that does the same, that helps most.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of OddConverter
+      description: It is at the bottom of the settings.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: Windows 11, macOS 26 on Apple silicon, Fedora 43 with GNOME
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log or screenshots
+      description: Take out names of files that you want to keep to yourself.

@@ -123,4 +123,4 @@ if (Test-Path (Join-Path $data 'logs')) {
     Copy-Item (Join-Path $data 'logs') (Join-Path $Pictures 'logs') -Recurse
     Get-ChildItem (Join-Path $data 'logs') | Get-Content | Select-String 'ERROR|WARN' | ForEach-Object { $_.Line }
 }
-if ($script:failed) { exit 1 }
+exit $(if ($script:failed) { 1 } else { 0 }) # not that of the last program, which was meant to say no

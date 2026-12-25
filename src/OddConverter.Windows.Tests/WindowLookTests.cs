@@ -14,7 +14,7 @@ namespace OddConverter.Windows.Tests;
 
 public class WindowLookTests
 {
-    private static readonly Lazy<Dispatcher> Windows = new(() =>
+    internal static readonly Lazy<Dispatcher> Windows = new(() =>
     {
         // Never the settings and the log of the person whose computer this is.
         AppPaths.Override = Directory.CreateTempSubdirectory("oddconverter-look-").FullName;
@@ -66,35 +66,43 @@ public class WindowLookTests
 
     private static void Show(string name, bool dark)
     {
-        // What Windows is set to does not matter here.
-        typeof(Theme).GetProperty(nameof(Theme.IsDark))!.SetValue(null, dark);
-        Theme.ApplyTo(Application.Current.Resources);
-        typeof(App).GetMethod("ApplyFluentControlTheme", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, null);
+        SetTheme(dark);
         var window = Scenes.Open(name, WaitFor);
         WaitFor(() => window.IsLoaded);
         Pump(300);
         if (Environment.GetEnvironmentVariable("ODDCONVERTER_TEST_PICTURES") is { Length: > 0 } folder)
-        {
-            Directory.CreateDirectory(folder);
-            var root = (FrameworkElement)VisualTreeHelper.GetChild(window, 0);
-            const double scale = 1.5;
-            var picture = new RenderTargetBitmap((int)Math.Ceiling(window.ActualWidth * scale), (int)Math.Ceiling(window.ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
-            var paper = new DrawingVisual();
-            using (var pen = paper.RenderOpen())
-                pen.DrawRectangle(window.Background, null, new Rect(0, 0, window.ActualWidth, window.ActualHeight));
-            picture.Render(paper);
-            picture.Render(root);
-            var file = new PngBitmapEncoder { Frames = { BitmapFrame.Create(picture) } };
-            using var stream = File.Create(Path.Combine(folder, $"windows-{(dark ? "dark" : "light")}-{name}.png"));
-            file.Save(stream);
-        }
-
+            Save(window, Path.Combine(folder, $"windows-{(dark ? "dark" : "light")}-{name}.png"), 1.5);
         Assert.True(window.IsVisible);
         window.Close();
         Pump(20);
     }
 
-    private static void WaitFor(Func<bool> done)
+    /// <summary>What Windows is set to does not matter here.</summary>
+    internal static void SetTheme(bool dark)
+    {
+        typeof(Theme).GetProperty(nameof(Theme.IsDark))!.SetValue(null, dark);
+        Theme.ApplyTo(Application.Current.Resources);
+        typeof(App).GetMethod("ApplyFluentControlTheme", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, null);
+    }
+
+    internal static void Save(Window window, string path, double scale) =>
+        Save((FrameworkElement)VisualTreeHelper.GetChild(window, 0), window.Background, new Size(window.ActualWidth, window.ActualHeight), path, scale);
+
+    internal static void Save(FrameworkElement what, Brush? paper, Size size, string path, double scale)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var picture = new RenderTargetBitmap((int)Math.Ceiling(size.Width * scale), (int)Math.Ceiling(size.Height * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        var behind = new DrawingVisual();
+        using (var pen = behind.RenderOpen())
+            pen.DrawRectangle(paper, null, new Rect(size));
+        picture.Render(behind);
+        picture.Render(what);
+        var file = new PngBitmapEncoder { Frames = { BitmapFrame.Create(picture) } };
+        using var stream = File.Create(path);
+        file.Save(stream);
+    }
+
+    internal static void WaitFor(Func<bool> done)
     {
         for (var until = DateTime.UtcNow.AddSeconds(60); !done();)
         {
@@ -104,7 +112,7 @@ public class WindowLookTests
         }
     }
 
-    private static void Pump(int milliseconds)
+    internal static void Pump(int milliseconds)
     {
         var frame = new DispatcherFrame();
         var timer = new DispatcherTimer(TimeSpan.FromMilliseconds(milliseconds), DispatcherPriority.Background, (_, _) => frame.Continue = false, Dispatcher.CurrentDispatcher);

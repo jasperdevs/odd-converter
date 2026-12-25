@@ -1,0 +1,56 @@
+name: Release
+
+# Pushing a tag like v1.0.0 makes a release: all tests, then all packages, each tried out on its own system, then the release itself.
+# The number has to be the one in Directory.Build.props, and docs/CHANGELOG.md has to say what changed.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  number:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag is the version
+        run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -1)
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "::error::The tag is $GITHUB_REF_NAME, but Directory.Build.props says $version."; exit 1; }
+
+  tests:
+    needs: number
+    uses: ./.github/workflows/build.yml
+
+  packages:
+    needs: number
+    uses: ./.github/workflows/package.yml
+
+  release:
+    needs: [tests, packages]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Package-*
+          path: files
+          merge-multiple: true
+      - name: Nothing is missing
+        run: |
+          ls -l files
+          for file in Setup-x64.exe Setup-arm64.exe Portable-x64.zip Portable-arm64.zip Mac-arm64.dmg Mac-x64.dmg Linux-x64.AppImage Linux-arm64.AppImage; do
+            test -s "files/App-OddConverter-$file"
+          done
+          for rid in win-x64 win-arm64 osx-arm64 osx-x64 linux-x64 linux-arm64; do test -s "files/releases.$rid.json"; done
+          test "$(ls files/*-full.nupkg | wc -l)" = 6
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          { echo "## What's new"; echo; cat docs/CHANGELOG.md; } > body.md
+          (cd files && sha256sum App-* ) > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" files/App-* files/*.nupkg files/releases.*.json SHA256SUMS.txt --title "OddConverter ${GITHUB_REF_NAME#v}" --notes-file body.md --verify-tag

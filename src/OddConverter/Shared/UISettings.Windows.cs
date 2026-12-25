@@ -22,8 +22,13 @@ namespace Windows.UI.ViewManagement
     {
         private const string Name = "Windows.UI.ViewManagement.UISettings";
 
+        /// <summary>For pictures of the app, which should not depend on whose computer makes them.</summary>
+        internal static Func<UIColorType, Color>? Instead { get; set; }
+
         public Color GetColorValue(UIColorType type)
         {
+            if (Instead is not null)
+                return Instead(type);
             Marshal.ThrowExceptionForHR(WindowsCreateString(Name, Name.Length, out var name));
             void* settings = null, colors = null;
             try

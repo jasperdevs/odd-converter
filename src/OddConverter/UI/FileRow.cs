@@ -77,7 +77,7 @@ internal sealed class FileRow
         {
             State.Working => $"{(int)(_shownProgress * 100)}%",
             State.Done when job!.Files.Count > 1 => Parts.T("{0} files", job.Files.Count),
-            State.Done when job!.ResultSize > 0 => $"{ByteSize.Show(_item.Source.Size)} → {ByteSize.Show(job.ResultSize)}",
+            State.Done when job is { ResultSize: > 0, IsPageOfOnePdf: false } => $"{ByteSize.Show(_item.Source.Size)} → {ByteSize.Show(job.ResultSize)}",
             _ => ByteSize.Show(_item.Source.Size),
         };
         if (_progress is not null)

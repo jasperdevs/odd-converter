@@ -34,7 +34,7 @@ public sealed class Job(Source source, Format target, Options options)
     /// <summary>For pictures of the window: as if it was this far.</summary>
     internal void Pretend(double progress) => (Progress, State) = (progress, progress >= 1 ? State.Done : progress > 0 ? State.Working : State.Waiting);
 
-    internal bool IsPageOfOnePdf => Source.Format.Kind == Kind.Picture && Target == Formats.Pdf && Options.OnePdf;
+    public bool IsPageOfOnePdf => Source.Format.Kind == Kind.Picture && Target == Formats.Pdf && Options.OnePdf;
 
     /// <summary>Whether FFmpeg does this one.</summary>
     public bool NeedsFfmpeg => Source.Format.Kind is Kind.Video or Kind.Sound or Kind.Subtitles || Target.Kind is Kind.Video || Source is { IsAnimated: true, Format.Id: "png" } && Target.Kind == Kind.Picture && Target != Formats.Png && Target != Formats.Jpg;

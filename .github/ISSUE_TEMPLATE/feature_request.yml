@@ -1,0 +1,11 @@
+name: Idea
+description: Something OddConverter should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to do?
+      placeholder: I have files in..., and I need...
+    validations:
+      required: true

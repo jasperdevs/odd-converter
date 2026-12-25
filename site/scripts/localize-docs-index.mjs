@@ -1,0 +1,231 @@
+// Gives every page in every language its own address, like /de/downloads/, with its own title and description, so links
+// and search results open there. Also writes the text of the page into it, because search engines and AI
+// assistants often do not run the script that draws the page, and 404.html, llms.txt, robots.txt and sitemap.xml.
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import where from "../src/site.json" with { type: "json" };
+import { checkPosts, dateText, questionsIn, readPosts } from "./blog.mjs";
+
+const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+const docsDir = path.resolve(scriptDir, "../dist");
+const i18nDir = path.resolve(scriptDir, "../src/i18n");
+const { origin, base } = where;
+const site = origin + base;
+const rightToLeft = ["ar", "he"];
+
+const readJson = async (file) => JSON.parse(await readFile(path.join(i18nDir, file), "utf8"));
+const en = await readJson("en.json");
+const languages = await readJson("languages.json");
+const strings = { en };
+for (const { code } of languages) {
+  if (code !== "en") strings[code] = await readJson(`locales/${code}.json`);
+}
+
+const { apps, rows } = JSON.parse(await readFile(path.resolve(scriptDir, "../src/data/comparison.json"), "utf8"));
+const repo = "https://github.com/jasperdevs/odd-converter";
+const posts = await readPosts();
+await checkPosts(posts);
+const newest = `${repo}/releases/latest/download/App-OddConverter-`;
+const escape = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** What the home page says, in the order it says it. */
+function contents(s) {
+  const pairs = (keys, first, second) => keys.map((key) => [s[key + first], s[key + second]]);
+  const keysOf = (start, end) => Object.keys(en).filter((key) => key.startsWith(start) && key.endsWith(end)).map((key) => key.slice(0, -end.length));
+  return {
+    features: pairs(keysOf("f.", ".t"), ".t", ".d"),
+    facts: pairs(keysOf("fact.", ".t"), ".t", ".d"),
+    questions: pairs(keysOf("q.", ".q"), ".q", ".a"),
+    comparison: rows.map(([feature, ...cells]) => [s[feature], ...cells.map(([mark, note]) => [mark && s[`c.${mark}`], note && (s[note] ?? note)].filter(Boolean).join(": "))]),
+  };
+}
+
+function asHtml(s) {
+  const { features, facts, questions, comparison } = contents(s);
+  const list = (items) => `<dl>${items.map(([a, b]) => `<dt>${escape(a)}</dt><dd>${escape(b)}</dd>`).join("")}</dl>`;
+  const row = (cells, tag) => `<tr>${cells.map((cell) => `<${tag}>${escape(cell)}</${tag}>`).join("")}</tr>`;
+  return `<h1>OddConverter: ${escape(s["home.tagline"])}</h1><p>${escape(s["home.desc"])}</p>`
+    + `<p><a href="${released ? `${repo}/releases/latest` : site + "downloads/"}">${escape(s[released ? "home.download" : "home.soon"])}</a> <a href="${repo}">GitHub</a></p>`
+    + `<h2>${escape(s["home.everything"])}</h2>${list(features)}<h2>${escape(s["home.good"])}</h2>${list(facts)}`
+    + `<h2>${escape(s["home.compare"])}</h2><table>${row(["", ...apps], "th")}${comparison.map((cells) => row(cells, "td")).join("")}</table><p>${escape(s["home.compareNote"])} ${escape(s["home.compareSizes"])}</p>`
+    + `<h2>${escape(s["home.questions"])}</h2>${list(questions)}`;
+}
+
+const releases = JSON.parse(await readFile(path.resolve(scriptDir, "../src/data/releases.json"), "utf8"));
+/** Nothing until there is a first version. Nothing here may promise a download before that. */
+const released = releases[0];
+const numbers = JSON.parse(await readFile(path.resolve(scriptDir, "../src/data/numbers.json"), "utf8"));
+
+/** Every page: its address, and what it says in a language. */
+const paragraphs = (texts) => texts.map((text) => `<p>${escape(text.replace(/[[\]]/g, ""))}</p>`).join("");
+const pages = [
+  { path: "", title: (s) => s["meta.title"], about: (s) => s["meta.desc"], text: asHtml },
+  {
+    path: "downloads/", title: (s) => `${s["nav.downloads"]} - OddConverter`, about: (s) => `${s["dl.intro"]} ${s["meta.desc"]}`,
+    text: (s) => `<h1>${escape(s["nav.downloads"])}</h1>${paragraphs([s["dl.windows"], s["dl.dotnet"], s["dl.windowsWarning"], s["dl.mac"], s["dl.macWarning"], s["dl.linux"]])}${released ? `<ul>${released.assets.map(({ name, browser_download_url }) => `<li><a href="${browser_download_url}">${name}</a></li>`).join("")}</ul>` : paragraphs([s["dl.soon"]])}`,
+  },
+  {
+    path: "donate/", title: (s) => `${s["nav.donate"]} - OddConverter`, about: (s) => s["dn.intro"],
+    text: (s) => `<h1>${escape(s["nav.donate"])}</h1>${paragraphs([s["dn.intro"], s["dn.kofi.d"], s["dn.paypal.d"], s["dn.star.d"]])}`,
+  },
+  {
+    path: "privacy/", title: (s) => `${s["foot.privacy"]} - OddConverter`, about: (s) => s["pv.intro"],
+    text: (s) => `<h1>${escape(s["foot.privacy"])}</h1>${paragraphs([s["pv.intro"]])}`
+      + Object.keys(en).filter((key) => /^pv\.\w+\./.test(key)).map((key) => key.endsWith(".t") ? `<h2>${escape(s[key])}</h2>` : paragraphs([s[key]])).join(""),
+  },
+];
+
+// English is at / and not at /en/ too, or search engines see the same page twice and split what they know about it.
+const address = (code, page) => `${site}${code === "en" ? "" : `${code.toLowerCase()}/`}${page}`;
+
+/** What the app is, in a form that search engines read. */
+function structured(code) {
+  const s = strings[code];
+  const { features, questions } = contents(s);
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      { "@type": "WebSite", "@id": `${site}#website`, name: "OddConverter", url: site, inLanguage: languages.map((language) => language.code) },
+      {
+        "@type": "SoftwareApplication", "@id": `${site}#app`, name: "OddConverter", url: address(code, ""), inLanguage: code, description: s["meta.desc"],
+        applicationCategory: "UtilitiesApplication", operatingSystem: "Windows 10, Windows 11, macOS 13, Linux",
+        ...(released && { softwareVersion: released.tag_name.replace(/^v/, ""), datePublished: released.published_at.slice(0, 10), releaseNotes: released.html_url, downloadUrl: `${site}downloads/` }),
+        license: "https://www.gnu.org/licenses/gpl-3.0.html",
+        isAccessibleForFree: true, offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+        image: `${site}assets/site/icon-512.png`, screenshot: ["pictures", "fit", "folders"].map((name) => `${site}assets/site/${name}-still.webp`),
+        featureList: features.map(([name]) => name), sameAs: [repo], author: { "@type": "Person", name: "jasperdevs", url: "https://github.com/jasperdevs" },
+        ...(released && { interactionStatistic: { "@type": "InteractionCounter", interactionType: "https://schema.org/DownloadAction", userInteractionCount: numbers.downloads } }),
+      },
+      { "@type": "FAQPage", "@id": `${address(code, "")}#questions`, inLanguage: code, mainEntity: questions.map(([name, text]) => ({ "@type": "Question", name, acceptedAnswer: { "@type": "Answer", text } })) },
+    ],
+  };
+}
+
+const indexPath = path.join(docsDir, "index.html");
+const html = (await readFile(indexPath, "utf8")).replace(/\r\n/g, "\n");
+const swap = (text, from, to) => {
+  if (!text.includes(from)) throw new Error(`The page has no ${from}`);
+  return text.replaceAll(from, () => to);
+};
+const root = '<div id="root"></div>';
+const canonical = `<link rel="canonical" href="${site}" />`;
+const openGraphUrl = `<meta property="og:url" content="${site}" />`;
+const attribute = (text) => escape(text).replace(/"/g, "&quot;");
+
+// The files of the font and of the language are asked for right away, not after the script has found out it needs them.
+const built = await readdir(path.join(docsDir, "assets"));
+const font = built.find((name) => /^onest-latin-wght-normal-.*\.woff2$/.test(name));
+const systemFont = /const systemFont = \[([^\]]*)\]/.exec(await readFile(path.join(i18nDir, "index.ts"), "utf8"))[1];
+function early(code) {
+  const words = built.find((name) => name.startsWith(`${code}-`) && /^-[\w-]{8}\.js$/.test(name.slice(code.length)));
+  if (code !== "en" && !words) throw new Error(`The site has no file for ${code}`);
+  return [
+    systemFont.includes(`"${code}"`) || !font ? "" : `<link rel="preload" href="${base}assets/${font}" as="font" type="font/woff2" crossorigin />`,
+    words ? `<link rel="modulepreload" crossorigin href="${base}assets/${words}" />` : "",
+  ].filter(Boolean);
+}
+
+function write(code, { path: page, title, about, text }) {
+  const s = strings[code];
+  const alternates = [
+    `<link rel="alternate" hreflang="x-default" href="${address("en", page)}" />`,
+    ...languages.map((language) => `<link rel="alternate" hreflang="${language.code}" href="${address(language.code, page)}" />`),
+  ];
+  let out = swap(html, '<html lang="en">', `<html lang="${code}"${rightToLeft.includes(code) ? ' dir="rtl"' : ""}>`);
+  out = swap(out, canonical, [`<link rel="canonical" href="${address(code, page)}" />`, ...alternates, ...early(code)].join("\n    "));
+  out = swap(out, openGraphUrl, `<meta property="og:url" content="${address(code, page)}" />`);
+  out = swap(out, en["meta.title"], attribute(title(s)));
+  out = swap(out, en["meta.desc"], attribute(about(s)));
+  out = swap(out, "</head>", `${page ? "" : `  <script type="application/ld+json">${JSON.stringify(structured(code)).replace(/</g, "\\u003c")}</script>\n  `}</head>`);
+  return swap(out, root, `${root}\n    <noscript>${text(s)}</noscript>`);
+}
+
+const save = async (folder, text) => {
+  await mkdir(path.join(docsDir, folder), { recursive: true });
+  await writeFile(path.join(docsDir, folder, "index.html"), text);
+};
+for (const page of pages) {
+  await save(page.path, write("en", page));
+  for (const { code } of languages) await save(`${code.toLowerCase()}/${page.path}`, write(code, page));
+}
+
+// The blog is only in English. Its text is in the page itself, where it can be read before the script has drawn the rest.
+const blogAbout = "Guides and comparisons about converting files on Windows, Mac, and Linux.";
+const card = ({ about }) => `<article class="post-card"><img src="${base}assets/site/${about.picture}-still.webp" alt="" width="1200" height="800" loading="lazy" /><div><p class="kind">${about.group}</p><h2><a href="${base}blog/${about.slug}/">${escape(about.title)}</a></h2><p>${escape(about.description)}</p><p class="when">${dateText(about.updated)}</p></div></article>`;
+function writeEnglish(page, title, about, structure, body) {
+  let out = swap(html, canonical, [`<link rel="canonical" href="${site}${page}" />`, `<link rel="alternate" type="application/rss+xml" title="OddConverter" href="${site}blog/feed.xml" />`, ...early("en")].join("\n    "));
+  out = swap(out, openGraphUrl, `<meta property="og:url" content="${site}${page}" />`);
+  out = swap(out, en["meta.title"], attribute(title));
+  out = swap(out, en["meta.desc"], attribute(about));
+  out = swap(out, "</head>", `  <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@graph": structure }).replace(/</g, "\\u003c")}</script>\n  </head>`);
+  return swap(out, root, `<div id="root"><header class="nav"><div class="wrap"><a class="brand" href="${base}">OddConverter</a></div></header><main>${body}</main></div>`);
+}
+const crumbs = (...parts) => ({ "@type": "BreadcrumbList", itemListElement: parts.map(([name, page], i) => ({ "@type": "ListItem", position: i + 1, name, item: `${site}${page}` })) });
+const publisher = { "@type": "Organization", name: "OddConverter", url: site, logo: `${site}assets/site/icon-512.png` };
+await save("blog", writeEnglish("blog/", "Blog - OddConverter", blogAbout,
+  [{ "@type": "Blog", name: "OddConverter blog", url: `${site}blog/`, description: blogAbout, publisher, blogPost: posts.map(({ about }) => ({ "@type": "BlogPosting", headline: about.title, url: `${site}blog/${about.slug}/`, datePublished: about.date })) }, crumbs(["OddConverter", ""], ["Blog", "blog/"])],
+  `<div class="wrap blog"><header class="blog-header"><h1>Blog</h1><p>${blogAbout}</p></header><div class="posts">${posts.map(card).join("")}</div></div>`));
+for (const { about, html: text } of posts) {
+  const page = `blog/${about.slug}/`, asked = questionsIn(text);
+  await save(`blog/${about.slug}`, writeEnglish(page, `${about.title} - OddConverter`, about.description, [
+    { "@type": "BlogPosting", headline: about.title, description: about.description, url: `${site}${page}`, mainEntityOfPage: `${site}${page}`, datePublished: about.date, dateModified: about.updated, inLanguage: "en", image: `${site}assets/site/${about.picture}-still.webp`, author: publisher, publisher },
+    crumbs(["OddConverter", ""], ["Blog", "blog/"], [about.title, page]),
+    ...(asked.length ? [{ "@type": "FAQPage", mainEntity: asked.map(([name, answer]) => ({ "@type": "Question", name, acceptedAnswer: { "@type": "Answer", text: answer } })) }] : []),
+  ], `<article class="wrap post"><header class="post-header"><p class="kind"><a href="${base}blog/">Blog</a> / ${about.group}</p><h1>${escape(about.title)}</h1><p class="intro">${escape(about.description)}</p><p class="by">OddConverter<span>${dateText(about.updated)}</span><span>${about.minutes} min read</span></p></header><div class="post-text">${text}</div></article>`));
+}
+await writeFile(path.join(docsDir, "blog/feed.xml"), `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>
+<title>OddConverter blog</title><link>${site}blog/</link><description>${blogAbout}</description><language>en</language>
+<atom:link href="${site}blog/feed.xml" rel="self" type="application/rss+xml" />
+${posts.map(({ about }) => `<item><title>${escape(about.title)}</title><link>${site}blog/${about.slug}/</link><guid>${site}blog/${about.slug}/</guid><pubDate>${new Date(`${about.date}T12:00:00Z`).toUTCString()}</pubDate><description>${escape(about.description)}</description></item>`).join("\n")}
+</channel></rss>
+`);
+
+// An address that does not exist: the site itself says so, and search engines leave it out.
+const lost = swap(swap(html, canonical, '<meta name="robots" content="noindex" />'), en["meta.title"], "404 - OddConverter");
+await writeFile(path.join(docsDir, "404.html"), swap(lost, root, `${root}\n    <noscript><p>${escape(en["nf.text"])} <a href="${base}">${escape(en["nf.back"])}</a></p></noscript>`));
+
+const { features, facts, questions, comparison } = contents(en);
+const items = (list) => list.map(([a, b]) => `- **${a}**: ${b}`).join("\n");
+await writeFile(path.join(docsDir, "llms.txt"), `# OddConverter
+
+> OddConverter is a free, open-source file converter for Windows 10 and 11, macOS, and Linux. ${en["home.desc"]} Nothing is uploaded, and there is no account, no ads, and no limit on size or number of files.${released ? "" : " The first version is not out yet."}
+
+- [Website](${site})
+- [Downloads and what changed](${site}downloads/)
+${released ? `- Newest version: [Windows](${newest}Setup-x64.exe), [Mac with Apple silicon](${newest}Mac-arm64.dmg), [Mac with Intel](${newest}Mac-x64.dmg), [Linux](${newest}Linux-x64.AppImage)` : "- There is no download yet"}
+- [Privacy](${site}privacy/)
+- [Blog](${site}blog/)
+- [Source code, GPL-3.0](${repo})
+
+## Features
+
+${items(features)}
+
+## Good to know
+
+${items(facts)}
+
+## Compared with ${apps.slice(1).join(", ")} (December 2026)
+
+| | ${apps.join(" | ")} |
+|${" --- |".repeat(apps.length + 1)}
+${comparison.map((cells) => `| ${cells.join(" | ")} |`).join("\n")}
+
+## Guides and comparisons
+
+${posts.map(({ about }) => `- [${about.title}](${site}blog/${about.slug}/): ${about.description}`).join("\n")}
+
+## Questions
+
+${questions.map(([q, a]) => `### ${q}\n\n${a}`).join("\n\n")}
+`);
+await writeFile(path.join(docsDir, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${site}sitemap.xml\n`);
+await writeFile(path.join(docsDir, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${pages.flatMap((page) => languages.map(({ code }) => address(code, page.path))).map((url) => `  <url><loc>${url}</loc></url>`).join("\n")}
+  <url><loc>${site}blog/</loc></url>
+${posts.map(({ about }) => `  <url><loc>${site}blog/${about.slug}/</loc><lastmod>${about.updated}</lastmod></url>`).join("\n")}
+</urlset>
+`);
