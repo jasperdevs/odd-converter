@@ -116,7 +116,8 @@ Scene 'many' {
     foreach ($i in 1..3000) { [IO.File]::Copy($photos[$i % 3], "$many\Photo $i.heic", $true) }
     Open-App; Start-Sleep 1
     Add-ToApp "$many"; Start-Sleep 5
-    Click 'Convert to' 600; Press '{DOWN}'; Press '{ENTER}' 1500
+    # AVIF is the most work, and starts the most threads.
+    Click 'Convert to' 600; Press '{HOME}'; Press '{DOWN 3}'; Press '{ENTER}' 1500
     foreach ($i in 1..15) { [Hand]::Wheel(-360); Start-Sleep -Milliseconds 60 }
     Click 'Convert' 6000
     # The place of the button is known from "Convert", which was there before. So this is how fast the app itself answers.
