@@ -10,6 +10,7 @@ OddConverter.sln
 ├── src/OddConverter.Tests          the engine, with real files of every kind
 ├── src/OddConverter.Windows.Tests  every window on Windows, in memory
 ├── src/OddConverter.Desktop.Tests  every window as on a Mac and on Linux, in memory
+├── core                            the part of the engine in Rust, and its border to C#
 ├── external/odd-snap               OddSnap, pinned to one commit
 ├── scripts/package                 packages for six systems, and trying them out
 ├── scripts/site                    the films and pictures of the website, made with the real app
@@ -22,6 +23,7 @@ OddConverter.sln
 
 - **Pictures** (`Images`): Magick.NET, and PDFium for PDFs.
 - **Videos and sound** (`Media`): FFmpeg as a separate program. `Probe` reads what is inside. What fits the target is copied, and only the rest is encoded. "Make it fit" works out a bitrate, lowers the resolution when that looks better, and tries again if the result is too large.
+- **Tables** (`Tables`): the Rust engine in `core/engine` reads CSV and writes every table, on all cores. ExcelDataReader reads Excel, and C# hands its sheets over.
 - **FFmpeg** is not in the download. `Ffmpeg` gets it when it is first needed, checks its SHA-256, and keeps it in the app's data folder.
 - **Writing** always goes through `SafeFile`: into a hidden file beside the target, which only gets its name when it is complete. A name that is taken gets a number. Nothing is ever overwritten, and what is left of a crash is cleaned up at the next start.
 

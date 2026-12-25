@@ -1,0 +1,48 @@
+name: Core
+
+# Looks after the Rust engine: its form, known holes and licenses of its libraries, and its border to C#.
+# The tests on all six systems are in build.yml.
+on:
+  push:
+    branches: [main]
+    paths: ['core/**', '.github/workflows/core.yml']
+  pull_request:
+    paths: ['core/**', '.github/workflows/core.yml']
+  schedule:
+    - cron: '20 5 * * 1' # New holes in libraries are found without a change here.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RUST: '1.95.0'
+
+defaults:
+  run:
+    shell: bash
+    working-directory: core
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    name: Format, libraries, memory
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get Rust
+        run: |
+          rustup toolchain install "$RUST" --profile minimal -c rustfmt
+          rustup toolchain install nightly --profile minimal -c miri,rust-src
+          rustup default "$RUST"
+      - run: cargo fmt --all --check
+      - name: Known holes and licenses of the libraries
+        run: |
+          get() { curl -sSfL "https://github.com/$1" | tar xz --strip-components=1 -C "$RUNNER_TEMP"; }
+          get rustsec/rustsec/releases/download/cargo-audit%2Fv0.22.0/cargo-audit-x86_64-unknown-linux-gnu-v0.22.0.tgz
+          get EmbarkStudios/cargo-deny/releases/download/0.18.9/cargo-deny-0.18.9-x86_64-unknown-linux-musl.tar.gz
+          "$RUNNER_TEMP/cargo-audit" audit --deny warnings
+          "$RUNNER_TEMP/cargo-deny" check licenses sources
+      # Miri runs the tests of the border in a slow machine that notices every wrong use of memory.
+      - name: Memory at the border
+        run: cargo +nightly miri test -p odd-border

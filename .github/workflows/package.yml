@@ -6,10 +6,13 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['scripts/package/**', '.github/workflows/package.yml']
+    paths: ['core/**', 'scripts/package/**', '.github/workflows/package.yml']
 
 permissions:
   contents: read
+
+env:
+  RUST: '1.95.0'
 
 jobs:
   package:
@@ -35,6 +38,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '9.0.x'
+
+      - name: Get Rust
+        shell: bash
+        run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
 
       - name: Build packages
         shell: bash

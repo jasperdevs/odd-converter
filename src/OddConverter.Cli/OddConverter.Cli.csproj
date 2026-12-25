@@ -25,4 +25,6 @@
     <Delete Files="$(PublishDir)oddconverter-cli.exe" />
   </Target>
 
+  <Import Project="..\..\core\csharp\Native.targets" />
+
 </Project>

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text;
+using System.Text.Unicode;
 using Markdig;
 
 namespace OddConverter.Engine;
@@ -11,21 +12,30 @@ internal static class Texts
     static Texts() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
     /// <param name="note">When the letters may be wrong.</param>
-    public static string Read(string path, out Message? note)
+    public static string Read(string path, out Message? note) => Decode(Bytes(path), out note);
+
+    /// <summary>The same, without a string in between when the file has the usual letters already.</summary>
+    public static ReadOnlyMemory<byte> ReadUtf8(string path, out Message? note)
     {
-        byte[] bytes;
+        note = null;
+        var bytes = Bytes(path);
+        int mark = bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble) ? 3 : 0;
+        return TwoBytes(bytes) is null && Utf8.IsValid(bytes) ? bytes.AsMemory(mark) : Encoding.UTF8.GetBytes(Decode(bytes, out note));
+    }
+
+    private static byte[] Bytes(string path)
+    {
         try
         {
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            bytes = new byte[file.Length];
+            var bytes = new byte[file.Length];
             file.ReadExactly(bytes);
+            return bytes;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             throw new ConversionException(Problems.Explain(ex), ex);
         }
-
-        return Decode(bytes, out note);
     }
 
     internal static string Decode(byte[] bytes, out Message? note)

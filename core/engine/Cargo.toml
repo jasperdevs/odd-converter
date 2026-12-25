@@ -1,0 +1,21 @@
+[package]
+name = "odd-engine"
+description = "What OddConverter does itself: tables."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+name = "odd_engine"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+odd-border = { path = "../border" }
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
+crc32fast = "1.5"
+
+[lints]
+workspace = true

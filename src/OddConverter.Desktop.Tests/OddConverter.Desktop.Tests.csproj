@@ -29,4 +29,6 @@
     <Compile Include="$(OddSnap)OddSnap.Desktop.Tests\QuietDesktop.cs" Link="OddSnap\QuietDesktop.cs" />
   </ItemGroup>
 
+  <Import Project="..\..\core\csharp\Native.targets" />
+
 </Project>

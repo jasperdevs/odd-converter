@@ -143,7 +143,11 @@ public sealed class Samples : IDisposable
         Conversion.RunAsync(pages).GetAwaiter().GetResult();
         File.Copy(pages[0].Files.Single(), this["pages.pdf"]);
 
-        string Make(string name, Format target) => Convert(name, target) is { State: State.Done } done ? done.Files.Single() : throw new InvalidOperationException(name);
+        string Make(string name, Format target)
+        {
+            var job = Convert(name, target);
+            return job.State == State.Done ? job.Files.Single() : throw new InvalidOperationException($"{name}: {job.Message}", job.Problem);
+        }
     }
 
     public void Dispose() => Directory.Delete(Folder, recursive: true);

@@ -13,6 +13,7 @@ permissions:
 
 env:
   PYTHONUTF8: 1
+  RUST: '1.95.0'
 
 concurrency:
   group: build-${{ github.ref }}
@@ -43,6 +44,17 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '9.0.x'
+
+      - name: Get Rust
+        shell: bash
+        run: rustup toolchain install "$RUST" --profile minimal -c clippy && rustup default "$RUST"
+
+      - name: The Rust engine
+        shell: bash
+        working-directory: core
+        run: |
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked
 
       - name: Conversions
         run: dotnet test src/OddConverter.Tests ${{ matrix.rid && format('-r {0}', matrix.rid) || '' }} --logger "console;verbosity=normal"
@@ -79,6 +91,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '9.0.x'
+
+      - name: Get Rust
+        shell: bash
+        run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
 
       - name: Texts and translations
         shell: bash

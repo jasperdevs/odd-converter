@@ -7,17 +7,21 @@ on:
       runs:
         description: How often each is measured
         default: '5'
-      only:
-        description: Only these, with commas (start, one-heic, heic, webp, png, video, copy, sound, table)
-        default: ''
+      start:
+        description: Measure the start and the memory too
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
+env:
+  RUST: '1.95.0'
+
 jobs:
   start:
     name: Start and memory
-    if: ${{ !inputs.only }}
+    if: ${{ inputs.start }}
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -27,13 +31,17 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '9.0.x'
+      - name: Get Rust
+        shell: bash
+        run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
       - run: dotnet publish src/OddConverter -c Release -r win-x64 -o ours
       - name: Measure
         env:
           GH_TOKEN: ${{ github.token }}
           ODDCONVERTER_UPDATES: http://127.0.0.1:1
         run: |
-          choco install -y --no-progress handbrake xnconvert | Select-Object -Last 3
+          choco install -y --no-progress dotnet-desktopruntime handbrake xnconvert | Select-Object -Last 8
+          Get-ChildItem 'C:\Program Files*\XnConvert' | Select-Object -ExpandProperty FullName
           gh release download -R jasperdevs/odd-snap -p '*Portable-x64.zip' -O oddsnap.zip
           Expand-Archive oddsnap.zip oddsnap
           $programs = @{ OddConverter = "$PWD\ours\OddConverter.exe" }
@@ -60,9 +68,13 @@ jobs:
           path: start.json
 
   windows:
-    name: Converting
+    name: Converting ${{ matrix.only }}
     runs-on: windows-latest
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        only: ['heic,start,one-heic', 'webp,png', 'video,copy,sound,table']
     defaults:
       run:
         shell: bash
@@ -73,6 +85,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '9.0.x'
+      - name: Get Rust
+        shell: bash
+        run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
       - name: Get the others, in their newest versions
         run: |
           choco install -y --no-progress imagemagick.app handbrake-cli ffmpeg libreoffice-fresh > choco.txt || { tail -50 choco.txt; exit 1; }
@@ -87,8 +102,8 @@ jobs:
           "$exe" ours/../assets/oddconverter-square.png --to webp -o warm > /dev/null
           ffmpeg -v error -f lavfi -i sine -t 1 warm/a.wav && "$exe" warm/a.wav --to mp3 -o warm # gets its FFmpeg
           python scripts/speed/speed.py speed --ours "$(cygpath -w "$PWD/$exe")" --ffmpeg "$(cygpath -w "$(which ffmpeg)")" --magick "$(cygpath -w "$magick")" \
-            --handbrake "$(cygpath -w "$(which HandBrakeCLI)")" --office "C:\Program Files\LibreOffice\program\soffice.com" --runs "${{ inputs.runs }}" --only "${{ inputs.only }}" --json speed.json
+            --handbrake "$(cygpath -w "$(which HandBrakeCLI)")" --office "C:\Program Files\LibreOffice\program\soffice.com" --runs "${{ inputs.runs }}" --only "${{ matrix.only }}" --json speed.json
       - uses: actions/upload-artifact@v4
         with:
-          name: Speed-windows
+          name: Speed-${{ strategy.job-index }}
           path: speed.json

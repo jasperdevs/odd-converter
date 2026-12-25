@@ -306,15 +306,15 @@ public sealed class FileTests(Samples samples)
     }
 
     [Theory]
-    [InlineData("a,b\n1,\"x\ny\"\n", 2, 2)]
-    [InlineData("a\tb\tc\n", 1, 3)]
-    [InlineData("sep=|\na|b\n", 1, 2)]
-    [InlineData("a,b,,\n,,,\n1,2,,\n,,,\n", 3, 2)]
-    [InlineData("one\ntwo", 2, 1)]
-    public void Reads_all_kinds_of_csv(string text, int rows, int columns)
+    [InlineData("a,b\n1,\"x\ny\"\n", "a\tb\r\n1\t\"x\ny\"\r\n")]
+    [InlineData("a;b;c\n", "a\tb\tc\r\n")]
+    [InlineData("sep=|\na|b\n", "a\tb\r\n")]
+    [InlineData("a,b,,\n,,,\n1,2,,\n,,,\n", "a\tb\r\n\t\r\n1\t2\r\n")]
+    [InlineData("one\ntwo", "one\r\ntwo\r\n")]
+    public void Reads_all_kinds_of_csv(string text, string expected)
     {
-        var table = Tables.ParseText(text, null, out _);
-        Assert.Equal((rows, columns), (table.Count, table[0].Length));
+        File.WriteAllText(samples["kinds.csv"], text);
+        Assert.Equal(expected, File.ReadAllText(samples.Convert("kinds.csv", Formats.Tsv).Files[0]));
     }
 
     [Fact]

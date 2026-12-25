@@ -27,4 +27,6 @@
     <Using Include="System.IO" />
   </ItemGroup>
 
+  <Import Project="..\..\core\csharp\Native.targets" />
+
 </Project>

@@ -24,4 +24,6 @@
     <ProjectReference Include="..\OddConverter.Engine\OddConverter.Engine.csproj" />
   </ItemGroup>
 
+  <Import Project="..\..\core\csharp\Native.targets" />
+
 </Project>

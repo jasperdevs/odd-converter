@@ -14,6 +14,8 @@ It includes the software below. The `licenses` folder has the longer license tex
 | [ImageMagick](https://imagemagick.org) and the libraries in it, such as libheif, libde265, LibRaw, libjxl, libwebp, aom, librsvg and Little CMS | See [licenses/Magick.NET.txt](licenses/Magick.NET.txt) | ImageMagick License, LGPL-3.0, LGPL-2.1, BSD and others |
 | [PDFium](https://pdfium.googlesource.com/pdfium/), built by [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) | The PDFium Authors, Benoit Blanchon | Apache-2.0, BSD, MIT and others, see [licenses/PDFium.txt](licenses/PDFium.txt) |
 | [ExcelDataReader](https://github.com/ExcelDataReader/ExcelDataReader) | ExcelDataReader contributors | MIT |
+| [Rust](https://www.rust-lang.org) and its standard library, [flate2](https://github.com/rust-lang/flate2-rs), [crc32fast](https://github.com/srijs/rust-crc32fast), [cfg-if](https://github.com/rust-lang/cfg-if) | The Rust Project and contributors, Sam Rijs, Alex Crichton | MIT |
+| [zlib-rs](https://github.com/trifectatechfoundation/zlib-rs) | Trifecta Tech Foundation and contributors | Zlib, below |
 | [YamlDotNet](https://github.com/aaubry/YamlDotNet) | Antoine Aubry and contributors | MIT |
 | [Tomlyn](https://github.com/xoofx/Tomlyn), [Markdig](https://github.com/xoofx/markdig) | Alexandre Mutel | BSD-2-Clause |
 | [Velopack](https://github.com/velopack/velopack) | Velopack Ltd. | MIT |
@@ -47,6 +49,18 @@ Permission is hereby granted, free of charge, to any person obtaining a copy of 
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## Zlib License
+
+zlib-rs is (C) 2024 Trifecta Tech Foundation.
+
+This software is provided 'as-is', without any express or implied warranty. In no event will the authors be held liable for any damages arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose, including commercial applications, and to alter it and redistribute it freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
 
 ## BSD 2-Clause License
 

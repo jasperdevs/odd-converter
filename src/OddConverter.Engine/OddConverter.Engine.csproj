@@ -24,6 +24,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\cli\Odd.Commands\Odd.Commands.csproj" />
+    <!-- The way to the Rust engine. Every project that starts also imports core/csharp/Native.targets, which builds it. -->
+    <ProjectReference Include="..\..\core\csharp\Odd.Core\Odd.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>

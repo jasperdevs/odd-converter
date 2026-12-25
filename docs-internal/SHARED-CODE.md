@@ -32,6 +32,10 @@ Where it is different, or where the rules left something open:
 - `scripts/texts/words.py` holds all English texts against `design/words.md`.
 - It is built with .NET 9, like OddSnap. Microsoft ended support for .NET 9 in November 2026, so the family should move to .NET 10 together.
 
+## The Rust engine
+
+`core/` is the start from OddSuite at commit 5d32958, without `walk`, the example, and its tests. `border/`, `csharp/`, and `.cargo/` are changed only there, and copied again. `engine/` is ours: it reads CSV and writes all tables. What it brought is in [SPEED.md](SPEED.md).
+
 ## The command line
 
 `cli/Odd.Commands` is a copy of `cli/Odd.Commands` in OddSuite at commit 5d32958. It is changed only there, and copied again. Our commands are in `src/OddConverter.Engine/Commands`. After changing one, run the tests once with `UPDATE_COMMANDS=1`, which writes `docs/COMMANDS.md`.

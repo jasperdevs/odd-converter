@@ -1,26 +1,30 @@
 using System.Globalization;
-using System.IO.Compression;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using ExcelDataReader;
+using Odd.Core;
 using Tomlyn;
 using Tomlyn.Model;
 using YamlDotNet.Core;
 using YamlDotNet.Core.Events;
 using YamlDotNet.RepresentationModel;
+using Core = Odd.Core.Engine;
 
 namespace OddConverter.Engine;
 
-/// <summary>Converts Excel, CSV and TSV tables, and JSON, YAML and TOML data. Values stay what they are: 007 does not become 7.</summary>
+/// <summary>
+/// Converts Excel, CSV and TSV tables, and JSON, YAML and TOML data. Values stay what they are: 007 does not become 7.
+/// Reading CSV and writing every table is the work of the Rust engine, in core/engine.
+/// </summary>
 internal static partial class Tables
 {
     /// <param name="Rows">Text, a number, true or false, a date, or nothing.</param>
     internal sealed record Sheet(string Name, List<object?[]> Rows);
 
-    private static readonly JsonSerializerOptions Readable = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    private static readonly JsonSerializerOptions Readable = new() { WriteIndented = true, NewLine = "\n", Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private static readonly JsonDocumentOptions Forgiving = new() { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip, MaxDepth = 256 };
 
     public static (string[] Files, Message? Note) Convert(Source source, Format target, Options options, CancellationToken stop)
@@ -30,34 +34,17 @@ internal static partial class Tables
         if (source.Format.Kind == Kind.Data && target.Kind == Kind.Data)
             return ([Images.Save(ToText(ReadData(source, out note), target, ref note), source, target, options, stop)], note);
 
-        List<Sheet> sheets;
-        if (source.Format.Kind == Kind.Data)
+        if (source.Format == Formats.Csv || source.Format == Formats.Tsv)
         {
-            sheets = [FromJson(ReadData(source, out note), name)];
-        }
-        else if (source.Format == Formats.Csv || source.Format == Formats.Tsv)
-        {
-            sheets = [new Sheet(name, ParseText(Texts.Read(source.Path, out note), source.Format == Formats.Tsv ? '\t' : null, out bool isOpen))];
-            if (isOpen)
-                note = new("A quotation mark is never closed, so the rest of the table became one cell.") { IsLoss = true };
-        }
-        else
-        {
-            sheets = ReadExcel(source);
+            var text = Texts.ReadUtf8(source.Path, out note);
+            var ask = Question(target).Yes(true).Text(name).Text(source.Format == Formats.Tsv ? "\t" : "").Bytes(text.Span);
+            return ([Images.Save(Make(ask, ref note, stop), source, target, options, stop)], note);
         }
 
+        List<Sheet> sheets = source.Format.Kind == Kind.Data ? [FromJson(ReadData(source, out note), name)] : ReadExcel(source);
         sheets = [.. sheets.Where(sheet => sheet.Rows.Count > 0)];
-        if (sheets.Count == 0)
-            throw new ConversionException("The table is empty.");
-        if (target == Formats.Xlsx)
-        {
-            if (sheets.Any(sheet => sheet.Rows.Any(row => row.Any(cell => cell is string text && text.Length > ExcelWriter.MostLetters))))
-                note ??= new("Excel can't hold very long text in one cell, so some of it was cut.") { IsLoss = true };
-            return ([Images.Save(ExcelWriter.Write(sheets), source, target, options, stop)], note);
-        }
-
-        if (sheets.Count == 1)
-            return ([Images.Save(ToBytes(sheets[0], target), source, target, options, stop)], note);
+        if (target == Formats.Xlsx || sheets.Count < 2)
+            return ([Images.Save(Make(Question(target).Yes(false).List(sheets, Write), ref note, stop), source, target, options, stop)], note);
 
         using var all = new SafeFile(Conversion.FolderOf(source, options), "");
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -67,7 +54,7 @@ internal static partial class Tables
             string unique = clean.Length == 0 ? "Sheet" : clean;
             for (int i = 2; !used.Add(unique); i++)
                 unique = $"{clean} ({i})";
-            var bytes = ToBytes(sheet, target);
+            var bytes = Make(Question(target).Yes(false).List([sheet], Write), ref note, stop);
             Images.CheckSize(bytes.Length, options);
             File.WriteAllBytes(Path.Combine(all.Path, unique + target.Extension), bytes);
         }
@@ -76,29 +63,38 @@ internal static partial class Tables
         return ([.. Directory.GetFiles(kept).Order(StringComparer.Ordinal)], new("{0} sheets, in a folder.", sheets.Count));
     }
 
-    private static byte[] ToBytes(Sheet sheet, Format target)
+    private static Ask Question(Format target) => new Ask().Number(target == Formats.Xlsx ? 0 : target == Formats.Json ? 1 : target == Formats.Csv ? 2 : 3);
+
+    /// <summary>Has the engine write the file. The function is <c>table</c> in core/engine/src/lib.rs.</summary>
+    private static byte[] Make(Ask ask, ref Message? note, CancellationToken stop)
     {
-        if (target == Formats.Json)
-            return new UTF8Encoding(false).GetBytes(ToJson(sheet).ToJsonString(Readable) + "\n");
-        char between = target == Formats.Tsv ? '\t' : ',';
-        var text = new StringBuilder();
-        foreach (var row in sheet.Rows)
+        var (rows, isOpen, isCut, isTooLarge, file) = Core.RunAsync("table", ask, (ref Answer answer) => (answer.Number(), answer.Yes(), answer.Yes(), answer.Yes(), answer.Bytes().ToArray()), cancel: stop).GetAwaiter().GetResult();
+        if (rows == 0)
+            throw new ConversionException("The table is empty.");
+        if (isTooLarge)
+            throw new ConversionException("The table is too large for Excel.");
+        if (isOpen)
+            note = new("A quotation mark is never closed, so the rest of the table became one cell.") { IsLoss = true };
+        else if (isCut)
+            note ??= new("Excel can't hold very long text in one cell, so some of it was cut.") { IsLoss = true };
+        return file;
+    }
+
+    private static void Write(Ask ask, Sheet sheet) => ask.Text(sheet.Name).List(sheet.Rows, (_, row) => ask.List(row, Write));
+
+    /// <summary>The number before each value says what it is. See <c>Sheet::ask</c> in core/engine/src/sheet.rs.</summary>
+    private static void Write(Ask ask, object? value)
+    {
+        string written = Written(value);
+        _ = value switch
         {
-            for (int i = 0; i < row.Length; i++)
-            {
-                if (i > 0)
-                    text.Append(between);
-                string value = Written(row[i]);
-                bool quote = value.AsSpan().IndexOfAny([between, '"', '\n', '\r']) >= 0 || value.Length > 0 && (value[0] == ' ' || value[^1] == ' ');
-                text.Append(quote ? $"\"{value.Replace("\"", "\"\"", StringComparison.Ordinal)}\"" : value);
-            }
-
-            text.Append("\r\n");
-        }
-
-        string all = text.ToString();
-        // Excel takes a CSV for old Windows text unless it starts with this mark. Where it makes no difference, it is left out.
-        return new UTF8Encoding(!Ascii.IsValid(all)) is var utf && utf.Preamble.Length > 0 ? [.. utf.Preamble, .. utf.GetBytes(all)] : utf.GetBytes(all);
+            null => ask.Count(0),
+            string => ask.Count(1).Text(written),
+            bool yes => ask.Count(3).Yes(yes),
+            double or decimal or int => ask.Count(4).Text(written).Text(((IFormattable)value).ToString(null, CultureInfo.InvariantCulture)),
+            DateTime { Year: >= 1901 } date => ask.Count(5).Text(written).Text(date.ToOADate().ToString(CultureInfo.InvariantCulture)).Yes(date.TimeOfDay != TimeSpan.Zero),
+            _ => ask.Count(2).Text(written),
+        };
     }
 
     internal static string Written(object? value) => value switch
@@ -176,121 +172,7 @@ internal static partial class Tables
                 rows[i] = [.. rows[i].Take(columns), .. Enumerable.Repeat<object?>(null, Math.Max(0, columns - rows[i].Length))];
     }
 
-    // CSV
-
-    /// <param name="between">Found out when it is null: many countries use a semicolon.</param>
-    /// <param name="isOpen">A quotation mark was never closed.</param>
-    internal static List<object?[]> ParseText(string text, char? between, out bool isOpen)
-    {
-        if (text.StartsWith("sep=", StringComparison.OrdinalIgnoreCase) && text.Length > 5)
-        {
-            between = text[4];
-            text = text[(text.IndexOf('\n') + 1)..];
-        }
-
-        char separator = between ?? FindSeparator(text);
-        var rows = new List<object?[]>();
-        var row = new List<object?>();
-        var value = new StringBuilder();
-        bool quoted = false, wasQuoted = false;
-        for (int i = 0; i <= text.Length; i++)
-        {
-            char letter = i < text.Length ? text[i] : '\n';
-            if (quoted && i < text.Length)
-            {
-                if (letter != '"')
-                    value.Append(letter);
-                else if (i + 1 < text.Length && text[i + 1] == '"')
-                    value.Append(text[++i]);
-                else
-                    quoted = false;
-                continue;
-            }
-
-            if (letter == '"' && value.Length == 0 && !wasQuoted)
-            {
-                quoted = wasQuoted = true;
-            }
-            else if (letter == separator || letter is '\n' or '\r')
-            {
-                row.Add(value.Length == 0 && !wasQuoted ? null : value.ToString());
-                value.Clear();
-                wasQuoted = false;
-                if (letter == separator && i < text.Length)
-                    continue;
-                if (letter == '\r' && i + 1 < text.Length && text[i + 1] == '\n')
-                    i++;
-                if (row.Count > 1 || row[0] is not null)
-                    rows.Add([.. row]);
-                row.Clear();
-            }
-            else
-            {
-                value.Append(letter);
-            }
-        }
-
-        isOpen = quoted;
-        Trim(rows);
-        return rows;
-    }
-
-    private static char FindSeparator(string text)
-    {
-        var counts = new Dictionary<char, int> { [','] = 0, [';'] = 0, ['\t'] = 0, ['|'] = 0 };
-        bool quoted = false;
-        foreach (char letter in text)
-        {
-            if (letter == '"')
-                quoted = !quoted;
-            else if (!quoted && letter is '\n' or '\r')
-                break;
-            else if (!quoted && counts.ContainsKey(letter))
-                counts[letter]++;
-        }
-
-        return counts.MaxBy(pair => pair.Value).Key;
-    }
-
-    /// <summary>Only what comes out just the same again is a number. Phone numbers, zip codes and long card numbers stay text.</summary>
-    internal static object? Meant(object? value)
-    {
-        if (value is not string text)
-            return value;
-        if (text is "true" or "TRUE")
-            return true;
-        if (text is "false" or "FALSE")
-            return false;
-        return PlainNumber().IsMatch(text) && text.Count(char.IsAsciiDigit) <= 15 ? decimal.Parse(text, NumberStyles.Number, CultureInfo.InvariantCulture) : text;
-    }
-
-    [GeneratedRegex(@"^-?(0|[1-9]\d*)(\.\d*[1-9])?$")] private static partial Regex PlainNumber();
-
     // JSON
-
-    private static JsonArray ToJson(Sheet sheet)
-    {
-        var names = new List<string>();
-        for (int i = 0; i < sheet.Rows[0].Length; i++)
-        {
-            string name = Written(sheet.Rows[0][i]), unique = name.Length == 0 ? $"column{i + 1}" : name;
-            for (int number = 2; names.Contains(unique); number++)
-                unique = $"{name}{number}";
-            names.Add(unique);
-        }
-
-        return new JsonArray([.. sheet.Rows.Skip(1).Select(row => new JsonObject(names.Select((name, i) => KeyValuePair.Create(name, ToNode(row[i])))))]);
-    }
-
-    private static JsonNode? ToNode(object? value) => Meant(value) switch
-    {
-        null => null,
-        bool yes => JsonValue.Create(yes),
-        decimal number => JsonValue.Create(number),
-        double number => JsonNode.Parse(Rounded(number) is var text && double.IsFinite(number) ? text : "null"),
-        int number => JsonValue.Create(number),
-        var other => JsonValue.Create(Written(other)),
-    };
 
     private static Sheet FromJson(JsonNode? data, string name)
     {
@@ -551,117 +433,5 @@ internal static partial class Tables
                 note ??= new("TOML can't hold numbers that large, so they became text.") { IsLoss = true };
                 return text;
         }
-    }
-}
-
-/// <summary>Writes an Excel file: a zip with one small XML file for each sheet.</summary>
-internal static class ExcelWriter
-{
-    /// <summary>Excel can't hold more in one cell.</summary>
-    public const int MostLetters = 32_767;
-
-    private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-    private const string Relations = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-
-    public static byte[] Write(IReadOnlyList<Tables.Sheet> sheets)
-    {
-        if (sheets.Any(sheet => sheet.Rows.Count > 1_048_576 || sheet.Rows.Any(row => row.Length > 16_384)))
-            throw new ConversionException("The table is too large for Excel.");
-        using var file = new MemoryStream();
-        using (var zip = new ZipArchive(file, ZipArchiveMode.Create, leaveOpen: true))
-        {
-            Add(zip, "[Content_Types].xml", $"""<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>{string.Concat(sheets.Select((_, i) => $"<Override PartName=\"/xl/worksheets/sheet{i + 1}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"))}</Types>""");
-            Add(zip, "_rels/.rels", $"""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{Relations}/officeDocument" Target="xl/workbook.xml"/></Relationships>""");
-            var names = Names(sheets);
-            Add(zip, "xl/workbook.xml", $"""<workbook xmlns="{Main}" xmlns:r="{Relations}"><sheets>{string.Concat(names.Select((name, i) => $"<sheet name=\"{Safe(name)}\" sheetId=\"{i + 1}\" r:id=\"rId{i + 1}\"/>"))}</sheets></workbook>""");
-            Add(zip, "xl/_rels/workbook.xml.rels", $"""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{string.Concat(sheets.Select((_, i) => $"<Relationship Id=\"rId{i + 1}\" Type=\"{Relations}/worksheet\" Target=\"worksheets/sheet{i + 1}.xml\"/>"))}<Relationship Id="rId{sheets.Count + 1}" Type="{Relations}/styles" Target="styles.xml"/></Relationships>""");
-            // 1 is bold for the first row, 2 a day, 3 a day with a time.
-            Add(zip, "xl/styles.xml", $"""<styleSheet xmlns="{Main}"><numFmts count="2"><numFmt numFmtId="164" formatCode="yyyy\-mm\-dd"/><numFmt numFmtId="165" formatCode="yyyy\-mm\-dd\ hh:mm:ss"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="4"><xf/><xf fontId="1" applyFont="1"/><xf numFmtId="164" applyNumberFormat="1"/><xf numFmtId="165" applyNumberFormat="1"/></cellXfs></styleSheet>""");
-            for (int i = 0; i < sheets.Count; i++)
-            {
-                using var writer = new StreamWriter(zip.CreateEntry($"xl/worksheets/sheet{i + 1}.xml", CompressionLevel.Optimal).Open(), new UTF8Encoding(false));
-                WriteSheet(writer, sheets[i]);
-            }
-        }
-
-        return file.ToArray();
-    }
-
-    private static void WriteSheet(StreamWriter writer, Tables.Sheet sheet)
-    {
-        writer.Write($"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="{Main}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>""");
-        int columns = sheet.Rows.Max(row => row.Length);
-        for (int i = 0; i < columns; i++)
-            writer.Write(string.Create(CultureInfo.InvariantCulture, $"<col min=\"{i + 1}\" max=\"{i + 1}\" width=\"{Math.Clamp(sheet.Rows.Take(200).Max(row => i < row.Length ? Tables.Written(row[i]).Length : 0) + 2, 9, 60)}\" customWidth=\"1\"/>"));
-        writer.Write("</cols><sheetData>");
-        for (int r = 0; r < sheet.Rows.Count; r++)
-        {
-            writer.Write($"<row r=\"{r + 1}\">");
-            for (int c = 0; c < sheet.Rows[r].Length; c++)
-            {
-                string place = $"{Letters(c)}{r + 1}", bold = r == 0 ? " s=\"1\"" : "";
-                switch (Tables.Meant(sheet.Rows[r][c]))
-                {
-                    case null:
-                        break;
-                    case bool yes:
-                        writer.Write($"<c r=\"{place}\"{bold} t=\"b\"><v>{(yes ? 1 : 0)}</v></c>");
-                        break;
-                    case var number when number is double or decimal or int or long:
-                        writer.Write($"<c r=\"{place}\"{bold}><v>{((IFormattable)number).ToString(null, CultureInfo.InvariantCulture)}</v></c>");
-                        break;
-                    case DateTime { Year: >= 1901 } date:
-                        writer.Write($"<c r=\"{place}\" s=\"{(date.TimeOfDay == TimeSpan.Zero ? 2 : 3)}\"><v>{date.ToOADate().ToString(CultureInfo.InvariantCulture)}</v></c>");
-                        break;
-                    case var other:
-                        string text = Tables.Written(other);
-                        writer.Write($"<c r=\"{place}\"{bold} t=\"inlineStr\"><is><t xml:space=\"preserve\">{Safe(text.Length > MostLetters ? text[..MostLetters] : text)}</t></is></c>");
-                        break;
-                }
-            }
-
-            writer.Write("</row>");
-        }
-
-        writer.Write("</sheetData></worksheet>");
-    }
-
-    private static List<string> Names(IReadOnlyList<Tables.Sheet> sheets)
-    {
-        var names = new List<string>();
-        foreach (var sheet in sheets)
-        {
-            string clean = string.Concat(sheet.Name.Where(letter => letter is not ('[' or ']' or ':' or '*' or '?' or '/' or '\\'))).Trim('\'', ' ');
-            clean = clean.Length == 0 ? "Sheet" : clean.Length > 28 ? clean[..28] : clean;
-            string unique = clean;
-            for (int i = 2; names.Contains(unique, StringComparer.OrdinalIgnoreCase); i++)
-                unique = clean + i.ToString(CultureInfo.InvariantCulture);
-            names.Add(unique);
-        }
-
-        return names;
-    }
-
-    private static string Letters(int column) => column < 26 ? ((char)('A' + column)).ToString() : Letters(column / 26 - 1) + (char)('A' + column % 26);
-
-    private static string Safe(string text)
-    {
-        var safe = new StringBuilder(text.Length + 16);
-        for (int i = 0; i < text.Length; i++)
-        {
-            char letter = text[i];
-            if (char.IsHighSurrogate(letter) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
-                safe.Append(letter).Append(text[++i]);
-            else if (System.Xml.XmlConvert.IsXmlChar(letter))
-                safe.Append(letter switch { '&' => "&amp;", '<' => "&lt;", '>' => "&gt;", '"' => "&quot;", '\r' => "&#13;", _ => letter.ToString() });
-        }
-
-        return safe.ToString();
-    }
-
-    private static void Add(ZipArchive zip, string name, string content)
-    {
-        using var writer = new StreamWriter(zip.CreateEntry(name).Open(), new UTF8Encoding(false));
-        writer.Write("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""" + content);
     }
 }
