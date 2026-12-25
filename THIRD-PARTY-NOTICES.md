@@ -19,10 +19,13 @@ It includes the software below. The `licenses` folder has the longer license tex
 | [YamlDotNet](https://github.com/aaubry/YamlDotNet) | Antoine Aubry and contributors | MIT |
 | [Tomlyn](https://github.com/xoofx/Tomlyn), [Markdig](https://github.com/xoofx/markdig) | Alexandre Mutel | BSD-2-Clause |
 | [Velopack](https://github.com/velopack/velopack) | Velopack Ltd. | MIT |
+| The [Rust libraries](https://github.com/velopack/velopack/blob/0.0.1298/Cargo.lock) in Velopack's updater, among them [ureq](https://github.com/algesten/ureq), [rustls](https://github.com/rustls/rustls), [ring](https://github.com/briansmith/ring), [webpki](https://github.com/rustls/webpki), [untrusted](https://github.com/briansmith/untrusted), [image](https://github.com/image-rs/image), [zip](https://github.com/zip-rs/zip2) and [zstd](https://github.com/gyscos/zstd-rs) | Their contributors, Brian Smith, Meta Platforms | MIT, Apache-2.0, ISC and BSD-3-Clause |
 | [NuGet.Versioning](https://github.com/NuGet/NuGet.Client) | Microsoft Corporation | Apache-2.0, the text is in [licenses/Magick.NET.txt](licenses/Magick.NET.txt) |
 | [WPF UI](https://github.com/lepoco/wpfui) (Windows) | Leszek Pomianowski and WPF UI contributors | MIT |
 | [Avalonia](https://github.com/AvaloniaUI/Avalonia) and [MicroCom](https://github.com/kekekeks/MicroCom) (Linux, macOS) | The AvaloniaUI Project, Nikita Tsukanov | MIT |
 | [SkiaSharp](https://github.com/mono/SkiaSharp) with Skia and HarfBuzz (Linux, macOS) | Microsoft Corporation, Google LLC, HarfBuzz contributors | MIT, BSD-3-Clause and others, see [licenses/SkiaSharp.txt](licenses/SkiaSharp.txt) |
+| [AppImage runtime 20251108](https://github.com/AppImage/type2-runtime/tree/20251108), which starts the AppImage (Linux) | probonopd and contributors | MIT |
+| [libfuse](https://github.com/libfuse/libfuse), [squashfuse](https://github.com/vasi/squashfuse), [musl](https://musl.libc.org), [Zstandard](https://github.com/facebook/zstd), [zlib](https://zlib.net) in that runtime (Linux) | Miklos Szeredi and contributors, Dave Vasilevsky, Rich Felker and contributors, Meta Platforms, Jean-loup Gailly and Mark Adler | LGPL-2.1, BSD-2-Clause, MIT, BSD-3-Clause, Zlib. The code and how to build it are in the repository of the runtime |
 | [Tmds.DBus.Protocol](https://github.com/tmds/Tmds.DBus) (Linux) | Tom Deseyn | MIT |
 | [Fluent System Icons](https://github.com/microsoft/fluentui-system-icons) (Linux, macOS) | Microsoft Corporation | MIT, see [licenses/FluentSystemIcons.txt](licenses/FluentSystemIcons.txt) |
 
@@ -52,7 +55,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ## Zlib License
 
-zlib-rs is (C) 2024 Trifecta Tech Foundation.
+zlib-rs is (C) 2024 Trifecta Tech Foundation. zlib is (C) 1995-2024 Jean-loup Gailly and Mark Adler.
 
 This software is provided 'as-is', without any express or implied warranty. In no event will the authors be held liable for any damages arising from the use of this software.
 
@@ -62,13 +65,26 @@ Permission is granted to anyone to use this software for any purpose, including 
 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
 
-## BSD 2-Clause License
+## ISC License
 
-The parts above marked BSD-2-Clause are Copyright (c) their authors named there. All rights reserved.
+ring, webpki and untrusted are Copyright 2015-2025 Brian Smith.
+
+Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+## BSD licenses
+
+The parts above marked BSD-2-Clause or BSD-3-Clause are Copyright (c) their authors named there. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
 
 1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
 2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+3. For the parts marked BSD-3-Clause: neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
 
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+## Other licenses
+
+The texts of the Apache License 2.0 and of the LGPL 2.1 are in [licenses/Magick.NET.txt](licenses/Magick.NET.txt).

@@ -148,6 +148,8 @@
   "The download was damaged. Try again.": "Prenesena datoteka je bila poškodovana. Poskusi znova.",
   "This file is copy-protected.": "Ta datoteka je zaščitena pred kopiranjem.",
   "It did not work: {0}": "Ni uspelo: {0}",
+  "It did not work": "Ni uspelo",
+  "OddConverter is still converting in a terminal. Try again when it is done.": "OddConverter še pretvarja v terminalu. Poskusi znova, ko konča.",
   "Excel 97": "Excel 97",
   "{0} can't be see-through, so the background is white now.": "{0} ne podpira prosojnosti, zato je ozadje zdaj belo.",
   "{0} pages, in a folder.": "Strani: {0}, v mapi.",

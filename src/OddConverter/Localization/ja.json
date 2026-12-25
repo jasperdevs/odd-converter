@@ -148,6 +148,8 @@
   "The download was damaged. Try again.": "ダウンロードしたファイルが破損しています。再試行してください。",
   "This file is copy-protected.": "このファイルはコピー防止されています。",
   "It did not work: {0}": "失敗しました: {0}",
+  "It did not work": "失敗しました",
+  "OddConverter is still converting in a terminal. Try again when it is done.": "OddConverter はまだターミナルで変換中です。終わってからもう一度試してください。",
   "Excel 97": "Excel 97",
   "{0} can't be see-through, so the background is white now.": "{0} は透明にできないため、背景を白にしました。",
   "{0} pages, in a folder.": "ページ数: {0}。フォルダーにまとめました。",

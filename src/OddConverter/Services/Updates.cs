@@ -94,7 +94,10 @@ internal static class Updates
     /// <summary>Puts the new version in place and starts it.</summary>
     public static void Restart()
     {
-        if (_found is not null)
+        // Putting it in place ends everything that runs from this folder, and that may be a script that converts files.
+        if (Unfinished.IsAnyoneBusy(AppPaths.Data))
+            Set("OddConverter is still converting in a terminal. Try again when it is done.");
+        else if (_found is not null)
             _manager?.ApplyUpdatesAndRestart(_found);
     }
 
@@ -103,7 +106,6 @@ internal static class Updates
     {
         try
         {
-            // Putting it in place ends everything that runs from this folder, and that may be a script that converts files.
             if (Ready is not null && _found is not null && !Unfinished.IsAnyoneBusy(AppPaths.Data))
                 _manager?.WaitExitThenApplyUpdates(_found, silent: true, restart: false);
         }

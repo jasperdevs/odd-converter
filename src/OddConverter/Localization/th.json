@@ -148,6 +148,8 @@
   "The download was damaged. Try again.": "ไฟล์ที่ดาวน์โหลดเสียหาย ลองอีกครั้ง",
   "This file is copy-protected.": "ไฟล์นี้มีการป้องกันการคัดลอก",
   "It did not work: {0}": "ทำไม่สำเร็จ: {0}",
+  "It did not work": "ทำไม่สำเร็จ",
+  "OddConverter is still converting in a terminal. Try again when it is done.": "OddConverter ยังแปลงไฟล์อยู่ในเทอร์มินัล ลองอีกครั้งเมื่อเสร็จแล้ว",
   "Excel 97": "Excel 97",
   "{0} can't be see-through, so the background is white now.": "{0} ทำพื้นโปร่งใสไม่ได้ พื้นหลังจึงเป็นสีขาว",
   "{0} pages, in a folder.": "จำนวนหน้า: {0} รวมไว้ในโฟลเดอร์",

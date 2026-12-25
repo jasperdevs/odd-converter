@@ -39,6 +39,7 @@ internal sealed class FileGroup
     private int _room = RowsAtOnce;
     private bool _targetWasChosen, _isLocked;
     private Preset? _preset;
+    private string? _chosenPreset;
     private string _size = "10 MB";
 
     // More options. Null is what OddConverter thinks is best.
@@ -148,9 +149,11 @@ internal sealed class FileGroup
         return IsAgain && presets.Count > 1 ? [.. presets.OrderBy(preset => preset.Name == "Smaller file" ? 0 : 1)] : presets;
     }
 
-    private void ChoosePreset() => _preset = Presets().FirstOrDefault(preset => preset.Name == _preset?.Name && _targetWasChosen) ?? Presets().FirstOrDefault();
+    private void ChoosePreset() => _preset = Presets().FirstOrDefault(preset => preset.Name == _chosenPreset) ?? Presets().FirstOrDefault();
 
-    private void ShowChoices()
+    private void ShowChoices() => Parts.KeepFocus(_choices, MakeChoices);
+
+    private void MakeChoices()
     {
         _wrong.Clear(); // the fields are made anew, or are gone
         _title.Text = $"{Parts.T(Title)} ({Items.Count.ToString("N0", CultureInfo.CurrentCulture)})";
@@ -170,6 +173,7 @@ internal sealed class FileGroup
             var preset = Parts.Choice("Quality and size", presets.Select(preset => (Parts.T(preset.Name), preset.Name, (string?)Parts.T(preset.Note))), _preset!.Name, name =>
             {
                 _preset = presets.First(preset => preset.Name == name);
+                _chosenPreset = name;
                 Again();
             }, 168);
             preset.Margin = new Thickness(8, 0, 0, 0);
@@ -382,7 +386,9 @@ internal sealed class FileGroup
 
     // The list
 
-    private void ShowRows()
+    private void ShowRows() => Parts.KeepFocus(_rows, MakeRows);
+
+    private void MakeRows()
     {
         _rows.Children.Clear();
         _shown.Clear();

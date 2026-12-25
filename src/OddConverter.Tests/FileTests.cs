@@ -111,8 +111,7 @@ public sealed class FileTests(Samples samples)
         using var held = new FileStream(Path.Combine(folder, "locked.jpg"), FileMode.Open, FileAccess.Read, FileShare.None);
         var left = new Dictionary<string, Message>();
         var found = Source.Find([folder], (path, reason) => left[Path.GetFileName(path)] = reason).ToList();
-        string[] expected = OperatingSystem.IsWindows() ? ["empty.jpg", "garbage.png", "locked.jpg"] : ["empty.jpg", "garbage.png"];
-        Assert.Equal(expected, left.Keys.Order());
+        Assert.Equal(["empty.jpg", "garbage.png", "locked.jpg"], left.Keys.Order());
         Assert.Contains("good.jpg", found.Select(source => source.Name));
         var (code, _, errors) = await CommandLineTests.Run(folder, "--to", "webp", "-o", samples.Empty());
         Assert.Equal(1, code);

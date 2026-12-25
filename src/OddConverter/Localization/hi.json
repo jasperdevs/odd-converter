@@ -148,6 +148,8 @@
   "The download was damaged. Try again.": "डाउनलोड की गई फ़ाइल क्षतिग्रस्त थी। पुनः प्रयास करें।",
   "This file is copy-protected.": "यह फ़ाइल कॉपी-प्रोटेक्टेड है।",
   "It did not work: {0}": "काम नहीं हुआ: {0}",
+  "It did not work": "काम नहीं हुआ",
+  "OddConverter is still converting in a terminal. Try again when it is done.": "OddConverter अभी भी टर्मिनल में फ़ाइलें बदल रहा है। पूरा होने पर फिर से कोशिश करें।",
   "Excel 97": "Excel 97",
   "{0} can't be see-through, so the background is white now.": "{0} में पारदर्शिता नहीं हो सकती, इसलिए बैकग्राउंड अब सफ़ेद है।",
   "{0} pages, in a folder.": "पेज: {0}, एक फ़ोल्डर में।",

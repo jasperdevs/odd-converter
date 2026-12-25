@@ -148,6 +148,8 @@
   "The download was damaged. Try again.": "Fail yang dimuat turun rosak. Cuba lagi.",
   "This file is copy-protected.": "Fail ini dilindungi daripada disalin.",
   "It did not work: {0}": "Tidak berjaya: {0}",
+  "It did not work": "Tidak berjaya",
+  "OddConverter is still converting in a terminal. Try again when it is done.": "OddConverter masih menukar dalam terminal. Cuba lagi apabila selesai.",
   "Excel 97": "Excel 97",
   "{0} can't be see-through, so the background is white now.": "{0} tidak boleh lut sinar, jadi latar belakangnya kini putih.",
   "{0} pages, in a folder.": "Bilangan halaman: {0}, dalam satu folder.",

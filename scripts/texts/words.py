@@ -17,6 +17,7 @@ MOST = 20
 
 
 def look(where, text):
+    text = re.sub(r"(?i)fast, free, open source,? and modern|^modern$", "", text)  # the four words of the family, and only there
     plain = re.sub(r"\{[^}]*\}", "9", re.sub(r"!\[|\]\([^)]*\)|`[^`]*`|<[^>]*>|https?://\S+", "", text))
     found = [f"the word {match[0]!r}" for match in WORD.finditer(plain)]
     found += [f"the mark {mark!r}" for mark in "\u2014\u2013;!" if mark in plain]

@@ -148,6 +148,8 @@
   "The download was damaged. Try again.": "다운로드한 파일이 손상되었습니다. 다시 시도하세요.",
   "This file is copy-protected.": "복사 방지가 걸린 파일이에요.",
   "It did not work: {0}": "실패했어요: {0}",
+  "It did not work": "실패했어요",
+  "OddConverter is still converting in a terminal. Try again when it is done.": "OddConverter가 아직 터미널에서 변환하고 있어요. 끝나면 다시 시도하세요.",
   "Excel 97": "Excel 97",
   "{0} can't be see-through, so the background is white now.": "{0} 형식은 투명을 지원하지 않아 배경을 흰색으로 했어요.",
   "{0} pages, in a folder.": "{0}페이지를 폴더에 담았어요.",

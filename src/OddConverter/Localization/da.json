@@ -148,6 +148,8 @@
   "The download was damaged. Try again.": "Downloadet var beskadiget. Prøv igen.",
   "This file is copy-protected.": "Denne fil er kopibeskyttet.",
   "It did not work: {0}": "Det virkede ikke: {0}",
+  "It did not work": "Det virkede ikke",
+  "OddConverter is still converting in a terminal. Try again when it is done.": "OddConverter konverterer stadig i en terminal. Prøv igen, når den er færdig.",
   "Excel 97": "Excel 97",
   "{0} can't be see-through, so the background is white now.": "{0} kan ikke være gennemsigtig, så baggrunden er nu hvid.",
   "{0} pages, in a folder.": "Sider: {0}, i en mappe.",

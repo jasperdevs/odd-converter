@@ -148,6 +148,8 @@
   "The download was damaged. Try again.": "Το αρχείο που λήφθηκε ήταν κατεστραμμένο. Δοκιμάστε ξανά.",
   "This file is copy-protected.": "Αυτό το αρχείο έχει προστασία αντιγραφής.",
   "It did not work: {0}": "Δεν λειτούργησε: {0}",
+  "It did not work": "Δεν λειτούργησε",
+  "OddConverter is still converting in a terminal. Try again when it is done.": "Το OddConverter μετατρέπει ακόμα σε ένα τερματικό. Δοκιμάστε ξανά όταν τελειώσει.",
   "Excel 97": "Excel 97",
   "{0} can't be see-through, so the background is white now.": "Το {0} δεν υποστηρίζει διαφάνεια, οπότε το φόντο είναι τώρα λευκό.",
   "{0} pages, in a folder.": "Σελίδες: {0}, σε φάκελο.",

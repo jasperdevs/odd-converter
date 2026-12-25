@@ -85,5 +85,51 @@ public class MainWindowTests
         Assert.DoesNotContain(Texts(window), text => text.Contains("Empty.jpg", StringComparison.Ordinal));
     });
 
+    [Fact]
+    public void What_was_chosen_stays_when_files_come_and_go() => With("Files", window =>
+    {
+        var group = window.Groups.First(group => group.Kind == Kind.Picture);
+        ComboBox Preset() => Choice(group, "Quality and size");
+        string other = Preset().Items.OfType<ComboBoxItem>().Last().Tag as string ?? "";
+        Assert.NotEqual(other, (Preset().SelectedItem as ComboBoxItem)!.Tag);
+        Preset().SelectedItem = Preset().Items.OfType<ComboBoxItem>().Last();
+        string more = Path.Combine(Services.AppPaths.Data, "files", "One more.png");
+        File.Copy(Path.Combine(Services.AppPaths.Data, "files", "Recipe.png"), more, overwrite: true);
+        window.Add([more]);
+        AppThread.WaitFor(() => !window.IsBusy && group.Items.Exists(item => item.Source.Path == more));
+        Assert.Equal(other, (Preset().SelectedItem as ComboBoxItem)!.Tag);
+        group.Remove(group.Items.First(item => item.Source.Path == more));
+        Assert.Equal(other, (Preset().SelectedItem as ComboBoxItem)!.Tag);
+    });
+
+    [Fact]
+    public void The_keyboard_stays_where_it_was_after_a_choice() => With("Files", window =>
+    {
+        var group = window.Groups.First(group => group.Kind == Kind.Picture);
+        var before = Choice(group, "Convert to");
+        Assert.True(before.Focus());
+        before.SelectedItem = before.Items.OfType<ComboBoxItem>().Last(item => item != before.SelectedItem);
+        AppThread.Settle();
+        var after = Choice(group, "Convert to");
+        Assert.NotSame(before, after);
+        Assert.True(after.IsKeyboardFocusWithin);
+    });
+
+    [Fact]
+    public void A_switch_that_did_not_work_goes_back_and_says_so() => AppThread.Run(() =>
+    {
+        int tries = 0;
+        var toggle = Parts.TrySwitch(false, _ => ++tries > 1);
+        toggle.IsChecked = true;
+        Assert.False(toggle.IsChecked);
+        Assert.Equal("It did not work", toggle.OffContent);
+        Assert.Equal(1, tries);
+        toggle.IsChecked = true;
+        Assert.True(toggle.IsChecked);
+        Assert.Equal("On", toggle.OnContent);
+    });
+
+    private static ComboBox Choice(FileGroup group, string name) => All(group.View).OfType<ComboBox>().First(box => AutomationProperties.GetName(box) == name);
+
     private static IEnumerable<string> Texts(MainWindow window) => All(window).OfType<TextBlock>().Select(text => text.Text);
 }

@@ -148,6 +148,8 @@
   "The download was damaged. Try again.": "Descărcarea era deteriorată. Încearcă din nou.",
   "This file is copy-protected.": "Acest fișier este protejat la copiere.",
   "It did not work: {0}": "Nu a mers: {0}",
+  "It did not work": "Nu a mers",
+  "OddConverter is still converting in a terminal. Try again when it is done.": "OddConverter încă convertește într-un terminal. Încearcă din nou când termină.",
   "Excel 97": "Excel 97",
   "{0} can't be see-through, so the background is white now.": "{0} nu permite transparență, așa că fundalul este acum alb.",
   "{0} pages, in a folder.": "Pagini: {0}, într-un folder.",

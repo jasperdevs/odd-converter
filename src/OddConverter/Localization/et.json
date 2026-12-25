@@ -148,6 +148,8 @@
   "The download was damaged. Try again.": "Allalaaditud fail oli rikutud. Proovi uuesti.",
   "This file is copy-protected.": "See fail on kopeerimiskaitsega.",
   "It did not work: {0}": "See ei õnnestunud: {0}",
+  "It did not work": "See ei õnnestunud",
+  "OddConverter is still converting in a terminal. Try again when it is done.": "OddConverter teisendab veel terminalis. Proovi uuesti, kui see on valmis.",
   "Excel 97": "Excel 97",
   "{0} can't be see-through, so the background is white now.": "{0} ei saa olla läbipaistev, seega on taust nüüd valge.",
   "{0} pages, in a folder.": "Lehti: {0}, kaustas.",

@@ -148,6 +148,8 @@
   "The download was damaged. Try again.": "الملف الذي تم تنزيله تالف. حاول مرة أخرى.",
   "This file is copy-protected.": "هذا الملف محمي من النسخ.",
   "It did not work: {0}": "لم ينجح الأمر: {0}",
+  "It did not work": "لم ينجح الأمر",
+  "OddConverter is still converting in a terminal. Try again when it is done.": "OddConverter ما زال يحوّل في الطرفية. حاول مرة أخرى عندما ينتهي.",
   "Excel 97": "Excel 97",
   "{0} can't be see-through, so the background is white now.": "لا يدعم {0} الشفافية، لذا أصبحت الخلفية بيضاء.",
   "{0} pages, in a folder.": "عدد الصفحات: {0}، داخل مجلد.",

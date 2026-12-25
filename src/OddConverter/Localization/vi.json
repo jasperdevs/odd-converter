@@ -148,6 +148,8 @@
   "The download was damaged. Try again.": "Tệp tải xuống bị hỏng. Hãy thử lại.",
   "This file is copy-protected.": "Tệp này được chống sao chép.",
   "It did not work: {0}": "Không thành công: {0}",
+  "It did not work": "Không thành công",
+  "OddConverter is still converting in a terminal. Try again when it is done.": "OddConverter vẫn đang chuyển đổi trong terminal. Hãy thử lại khi xong.",
   "Excel 97": "Excel 97",
   "{0} can't be see-through, so the background is white now.": "{0} không hỗ trợ trong suốt nên nền giờ là màu trắng.",
   "{0} pages, in a folder.": "Số trang: {0}, nằm trong một thư mục.",

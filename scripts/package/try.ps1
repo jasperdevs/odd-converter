@@ -18,6 +18,7 @@ $cli = Join-Path $app 'current\command\oddconverter.exe'
 $work = Join-Path $env:RUNNER_TEMP 'try files'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 New-Item -ItemType Directory -Force $Pictures, $work | Out-Null
+$Pictures, $Updates = (Resolve-Path $Pictures).Path, (Resolve-Path $Updates).Path
 $script:failed = $false
 
 function Check([string] $what, [bool] $isTrue) {
@@ -30,7 +31,7 @@ function Save-Look([string] $name, [int] $seconds) {
     $picture = [System.Drawing.Bitmap]::new($screen.Width, $screen.Height)
     $graphics = [System.Drawing.Graphics]::FromImage($picture)
     $graphics.CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
-    $picture.Save((Join-Path (Resolve-Path $Pictures) "$name.png"))
+    $picture.Save((Join-Path $Pictures "$name.png"))
     $graphics.Dispose()
     $picture.Dispose()
 }
@@ -130,7 +131,7 @@ Check 'opens from the right-click menu' (Test-Running)
 Stop-App
 
 # An update, from a server on this machine.
-$server = Start-Process python -ArgumentList '-m http.server 8765 --bind 127.0.0.1' -WorkingDirectory (Resolve-Path $Updates) -WindowStyle Hidden -PassThru
+$server = Start-Process python -ArgumentList '-m http.server 8765 --bind 127.0.0.1' -WorkingDirectory $Updates -WindowStyle Hidden -PassThru
 Start-Sleep 2
 $env:ODDCONVERTER_UPDATES = 'http://127.0.0.1:8765'
 Check 'finds the update from a terminal' ([bool]((oddconverter update --check) -match '99.0.0'))

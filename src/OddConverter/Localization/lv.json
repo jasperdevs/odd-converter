@@ -148,6 +148,8 @@
   "The download was damaged. Try again.": "Lejupielādētais fails ir bojāts. Mēģiniet vēlreiz.",
   "This file is copy-protected.": "Šis fails ir aizsargāts pret kopēšanu.",
   "It did not work: {0}": "Neizdevās: {0}",
+  "It did not work": "Neizdevās",
+  "OddConverter is still converting in a terminal. Try again when it is done.": "OddConverter vēl konvertē terminālī. Mēģini vēlreiz, kad tas būs pabeigts.",
   "Excel 97": "Excel 97",
   "{0} can't be see-through, so the background is white now.": "{0} neatbalsta caurspīdīgumu, tāpēc fons tagad ir balts.",
   "{0} pages, in a folder.": "Lapas: {0}, mapē.",

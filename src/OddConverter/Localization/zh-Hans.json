@@ -148,6 +148,8 @@
   "The download was damaged. Try again.": "下载的文件已损坏。请重试。",
   "This file is copy-protected.": "此文件受复制保护。",
   "It did not work: {0}": "操作失败：{0}",
+  "It did not work": "操作失败",
+  "OddConverter is still converting in a terminal. Try again when it is done.": "OddConverter 仍在终端中转换。请在完成后重试。",
   "Excel 97": "Excel 97",
   "{0} can't be see-through, so the background is white now.": "{0} 不支持透明，所以背景现在是白色。",
   "{0} pages, in a folder.": "共 {0} 页，已放在一个文件夹中。",

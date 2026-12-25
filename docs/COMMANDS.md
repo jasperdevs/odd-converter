@@ -195,7 +195,7 @@ oddconverter completions fish > ~/.config/fish/completions/oddconverter.fish
 - **Files without `--to`** become the most likely format, such as HEIC to JPG. `oddconverter formats photo.heic` shows it first.
 - **Wildcards** such as `*.heic` work in every terminal, also in quotes.
 - **`-`** reads from a pipe, and writes to one unless there is an `--output`. It sees by itself what most files are. Text like CSV needs `--from csv`.
-- **FFmpeg** is downloaded the first time a video or a sound needs it, about 30 MB. `ODDCONVERTER_FFMPEG` names another one to use.
+- **FFmpeg** is downloaded the first time a video or a sound needs it: about 25 MB on a Mac, 40 MB on Windows, and up to 70 MB on Linux. `ODDCONVERTER_FFMPEG` names another one to use.
 - It works while the app is open or closed, over SSH, and without a screen.
 
 ## Where it is

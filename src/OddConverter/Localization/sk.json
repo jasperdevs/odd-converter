@@ -148,6 +148,8 @@
   "The download was damaged. Try again.": "Stiahnutý súbor bol poškodený. Skúste znova.",
   "This file is copy-protected.": "Tento súbor je chránený proti kopírovaniu.",
   "It did not work: {0}": "Nepodarilo sa to: {0}",
+  "It did not work": "Nepodarilo sa to",
+  "OddConverter is still converting in a terminal. Try again when it is done.": "OddConverter ešte konvertuje v termináli. Skús to znova, keď skončí.",
   "Excel 97": "Excel 97",
   "{0} can't be see-through, so the background is white now.": "{0} nevie priehľadnosť, takže pozadie je teraz biele.",
   "{0} pages, in a folder.": "Strany: {0}, v priečinku.",

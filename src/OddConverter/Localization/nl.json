@@ -148,6 +148,8 @@
   "The download was damaged. Try again.": "De download was beschadigd. Probeer het opnieuw.",
   "This file is copy-protected.": "Dit bestand is beveiligd tegen kopiëren.",
   "It did not work: {0}": "Het is niet gelukt: {0}",
+  "It did not work": "Het is niet gelukt",
+  "OddConverter is still converting in a terminal. Try again when it is done.": "OddConverter is nog aan het converteren in een terminal. Probeer het opnieuw als het klaar is.",
   "Excel 97": "Excel 97",
   "{0} can't be see-through, so the background is white now.": "{0} kan niet doorzichtig zijn, dus de achtergrond is nu wit.",
   "{0} pages, in a folder.": "Pagina's: {0}, in een map.",

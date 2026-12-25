@@ -206,6 +206,47 @@ internal static class Parts
         return toggle;
     }
 
+    /// <summary>A switch for something that can fail. Then it goes back, and says so.</summary>
+    public static ToggleSwitch TrySwitch(bool on, Func<bool, bool> tryChange)
+    {
+        ToggleSwitch toggle = null!;
+        bool goesBack = false;
+        return toggle = Switch(on, now =>
+        {
+            if (goesBack)
+                return;
+            bool worked = tryChange(now);
+            (toggle.OnContent, toggle.OffContent) = worked ? (T("On"), T("Off")) : (T("It did not work"), T("It did not work"));
+            if (worked)
+                return;
+            goesBack = true;
+            toggle.IsChecked = !now;
+            goesBack = false;
+        });
+    }
+
+    /// <summary>
+    /// Makes the controls in a panel anew. Then the one in the same place has the focus again, or someone who uses the
+    /// keyboard would have to start over after each choice.
+    /// </summary>
+    public static void KeepFocus(System.Windows.Controls.Panel panel, Action makeAgain)
+    {
+        int place = -1;
+        for (int i = 0; i < panel.Children.Count; i++)
+            if (panel.Children[i].IsKeyboardFocusWithin)
+                place = i;
+        makeAgain();
+        if (place >= 0)
+            FocusSoon(() => panel.Children.Count == 0 ? null : panel.Children[Math.Min(place, panel.Children.Count - 1)], panel);
+    }
+
+    /// <summary>Once it is on the screen.</summary>
+    public static void FocusSoon(Func<UIElement?> find, DependencyObject near) => near.Dispatcher.BeginInvoke(() =>
+    {
+        if (find() is FrameworkElement element && !(element.Focusable && element.Focus()))
+            element.MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.First));
+    }, System.Windows.Threading.DispatcherPriority.Background);
+
     /// <summary>What every window has: the font, the colors, and the title bar of the family.</summary>
     public static void Dress(Window window, FrameworkElement layout)
     {

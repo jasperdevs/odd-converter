@@ -148,6 +148,8 @@
   "The download was damaged. Try again.": "O download estava danificado. Tente novamente.",
   "This file is copy-protected.": "Este arquivo é protegido contra cópia.",
   "It did not work: {0}": "Não deu certo: {0}",
+  "It did not work": "Não deu certo",
+  "OddConverter is still converting in a terminal. Try again when it is done.": "O OddConverter ainda está convertendo em um terminal. Tente novamente quando terminar.",
   "Excel 97": "Excel 97",
   "{0} can't be see-through, so the background is white now.": "{0} não aceita transparência, então o fundo agora é branco.",
   "{0} pages, in a folder.": "Páginas: {0}, em uma pasta.",

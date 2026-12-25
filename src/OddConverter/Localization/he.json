@@ -148,6 +148,8 @@
   "The download was damaged. Try again.": "ההורדה נפגמה. נסה שוב.",
   "This file is copy-protected.": "הקובץ הזה מוגן מפני העתקה.",
   "It did not work: {0}": "זה לא הצליח: {0}",
+  "It did not work": "זה לא הצליח",
+  "OddConverter is still converting in a terminal. Try again when it is done.": "OddConverter עדיין ממיר במסוף. נסו שוב כשיסיים.",
   "Excel 97": "Excel 97",
   "{0} can't be see-through, so the background is white now.": "{0} לא תומך בשקיפות, ולכן הרקע עכשיו לבן.",
   "{0} pages, in a folder.": "עמודים: {0}, בתוך תיקייה.",

@@ -148,6 +148,8 @@
   "The download was damaged. Try again.": "A letöltött fájl sérült. Próbálja újra.",
   "This file is copy-protected.": "Ez a fájl másolásvédett.",
   "It did not work: {0}": "Nem sikerült: {0}",
+  "It did not work": "Nem sikerült",
+  "OddConverter is still converting in a terminal. Try again when it is done.": "Az OddConverter még konvertál egy terminálban. Próbáld újra, amikor kész.",
   "Excel 97": "Excel 97",
   "{0} can't be see-through, so the background is white now.": "A(z) {0} nem lehet átlátszó, ezért a háttér most fehér.",
   "{0} pages, in a folder.": "{0} oldal, egy mappában.",

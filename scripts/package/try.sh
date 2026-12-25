@@ -78,7 +78,23 @@ check "a pipe that closes is no problem" terminal 'oddconverter formats | head -
 check "knows settings" terminal 'oddconverter settings remove-location on && test "$(oddconverter settings remove-location)" = on && oddconverter settings remove-location off'
 check "says where help is" terminal 'oddconverter about | grep -q discord.gg'
 for shell in bash zsh fish; do check "completions for $shell" terminal "oddconverter completions $shell | grep -q remove-location"; done
-check "stops cleanly" terminal 'cp video.avi long.avi; oddconverter long.avi --to webm --codec av1 & sleep 3; kill -INT $! 2> /dev/null; wait $!; test $? = 130 && ! ls -A | grep -q "^\.oddconverter-\|long.webm"'
+# Ctrl+C, as a terminal sends it. What a shell starts beside it doesn't hear that, so Python starts it.
+"$(find "$data/parts" -name ffmpeg -type f)" -v error -f lavfi -i testsrc2=s=1920x1080:r=30:d=60 -c:v mpeg4 -q:v 3 "$work/long.avi" < /dev/null
+stops() {
+    python3 - ~/.local/bin/oddconverter "$work" <<'PY'
+import os, signal, subprocess, sys, time
+run = subprocess.Popen([sys.argv[1], "long.avi", "--to", "webm", "--codec", "av1"], cwd=sys.argv[2], start_new_session=True)
+time.sleep(6)
+assert run.poll() is None, "it was done before"
+os.killpg(run.pid, signal.SIGINT)
+code = run.wait(30)
+left = [name for name in os.listdir(sys.argv[2]) if name.startswith(".oddconverter-") or name == "long.webm"]
+print("ended with", code, "and left", left)
+sys.exit(code != 130 or bool(left))
+PY
+}
+check "stops cleanly" stops
+rm "$work/long.avi"
 "$program" --cli open "$work/picture.png"
 look 3-from-terminal 8
 check "opens the window from a terminal" running
@@ -107,7 +123,7 @@ check "the menu is gone again" bash -c "! ls ~/Library/Services/*OddConverter* ~
 (cd "$updates" && python3 -m http.server 8765 > /dev/null 2>&1) &
 server=$!
 sleep 2
-# A copy is updated from the terminal, and the app updates itself.
+# The app updates itself, and later a copy of the old one is updated from the terminal.
 if [ "$(uname)" = Darwin ]; then
     cp -R "$(dirname "$program")/../.." "$work/Copy.app"
     copy=$work/Copy.app/Contents/MacOS/OddConverter
@@ -115,21 +131,10 @@ else
     cp "$program" "$work/Copy.AppImage"
     copy=$work/Copy.AppImage
 fi
-before=$(cksum < "$copy")
-ODDCONVERTER_UPDATES=http://127.0.0.1:8765 "$copy" --cli update --check | grep -q 99.0.0 && echo "ok    finds the update from a terminal" || failed=1
-ODDCONVERTER_UPDATES=http://127.0.0.1:8765 "$copy" --cli update || failed=1
-for _ in $(seq 60); do pgrep -f 'UpdateMac|UpdateNix|squashfs-root/usr/bin/Update' > /dev/null || break; sleep 1; done
-sleep 3
-if [ "$(uname)" = Darwin ]; then
-    check "updates from a terminal" grep -q 99.0.0 "$work/Copy.app/Contents/Info.plist"
-else
-    check "updates from a terminal" test "$before" != "$(cksum < "$copy")"
-fi
 before=$(cksum < "$program")
 ODDCONVERTER_UPDATES=http://127.0.0.1:8765 "$program" --quit-when-updated >> "$out/app.log" 2>&1 || failed=1
 for _ in $(seq 60); do pgrep -f 'UpdateMac|UpdateNix|squashfs-root/usr/bin/Update' > /dev/null || break; sleep 1; done
 sleep 3
-kill $server
 if [ "$(uname)" = Darwin ]; then
     check "is the newer version" grep -q 99.0.0 "$(dirname "$program")/../Info.plist"
     # What macOS looks at before it runs them. The signatures of the .dll files get lost in an update, and nothing asks for those.
@@ -143,6 +148,19 @@ fi
 look 4-updated 8
 check "runs after the update" running
 stop
+
+# The copy still is the old version.
+before=$(cksum < "$copy")
+ODDCONVERTER_UPDATES=http://127.0.0.1:8765 "$copy" --cli update --check | grep -q 99.0.0 && echo "ok    finds the update from a terminal" || failed=1
+ODDCONVERTER_UPDATES=http://127.0.0.1:8765 "$copy" --cli update || failed=1
+for _ in $(seq 60); do pgrep -f 'UpdateMac|UpdateNix|squashfs-root/usr/bin/Update' > /dev/null || break; sleep 1; done
+sleep 3
+if [ "$(uname)" = Darwin ]; then
+    check "updates from a terminal" grep -q 99.0.0 "$work/Copy.app/Contents/Info.plist"
+else
+    check "updates from a terminal" test "$before" != "$(cksum < "$copy")"
+fi
+kill $server
 
 "$program" --cli settings terminal off
 check "the command is gone again" bash -c "! test -e ~/.local/bin/oddconverter && ! grep -qs '# OddConverter' ~/.bashrc ~/.zshrc ~/.zprofile ~/.bash_profile ~/.profile"

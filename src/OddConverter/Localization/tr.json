@@ -148,6 +148,8 @@
   "The download was damaged. Try again.": "İndirilen dosya bozuk. Tekrar deneyin.",
   "This file is copy-protected.": "Bu dosya kopya korumalı.",
   "It did not work: {0}": "Başarısız oldu: {0}",
+  "It did not work": "Başarısız oldu",
+  "OddConverter is still converting in a terminal. Try again when it is done.": "OddConverter hâlâ bir terminalde dönüştürüyor. Bitince yeniden dene.",
   "Excel 97": "Excel 97",
   "{0} can't be see-through, so the background is white now.": "{0} saydamlığı desteklemez, bu yüzden arka plan artık beyaz.",
   "{0} pages, in a folder.": "Sayfa sayısı: {0}, bir klasörde.",

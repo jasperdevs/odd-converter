@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: packages-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   RUST: '1.95.0'
 
@@ -71,8 +75,6 @@ jobs:
           cat > try-here.sh <<'TRY'
           openbox & sleep 1
           xsetroot -solid '#4a6fa5'
-          # Unpacked, because there is no FUSE. Every start uses the same folder, so none may delete it at its end.
-          export APPIMAGE_EXTRACT_AND_RUN=1 NO_CLEANUP=1
           mkdir here && cp dist/App-OddConverter-Linux-*.AppImage here/OddConverter.AppImage && chmod +x here/OddConverter.AppImage
           bash scripts/package/try.sh here/OddConverter.AppImage newer pictures
           TRY

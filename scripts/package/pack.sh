@@ -47,6 +47,14 @@ win-*)
     mv "$out"/*-Portable.zip "$out/App-OddConverter-Portable-$processor.zip"
     ;;
 linux-*)
+    # What starts an AppImage. The one that vpk has needs libfuse2, which newer systems lack, so that nothing would happen.
+    case $rid in
+    linux-x64) start=x86_64 sum=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d ;;
+    *) start=aarch64 sum=00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444 ;;
+    esac
+    curl -fsSL --retry 5 -o "$work/runtime" "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-$start"
+    echo "$sum  $work/runtime" | sha256sum -c -
+    cp "$work/runtime" "$(dirname "$(command -v vpk)")/.store/vpk/0.0.1298/vpk/0.0.1298/vendor/appimagekit-runtime-$start"
     vpk '[linux]' pack "${options[@]}" --packDir "$work/publish" --mainExe OddConverter --icon src/OddConverter.Desktop/Assets/oddconverter.png --categories 'Utility;Graphics;AudioVideo'
     mv "$out"/*.AppImage "$out/App-OddConverter-Linux-$processor.AppImage"
     ;;

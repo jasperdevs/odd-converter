@@ -148,6 +148,8 @@
   "The download was damaged. Try again.": "Atsisiųstas failas sugadintas. Bandykite dar kartą.",
   "This file is copy-protected.": "Šis failas apsaugotas nuo kopijavimo.",
   "It did not work: {0}": "Nepavyko: {0}",
+  "It did not work": "Nepavyko",
+  "OddConverter is still converting in a terminal. Try again when it is done.": "„OddConverter“ dar konvertuoja terminale. Bandyk dar kartą, kai baigs.",
   "Excel 97": "Excel 97",
   "{0} can't be see-through, so the background is white now.": "{0} nepalaiko permatomumo, todėl fonas dabar baltas.",
   "{0} pages, in a folder.": "Puslapių: {0}, aplanke.",

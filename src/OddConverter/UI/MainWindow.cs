@@ -44,6 +44,9 @@ internal sealed partial class MainWindow : Window
     private TextBlock? _status;
     private Button? _convert;
 
+    /// <summary>What most people press next. It gets the focus when what had it is gone.</summary>
+    private Button? _next;
+
     public MainWindow()
     {
         Title = "OddConverter";
@@ -206,12 +209,18 @@ internal sealed partial class MainWindow : Window
 
         StackPanel Answers(Func<bool, bool> turn, Action<Preferences> remember)
         {
-            return WindowParts.Row(8, WindowParts.InOrder(WindowParts.Answer("No thanks", () => Answer(false)), WindowParts.Answer("Turn on", () => Answer(true))));
+            StackPanel row = null!;
+            return row = WindowParts.Row(8, WindowParts.InOrder(WindowParts.Answer("No thanks", () => Answer(false)), WindowParts.Answer("Turn on", () => Answer(true))));
 
             void Answer(bool on)
             {
-                if (on)
-                    turn(true);
+                if (on && !turn(true))
+                {
+                    row.Children.Clear();
+                    row.Children.Add(Parts.Words(Parts.T("It did not work")));
+                    return;
+                }
+
                 Preferences.Change(remember);
                 Show(null);
             }
@@ -253,10 +262,13 @@ internal sealed partial class MainWindow : Window
 
     private void ShowBottom()
     {
+        bool hadFocus = _bottom.IsKeyboardFocusWithin;
         _progress = null;
         _status = null;
-        _convert = null;
+        _convert = _next = null;
         _bottom.Content = IsRunning ? RunningBottom() : _groups.Count == 0 ? EmptyBottom() : IsAllDone ? DoneBottom() : ReadyBottom();
+        if (hadFocus)
+            Parts.FocusSoon(() => _next, _bottom);
     }
 
     private bool IsAllDone => _wasConverted && !Items.Any(item => item.State == State.Waiting);
@@ -295,6 +307,7 @@ internal sealed partial class MainWindow : Window
 
         _convert = WindowParts.Answer("Convert", () => _ = ConvertAsync(), does: true);
         _convert.IsDefault = true;
+        _next = _convert;
         _convert.IsEnabled = !_isAdding && _groups.TrueForAll(group => group.IsReady);
         var tools = WindowParts.Row(4, SettingsButton(OpenSettings), Parts.IconButton('\uE710', "Add files", ChooseFiles, showText: true), Parts.IconButton('\uE8F4', "Add folder", ChooseFolder), CopyButton());
         tools.HorizontalAlignment = HorizontalAlignment.Left;
@@ -328,6 +341,7 @@ internal sealed partial class MainWindow : Window
         AutomationProperties.SetName(_progress, Parts.T("Progress"));
         var cancel = WindowParts.Answer("Cancel", () => { _running?.Cancel(); });
         cancel.Margin = new Thickness(16, 0, 0, 0);
+        _next = cancel;
         return Bottom(new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { _progress, _status } }, cancel);
     }
 
@@ -344,6 +358,7 @@ internal sealed partial class MainWindow : Window
         answers.Add(WindowParts.Answer("Start over", StartOver, does: !anyDone && !anyFailed));
         if (anyDone)
             answers.Add(WindowParts.Answer("Show in folder", ShowResults, does: true));
+        _next = answers[^1] as Button;
         return Bottom(_status, WindowParts.Row(8, WindowParts.InOrder([.. answers])));
     }
 

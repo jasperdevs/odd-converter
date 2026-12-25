@@ -148,6 +148,8 @@
   "The download was damaged. Try again.": "Lataus oli vioittunut. Yritä uudelleen.",
   "This file is copy-protected.": "Tämä tiedosto on kopiosuojattu.",
   "It did not work: {0}": "Se ei onnistunut: {0}",
+  "It did not work": "Se ei onnistunut",
+  "OddConverter is still converting in a terminal. Try again when it is done.": "OddConverter muuntaa vielä päätteessä. Yritä uudelleen, kun se on valmis.",
   "Excel 97": "Excel 97",
   "{0} can't be see-through, so the background is white now.": "{0} ei voi olla läpinäkyvä, joten tausta on nyt valkoinen.",
   "{0} pages, in a folder.": "Sivuja: {0}, kansiossa.",

@@ -148,6 +148,8 @@
   "The download was damaged. Try again.": "Завантажений файл пошкоджено. Спробуйте знову.",
   "This file is copy-protected.": "Цей файл захищений від копіювання.",
   "It did not work: {0}": "Не вийшло: {0}",
+  "It did not work": "Не вийшло",
+  "OddConverter is still converting in a terminal. Try again when it is done.": "OddConverter ще конвертує в терміналі. Спробуй знову, коли він закінчить.",
   "Excel 97": "Excel 97",
   "{0} can't be see-through, so the background is white now.": "{0} не підтримує прозорість, тому тло тепер біле.",
   "{0} pages, in a folder.": "Сторінок: {0}, у папці.",

@@ -148,6 +148,8 @@
   "The download was damaged. Try again.": "La descàrrega estava malmesa. Torna-ho a provar.",
   "This file is copy-protected.": "Aquest fitxer està protegit contra còpia.",
   "It did not work: {0}": "No ha funcionat: {0}",
+  "It did not work": "No ha funcionat",
+  "OddConverter is still converting in a terminal. Try again when it is done.": "OddConverter encara està convertint en un terminal. Torna-ho a provar quan acabi.",
   "Excel 97": "Excel 97",
   "{0} can't be see-through, so the background is white now.": "{0} no admet transparència, així que ara el fons és blanc.",
   "{0} pages, in a folder.": "Pàgines: {0}, en una carpeta.",

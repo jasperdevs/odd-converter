@@ -28,6 +28,7 @@ public partial class App : Application
         {
             if (args is [_, "update", ..])
                 VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
+            LoadLanguage();
             return Commands.Run(args[1..], AppCommands.RunAsync);
         }
 
@@ -36,17 +37,20 @@ public partial class App : Application
 #if WINDOWS
             .OnAfterInstallFastCallback(_ => TerminalCommand.TrySet(true))
             .OnBeforeUninstallFastCallback(_ => CleanUp())
-            .OnAfterUpdateFastCallback(_ => FileMenu.Refresh())
+            .OnAfterUpdateFastCallback(_ =>
+            {
+                LoadLanguage();
+                FileMenu.Refresh();
+            })
 #endif
-            .SetAutoApplyOnStartup(args is not ["--command", ..])
+            .SetAutoApplyOnStartup(args is not ["--command", ..] && !Unfinished.IsAnyoneBusy(AppPaths.Data)) // it would end what a script converts
             .Run();
         Ffmpeg.Folder = AppPaths.Parts;
 
         // command\oddconverter.exe asks for something that only the app can do.
         if (args is ["--command", ..])
         {
-            Preferences.Load();
-            LocalizationService.ApplyCurrentCulture(Preferences.Current.Language); // for the text in the right-click menu
+            LoadLanguage();
             var (code, text) = AppCommands.RunAsync(args[1..], CancellationToken.None).GetAwaiter().GetResult();
             using var output = Console.OpenStandardOutput();
             output.Write(System.Text.Encoding.UTF8.GetBytes(text));
@@ -73,6 +77,13 @@ public partial class App : Application
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 #endif
+
+    /// <summary>For the text in the right-click menu.</summary>
+    private static void LoadLanguage()
+    {
+        Preferences.Load();
+        LocalizationService.ApplyCurrentCulture(Preferences.Current.Language);
+    }
 
     static partial void PrepareSystem();
     partial void WatchSystem();

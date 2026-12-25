@@ -91,6 +91,8 @@ public sealed partial class SettingsWindow : Window
             {
                 Preferences.Change(to => to.Language = code);
                 LocalizationService.ApplyCurrentCulture(code);
+                if (FileMenu.IsOn)
+                    FileMenu.TrySet(true); // the entry is in the language of the app
                 OddSnap.App.OpenAgain();
             }), 200)),
             Parts.Setting('\uE8D2', "UI scale", "Makes text and controls in OddConverter larger or smaller.", Parts.Choice("UI scale", scales.Select(scale => ($"{scale * 100:0}%", scale, (string?)null)), now.UiScale, scale => Later(() =>
@@ -100,16 +102,16 @@ public sealed partial class SettingsWindow : Window
                 OddSnap.App.OpenAgain();
             }), 120)),
             WindowParts.Heading("Right-click menu"),
-            Parts.Setting('\uE962', "Convert with the right-click menu", FileMenu.Note, Parts.Switch(FileMenu.IsOn, on =>
+            Parts.Setting('\uE962', "Convert with the right-click menu", FileMenu.Note, Parts.TrySwitch(FileMenu.IsOn, on =>
             {
-                FileMenu.TrySet(on);
                 Preferences.Change(to => to.AskedAboutFileMenu = true);
+                return FileMenu.TrySet(on);
             })),
             WindowParts.Heading("Command line"),
-            Parts.Setting('\uE756', "Use in the terminal", "Type oddconverter in any new terminal.", Parts.Switch(TerminalCommand.IsOn, on =>
+            Parts.Setting('\uE756', "Use in the terminal", "Type oddconverter in any new terminal.", Parts.TrySwitch(TerminalCommand.IsOn, on =>
             {
-                TerminalCommand.TrySet(on);
                 Preferences.Change(to => to.AskedAboutTerminal = true);
+                return TerminalCommand.TrySet(on);
             })));
     }
 
