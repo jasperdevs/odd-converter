@@ -6,7 +6,7 @@ namespace OddConverter.Services;
 
 internal static partial class FileMenu
 {
-    public static partial string Note => OperatingSystem.IsMacOS() ? "In Finder it is under “Quick Actions”." : "In Files it is under “Scripts”, in Dolphin and others directly in the menu.";
+    public static partial string Note => OperatingSystem.IsMacOS() ? "In Finder it is at the end of the menu, or under “Services”." : "In Files it is under “Scripts”, in Dolphin and others directly in the menu.";
 
     private static string Home => Root ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     private static string Data => Root is null && Environment.GetEnvironmentVariable("XDG_DATA_HOME") is { Length: > 0 } own ? own : Path.Combine(Home, ".local", "share");
