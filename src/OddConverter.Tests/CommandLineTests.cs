@@ -302,6 +302,9 @@ public sealed partial class CommandLineTests : IDisposable
         var line = Lines((await Run(_samples["photo.jpg"], "--to", "webp", "--estimate", "--json")).Out)[0];
         await Run(_samples["photo.jpg"], "--to", "webp", "-o", _folder);
         Assert.Equal(("estimated", true), (line.GetProperty("state").GetString(), line.GetProperty("isExact").GetBoolean()));
+        // What becomes one has one size.
+        Assert.Equal(2, Lines((await Run(_samples["song.mp3"], _samples["song.wav"], "--to", "mp3", "--estimate", "--json")).Out).Count(one => one.TryGetProperty("bytes", out _)));
+        Assert.Single(Lines((await Run(_samples["song.mp3"], _samples["song.wav"], "--to", "mp3", "--join", "--estimate", "--json")).Out), one => one.TryGetProperty("bytes", out _));
         Assert.Equal(new FileInfo(In("photo.webp")).Length, line.GetProperty("bytes").GetInt64());
         Assert.Single(Directory.GetFiles(_folder)); // and nothing else was made
     }

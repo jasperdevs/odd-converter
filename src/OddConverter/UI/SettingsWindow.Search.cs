@@ -34,6 +34,7 @@ public sealed partial class SettingsWindow
         ["Use in the terminal"] = ["command", "CLI", "PowerShell", "PATH"],
         ["Language"] = ["Deutsch", "Español", "Français", "Italiano", "Português", "Polski", "Nederlands", "Türkçe", "Русский", "Українська", "العربية", "中文", "日本語", "한국어", "translation"],
         ["UI scale"] = ["font size", "text size", "zoom", "bigger", "larger", "magnify"],
+        [OddSnap.App.NameAndVersion] = ["check for updates", "version", "new version", "upgrade"],
         ["Tell me"] = ["notification", "alert"],
     };
 

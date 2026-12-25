@@ -30,7 +30,7 @@ The order is a judgment. Nobody publishes good numbers. It follows what Smallpdf
 | Mute, even volume, louder | HandBrake, Permute, Shutter Encoder | "Options" |
 | Play it while cutting | Shutter Encoder (not checked in the research, from memory) | Play button in the editor, or the space bar. "Start here" and "End here" take the moment that is shown |
 | Take the location out of a JPG and leave the picture alone | ExifTool, in a terminal (from memory) | Yes, and that is what it does by itself |
-| Join files | Permute, Shutter Encoder | "Join into one" for videos, sound and PDFs, with arrows for their order |
+| Join files | Permute, Shutter Encoder | "One MP4", "One MP3" or "One PDF" beside the format, with arrows for their order. As large as the largest of them |
 | The computer stays usable | HandBrake | Conversions give way to every other program |
 | Expected size | None of the three before converting | For every list and every file. Exact for pictures and documents, "about" for videos |
 | Before and after | Squoosh, one picture at a time | For each picture, also pixel by pixel |

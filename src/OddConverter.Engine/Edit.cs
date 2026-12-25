@@ -32,7 +32,8 @@ public sealed record Edit
     internal TimeSpan LengthOf(TimeSpan whole)
     {
         var end = End is { } wanted && (wanted < whole || whole <= TimeSpan.Zero) ? wanted : whole;
-        return end - Start is var left && left > TimeSpan.Zero ? left : throw new ConversionException(new("It is only {0} long, so nothing is left of it.", Time(whole)));
+        // Behind the last picture and the last sound there is still a bit of time, but nothing in it.
+        return end - Start is var left && left > (Start > TimeSpan.Zero ? TimeSpan.FromMilliseconds(50) : TimeSpan.Zero) ? left : throw new ConversionException(new("It is only {0} long, so nothing is left of it.", Time(whole)));
     }
 
     /// <summary>How large a picture is once it is turned and cut.</summary>
@@ -50,6 +51,9 @@ public sealed record Edit
         string text = time.ToString(time.TotalHours >= 1 ? @"h\:mm\:ss\.fff" : @"m\:ss\.fff", CultureInfo.InvariantCulture);
         return text.TrimEnd('0').TrimEnd('.');
     }
+
+    /// <summary>In hundredths of a second, as it is shown.</summary>
+    public static TimeSpan Rounded(TimeSpan time) => TimeSpan.FromMilliseconds(Math.Floor((time.TotalMilliseconds + 0.5) / 10) * 10);
 
     /// <summary>Reads "1:23", "1:02:03.5", "83" and "83s".</summary>
     public static TimeSpan? ParseTime(string text)

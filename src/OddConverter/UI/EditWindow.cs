@@ -386,7 +386,7 @@ internal sealed class EditWindow : Window
     }
 
     /// <summary>Down, because the picture that is shown began a little before, and the next one is another.</summary>
-    private static TimeSpan Rounded(TimeSpan time) => TimeSpan.FromMilliseconds(Math.Floor((time.TotalMilliseconds + 0.5) / 10) * 10);
+    private static TimeSpan Rounded(TimeSpan time) => Edit.Rounded(time);
 
     private async Task FillStripAsync(TimelineBar bar, Preview.About about)
     {

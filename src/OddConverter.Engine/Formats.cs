@@ -104,7 +104,7 @@ public static class Formats
     /// <param name="extension">With or without the dot.</param>
     public static Format? Find(string extension) => ByExtension.GetValueOrDefault(extension.TrimStart('.'));
 
-    /// <summary>What a file can become, the most likely first. A file can also become its own format again, to make it smaller; that is last.</summary>
+    /// <summary>What a file can become, the most likely first. A file can also become its own format again, to make it smaller; that is last, but for videos it is what most people want.</summary>
     public static IReadOnlyList<Format> TargetsOf(Source source)
     {
         var from = source.Format;
@@ -113,7 +113,7 @@ public static class Formats
         {
             Kind.Picture when source.IsAnimated => [Mp4, Gif, WebP, WebM, Png, Jpg],
             Kind.Picture => PicturesFor(from),
-            Kind.Video => from == Mp4 ? [Mp3, Gif, WebM, Mov, Mkv, M4a, Wav, Flac, Ogg, Opus, Jpg, Png, .. texts, Mp4] : [Mp4, Mp3, Gif, WebM, Mov, Mkv, M4a, Wav, Flac, Ogg, Opus, Jpg, Png, .. texts],
+            Kind.Video => [Mp4, Mp3, Gif, WebM, Mov, Mkv, M4a, Wav, Flac, Ogg, Opus, Jpg, Png, .. texts],
             Kind.Sound => from == Mp3 ? [Wav, M4a, Flac, Ogg, Opus, Aiff, Mp3] : [Mp3, Wav, M4a, Flac, Ogg, Opus, Aiff],
             Kind.Subtitles => from == Srt ? [Vtt, Ass] : [Srt, Vtt, Ass],
             Kind.Table => from == Csv ? [Xlsx, Json, Tsv] : from == Tsv ? [Csv, Xlsx, Json] : [Csv, Json, Tsv, Xlsx],
@@ -129,7 +129,8 @@ public static class Formats
             targets = [.. targets, Pdf];
         // Only what gains something from being made again stays its own target.
         bool again = from.Writes && (from.Kind is Kind.Video or Kind.Sound or Kind.Picture || from == Pdf) && from != Wav && from != Aiff && from != Flac && from != Bmp && from != Ico;
-        return [.. targets.Where(target => target != from), .. again ? [from] : Array.Empty<Format>()];
+        // Who drops an MP4 wants it smaller more often than only its sound.
+        return from == Mp4 ? targets : [.. targets.Where(target => target != from), .. again ? [from] : Array.Empty<Format>()];
     }
 
     private static Format[] PicturesFor(Format from)

@@ -30,7 +30,7 @@ Whatever the window can do, the command `oddconverter` can do too, with the same
 | The size beside the files, before they are converted | `--estimate` |
 | "Longest side, in pixels", "Picture height" | `--size 1920`, or `--size 50%` |
 | "Quality, 1 to 100" | `--quality 80` |
-| "Files": "Join into one", or "One for each" | `--join`, or `--separate-pdfs` for pictures |
+| "One MP4", "One MP3", "One PDF"; or "Files": "Join into one", "One for each" | `--join`, or `--separate-pdfs` for pictures |
 | "Preview and edit" | These options: |
 | "Turn left", "Turn right", "Mirror" | `--turn left`, `--turn right`, `--mirror` |
 | "Crop" | `--crop 16:9`, or `--crop 800x600+100+50` |

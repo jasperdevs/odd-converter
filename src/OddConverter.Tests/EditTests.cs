@@ -283,6 +283,51 @@ public sealed class EditTests(Samples samples)
     }
 
     [Fact]
+    public async Task What_is_joined_becomes_as_large_as_the_largest_and_that_is_known_before()
+    {
+        Ffmpeg.Run(["-f", "lavfi", "-i", "testsrc2=s=1280x720:d=13:r=30", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", samples["wide.mp4"]], null, default);
+        var jobs = await Together(["film.mp4", "wide.mp4"], Formats.Mp4);
+        Assert.All(jobs, job => Assert.True(job.State == State.Done, job.Message?.ToString() + job.Problem));
+        var info = MediaInfo.Read(jobs[0].Files[0], Stop);
+        Assert.Equal((1280, 720, 30), (info.Video!.Width, info.Video.Height, (int)Math.Round(info.Video.Fps)));
+        long size = new FileInfo(jobs[0].Files[0]).Length;
+
+        var (whole, problems) = await Preview.JoinedAsync(jobs, Stop);
+        Assert.Empty(problems);
+        Assert.Equal((1280, 720), whole!.Value.Pixels);
+        Assert.InRange(whole.Value.Bytes, size * 0.6, size * 1.6);
+
+        // The limit is for all of them together, and smaller ones don't fill it up.
+        long limit = size / 3;
+        var small = await Together(["film.mp4", "wide.mp4"], Formats.Mp4, (_, options) => options with { MaxBytes = limit });
+        Assert.InRange(new FileInfo(small[0].Files[0]).Length, limit / 3, limit);
+        Assert.Equal(limit, (await Preview.JoinedAsync(small, Stop)).Whole!.Value.Bytes);
+        var roomy = await Together(["film.mp4", "wide.mp4"], Formats.Mp4, (_, options) => options with { MaxBytes = 500_000_000 });
+        Assert.InRange(new FileInfo(roomy[0].Files[0]).Length, size * 0.8, size * 1.2);
+        var tiny = new Job(jobs[0].Source, Formats.Mp4, jobs[0].Options with { MaxBytes = 1000 });
+        Assert.NotNull((await Preview.JoinedAsync([tiny, jobs[1]], Stop)).Whole!.Value.Problem);
+    }
+
+    [Fact]
+    public void An_mp4_stays_one_unless_something_else_is_chosen()
+    {
+        var film = Source.Open(samples["film.mp4"]);
+        Assert.Equal(Formats.Mp4, Formats.TargetsOf(film)[0]);
+        // To keep it as it is in the format that it has is nothing to do, and that is said before.
+        Assert.NotNull(Conversion.WhyLeft(new Job(film, Formats.Mp4, new Options { Goal = VideoGoal.KeepAsIs })));
+        Assert.Null(Conversion.WhyLeft(new Job(film, Formats.Mkv, new Options { Goal = VideoGoal.KeepAsIs })));
+        Assert.Null(Conversion.WhyLeft(new Job(film, Formats.Mp4, new Options { Goal = VideoGoal.KeepAsIs, Edit = new Edit { End = TimeSpan.FromSeconds(1) } })));
+    }
+
+    [Fact]
+    public void Where_nothing_is_left_nobody_says_that_the_file_is_damaged()
+    {
+        var length = Ffmpeg.Measure(samples["film.mp4"], default);
+        var job = samples.Convert("film.mp4", Formats.Mp4, new Options { Edit = new Edit { Start = length - TimeSpan.FromMilliseconds(10) } });
+        Assert.Contains("nothing is left", job.Message!.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Sounds_are_joined()
     {
         var jobs = await Together(["song.mp3", "song.wav", "song.opus"], Formats.Mp3);
@@ -572,6 +617,8 @@ public sealed class EditTests(Samples samples)
         Assert.Null(Names.Check("{name}-{date} {number}"));
         Assert.Contains("{year}", Names.Check("{year}")!.ToString(), StringComparison.Ordinal);
         Assert.NotNull(Names.Check("a/b"));
+        Assert.NotNull(Names.Check(".."));
+        Assert.Equal(["Party", "Party.v2"], new[] { "Party.jpg", "Party.v2" }.Select(pattern => new Options { NamePattern = pattern }.NameFor(Source.Open(samples["photo.jpg"]))));
         string folder = samples.Empty();
         var jobs = new[] { "clear.png", "photo.jpg" }.Select((name, i) => new Job(Source.Open(samples[name]), Formats.WebP, new Options { Folder = folder, NamePattern = "{number} {name}-small", Number = i + 1 })).ToList();
         await Conversion.RunAsync(jobs, stop: Stop);

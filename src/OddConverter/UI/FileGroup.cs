@@ -44,6 +44,9 @@ internal sealed class FileItem(Source source)
     /// <summary>What this one becomes, if it is not what the others do.</summary>
     public Format? Target { get; set; }
 
+    /// <summary>The same, while all of them become one file and it can't have its own.</summary>
+    public Format? OwnTarget { get; set; }
+
     /// <summary>What is in it, small, once that is known.</summary>
     public System.Windows.Media.Imaging.BitmapSource? Small
     {
@@ -66,9 +69,9 @@ internal sealed class FileItem(Source source)
     {
         var words = new List<string>();
         if (EditWindow.IsMoment(Source, target))
-            words.Add(Edit.Time(EditFor(target).Start));
+            words.Add(Edit.Time(Edit.Rounded(EditFor(target).Start)));
         else if (Edit.Start > TimeSpan.Zero || Edit.End is not null)
-            words.Add($"{Edit.Time(Edit.Start)} – {(Edit.End is { } end ? Edit.Time(end) : Parts.T("End"))}");
+            words.Add($"{Edit.Time(Edit.Rounded(Edit.Start))} – {(Edit.End is { } end ? Edit.Time(Edit.Rounded(end)) : Parts.T("End"))}");
         if (Edit.Turn != 0)
             words.Add($"{(Edit.Turn == 270 ? -90 : Edit.Turn)}°");
         if (Edit.Mirror)
@@ -266,6 +269,37 @@ internal sealed class FileGroup
 
     private void ShowChoices() => Parts.KeepFocus(_choices, MakeChoices);
 
+    /// <summary>All of them become one of this.</summary>
+    private sealed record One(Format Format);
+
+    /// <summary>Whether that is beside the format, where nobody has to look for it. It is what most people want to join.</summary>
+    private bool OffersOne(Format format) => Items.Count > 1 && Kind is Kind.Video or Kind.Sound && (format == Formats.Mp4 || format == Formats.Mp3) && Choices.CanJoin(Kind, format);
+
+    private IEnumerable<(string, object, string?)> FormatChoices()
+    {
+        foreach (var format in Targets())
+        {
+            string one = Parts.T("One {0}", format.Name);
+            if (OffersOne(format))
+            {
+                yield return (format.Name, format, null);
+                yield return (one, new One(format), Parts.T("Join into one"));
+            }
+            else
+            {
+                yield return (WouldBeOne(format) ? one : format.Name, format, null);
+            }
+        }
+    }
+
+    private void Choose(object chosen)
+    {
+        var format = chosen as Format ?? ((One)chosen).Format;
+        if (OffersOne(format))
+            _chosen = (_chosen.Name is null ? _chosen : new Choices()) with { Together = chosen is One ? true : null };
+        Choose(format);
+    }
+
     /// <summary>All of them become this.</summary>
     internal void Choose(Format format)
     {
@@ -286,7 +320,7 @@ internal sealed class FileGroup
         _wrong.Clear(); // the fields are made anew, or are gone
         _title.Text = $"{Parts.T(Title)} ({Items.Count.ToString("N0", CultureInfo.CurrentCulture)})";
         _choices.Children.Clear();
-        var target = Parts.Choice("Convert to", Targets().Select(format => (WouldBeOne(format) ? Parts.T("One {0}", format.Name) : format.Name, format, (string?)null)), Target, Choose, 112);
+        var target = Parts.Choice("Convert to", FormatChoices(), OffersOne(Target) && BecomesOne ? new One(Target) : Target, Choose, 112);
         _choices.Children.Add(target);
 
         _ways = Ways().Count > 0 ? MakeWays() : null;
@@ -349,7 +383,15 @@ internal sealed class FileGroup
     /// A file with a format of its own keeps it, which its row shows. But a PDF of three photos in which two are missing would
     /// be bad to find out later.
     /// </summary>
-    private void BecomeAlike(bool all = false) => Items.ForEach(item => item.Target = all || BecomesOne || item.Target == Target ? null : item.Target);
+    private void BecomeAlike()
+    {
+        foreach (var item in Items)
+        {
+            var own = item.Target ?? item.OwnTarget;
+            own = own == Target ? null : own;
+            (item.Target, item.OwnTarget) = (BecomesOne ? null : own, BecomesOne ? own : null);
+        }
+    }
 
     private Preset? Way => Ways().FirstOrDefault(way => way.Name == _chosen.Way);
     private bool AsksSize => Way is { AsksSize: true };
@@ -486,9 +528,9 @@ internal sealed class FileGroup
         if (Items.Count > 1 && (Kind == Kind.Picture && Target == Formats.Pdf || Choices.CanJoin(Kind, Target)))
             Labelled("Files", Parts.Choice("Files", [(Parts.T("One for each"), false, null), (Parts.T("Join into one"), true, (string?)null)], BecomesOne, value =>
             {
-                if (value)
-                    BecomeAlike(all: true);
-                SetAndShow(_chosen with { Together = value });
+                _chosen = _chosen with { Together = value };
+                BecomeAlike();
+                SetAndShow(_chosen);
             }));
         if (picture && Kind != Kind.Video && Key != "animation" && Target != Formats.Ico)
         {
@@ -694,6 +736,15 @@ internal sealed class FileGroup
 
     private (int Number, int Count) Counted => _ownPattern is null ? (_before + 1, Math.Max(_all, Items.Count)) : (1, Items.Count);
 
+    /// <summary>The setting for all lists was changed. What is done and is not like that has to be done again, or it looks as if it was.</summary>
+    public void FollowLocation()
+    {
+        if (_chosen.RemoveLocation is not null || Kind is not (Kind.Picture or Kind.Video))
+            return;
+        foreach (var item in Items.Where(item => item.Job is { State: State.Done or State.Skipped, IsPart: false, Target.Kind: Kind.Picture or Kind.Video } job && job.Options.RemoveLocation != Preferences.Current.RemoveLocation))
+            item.Job = null;
+    }
+
     /// <summary>No locations anymore, from now on: also not in what waits, if nothing else was chosen for these files.</summary>
     public void RemoveLocationsFromNow()
     {
@@ -883,19 +934,22 @@ internal sealed class FileGroup
         text += _details;
         string? pattern = _ownPattern ?? _usualPattern;
         bool isDated = pattern?.Contains("{date}", StringComparison.OrdinalIgnoreCase) == true;
-        string? names = _found is { } known && known.Pattern == pattern && known.Of == Items[0].Source.Path ? known.Names : pattern is null || isDated ? pattern : NamesBy(pattern);
+        string? names = _found is { } known && known.Pattern == pattern && known.Of == ToName()[0].Source.Path ? known.Names : pattern is null || isDated ? pattern : NamesBy(pattern);
         _guess.Text = names is null ? text : $"{text} · {names}";
         PlaceSize();
     }
 
     private (string? Pattern, string Of, string Names)? _found;
 
+    /// <summary>Those that are still to be made: the names of the others are there to be seen.</summary>
+    private List<FileItem> ToName() => !BecomesOne && Items.FindAll(item => item.State is not (State.Done or State.Skipped)) is { Count: > 0 } some ? some : Items;
+
     /// <summary>What the first of them will be called, and the others if that is not clear from it.</summary>
     private string NamesBy(string pattern)
     {
-        string first = Engine.Names.First(pattern, Items[0].Source, Counted.Count, Counted.Number);
-        bool isAlike = Items.Count > 1 && !BecomesOne && !pattern.Contains("{n", StringComparison.OrdinalIgnoreCase) && !pattern.Contains("{date}", StringComparison.OrdinalIgnoreCase);
-        return !isAlike ? first : $"{first}, {first} (2)" + (Items.Count > 2 ? ", …" : "");
+        string first = Engine.Names.First(pattern, ToName()[0].Source, Counted.Count, Counted.Number + Items.IndexOf(ToName()[0]));
+        bool isAlike = ToName().Count > 1 && !BecomesOne && !pattern.Contains("{n", StringComparison.OrdinalIgnoreCase) && !pattern.Contains("{date}", StringComparison.OrdinalIgnoreCase);
+        return !isAlike ? first : $"{first}, {first} (2)" + (ToName().Count > 2 ? ", …" : "");
     }
 
     /// <summary>The date is in the file, and a name may be taken already. To find that out takes a moment.</summary>
@@ -903,11 +957,12 @@ internal sealed class FileGroup
     {
         _found = null;
         string? pattern = _ownPattern ?? _usualPattern;
-        var first = Items[0].Source;
-        int count = Items.Count;
+        var named = ToName();
+        var first = named[0].Source;
+        int count = named.Count;
         if (pattern is null && !BecomesOne)
             return;
-        var jobs = Items.Select((item, i) => JobFor(item, Counted.Number + i, Counted.Count)).ToList();
+        var jobs = named.Select(item => JobFor(item, Counted.Number + Items.IndexOf(item), Counted.Count)).ToList();
         if (pattern is null || BecomesOne)
         {
             _found = (pattern, first.Path, await Task.Run(() => Conversion.NameOfAll(jobs)) + Target.Extension);
@@ -944,6 +999,7 @@ internal sealed class FileGroup
         _isGuessing = true;
         long all = Items.Sum(item => item.Source.Size);
         SaySize($"{ByteSize.Show(all)} → …");
+        _details = "";
         bool takesPictures = EditWindow.IsMoment(Items[0].Source, Target);
         const int Most = 5;
         List<FileItem> some = [], made = [.. Items];
@@ -952,6 +1008,26 @@ internal sealed class FileGroup
             await FindNamesAsync();
             guessing.Token.ThrowIfCancellationRequested();
             SaySize($"{ByteSize.Show(all)} → …");
+            if (Target.Kind is Kind.Video or Kind.Sound && BecomesOne)
+            {
+                var jobs = Items.ToDictionary(item => JobFor(item, 1));
+                var (guess, problems) = await Preview.JoinedAsync([.. jobs.Keys], guessing.Token);
+                guessing.Token.ThrowIfCancellationRequested();
+                foreach (var (job, reason) in problems)
+                    Know(jobs[job], reason);
+                if (guess is not { } joined)
+                    return;
+                if (joined.Problem is { } problem)
+                {
+                    Know(Items[0], problem);
+                    return;
+                }
+
+                _details = Describe(joined);
+                SaySize(Parts.T("{0} → about {1}", ByteSize.Show(all), ByteSize.Show(joined.Bytes)));
+                return;
+            }
+
             // What has the format already stays as it is, and that is better known before.
             var same = Items.Select((item, i) => (Item: item, Job: JobFor(item, Counted.Number + i, Counted.Count))).Where(one => one.Item.Source.Format == one.Job.Target || one.Job.Options.SkipExisting).ToList();
             var left = await Task.Run(() => same.AsParallel().AsOrdered().WithDegreeOfParallelism(4).Select(one => (one.Item, Why: Conversion.WhyLeft(one.Job))).Where(one => one.Why is not null).ToList());
@@ -982,7 +1058,8 @@ internal sealed class FileGroup
                 }
 
                 var job = JobFor(item, 1);
-                if (await Preview.SizeAsync(job.Source, job.Target, job.Options, guessing.Token) is not { } guess)
+                // The size that it may have is for all of them together.
+                if (await Preview.SizeAsync(job.Source, job.Target, job.IsPart ? job.Options with { MaxBytes = null } : job.Options, guessing.Token) is not { } guess)
                     continue;
                 guessing.Token.ThrowIfCancellationRequested();
                 // What is said of one alone is not true for a part of something.
@@ -1001,6 +1078,8 @@ internal sealed class FileGroup
             _details = Describe(guesses, some.Count == Items.Count && left.Count == 0);
             // One picture of a long video is not larger than one of a short video.
             double whole = stays + (takesPictures ? (double)after / guesses.Count * made.Count : (double)after / before * (all - stays));
+            if (BecomesOne && Options().MaxBytes is { } limit)
+                whole = Math.Min(whole, limit);
             string then = ByteSize.Show((long)whole);
             // What only some of them lose for the limit can't stand above all.
             if (_details.Length == 0 && AsksSize)

@@ -200,6 +200,77 @@ public static class Preview
         }
     }, stop).ConfigureAwait(false);
 
+    /// <summary>The same for videos or sounds that become one, and why some of them can't be in it.</summary>
+    public static async Task<(Guess? Whole, IReadOnlyList<(Job Job, Message Reason)> Problems)> JoinedAsync(IReadOnlyList<Job> jobs, CancellationToken stop = default) => await Task.Run(() =>
+    {
+        if (!Ffmpeg.IsReady)
+            return ((Guess?)null, (IReadOnlyList<(Job, Message)>)[]);
+        var read = jobs.AsParallel().AsOrdered().WithDegreeOfParallelism(4).WithCancellation(stop).Select<Job, (Job Job, Media.Part? Part, Message? Problem)>(job =>
+        {
+            try
+            {
+                return (job, Media.ReadPart(job, stop), null);
+            }
+            catch (ConversionException ex)
+            {
+                return (job, null, ex.Reason);
+            }
+        }).ToList();
+        List<(Job, Message)> problems = [.. read.Where(one => one.Problem is not null).Select(one => (one.Job, one.Problem!))];
+        List<Media.Part> parts = [.. read.Select(one => one.Part).OfType<Media.Part>()];
+        try
+        {
+            return (parts.Count == 0 ? null : Joined(parts, jobs[0].Target, jobs[0].Options, stop), problems);
+        }
+        catch (ConversionException ex)
+        {
+            return (new Guess(jobs.Sum(job => job.Source.Size), false) { Problem = ex.Reason }, problems);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return (null, problems);
+        }
+    }, stop).ConfigureAwait(false);
+
+    private static Guess Joined(List<Media.Part> parts, Format target, Options options, CancellationToken stop)
+    {
+        if (Media.AreAlike(parts, target, options))
+            return new(parts.Sum(part => part.Job.Source.Size), false);
+        double seconds = parts.Sum(part => part.Seconds);
+        const double Each = 2;
+        const int Places = 5;
+        bool isAll = seconds <= Each * Places;
+        var moments = isAll ? parts : [.. Enumerable.Range(0, Places).Select(i => At((i + 0.5) / Places * seconds))];
+        using TemporaryFolder made = new(), work = new();
+        string path = Path.Combine(made.Path, "moments" + target.Extension);
+        Media.JoinMoments(parts, moments, target, options with { MaxBytes = null }, path, work.Path, stop);
+        double bytes = new FileInfo(path).Length * (seconds / moments.Sum(part => part.Seconds));
+        var guess = new Guess((long)Math.Min(bytes, options.MaxBytes ?? double.MaxValue), false);
+        if (target.Kind != Kind.Video)
+            return guess;
+
+        var (width, height, fps) = Media.WholeOf(parts, options);
+        if (bytes > options.MaxBytes)
+        {
+            var fit = Media.Fit.Choose(options.MaxBytes.Value * 8 * 0.97 / seconds, width, height, fps, !options.RemoveSound && parts.Exists(part => part.Info.Sound is not null)) ?? throw new ConversionException(Media.VideoTooLong);
+            (width, height, fps) = (fit.Width, fit.Height, fit.Fps);
+        }
+
+        // Some of them become larger or smaller by it, which is better known before.
+        bool isSame = parts.TrueForAll(part => part.Size == (width, height)), isAsFast = parts.TrueForAll(part => Math.Abs(part.Info.Video!.Fps - fps) < 1);
+        return guess with { Pixels = isSame && options.KeepsSize ? null : (width, height), KeepsPixels = isSame, Fps = isAsFast && options.Fps is null ? null : fps };
+
+        Media.Part At(double middle)
+        {
+            double before = 0;
+            var part = parts.Find(part => (before += part.Seconds) > middle) ?? parts[^1];
+            double length = Math.Min(Each, part.Seconds), from = Math.Clamp(middle - (before - part.Seconds) - length / 2, 0, part.Seconds - length);
+            var start = part.Edit.Start + TimeSpan.FromSeconds(from);
+            var edit = part.Edit with { Start = start, End = start + TimeSpan.FromSeconds(length) };
+            return new(new Job(part.Job.Source, part.Job.Target, part.Job.Options with { Edit = edit }), part.Info with { Length = TimeSpan.FromSeconds(length) });
+        }
+    }
+
     private static Guess? Size(Source source, Format target, Options options, CancellationToken stop)
     {
         using var folder = new TemporaryFolder();
@@ -241,7 +312,7 @@ public static class Preview
                 about = files.Sum(file => new FileInfo(file).Length);
             }
 
-            return new(about, false) { Note = Media.BeginsEarlier(options.Edit.Start, begins), Pixels = turned == info.Video.Shown && options.KeepsSize ? null : turned, KeepsPixels = turned == info.Video.Shown };
+            return new(about, false) { Note = Media.BeginsEarlier(options.Edit.Start, begins), Pixels = turned == info.Video.Shown && options.KeepsSize ? null : turned, KeepsPixels = turned == info.Video.Shown, Fps = options.Fps is null ? null : info.Video.Fps };
         }
 
         var again = target.Kind == Kind.Video && info.Video is not null ? Media.Again(source, info with { Length = length }, target, options) : null;
@@ -269,8 +340,8 @@ public static class Preview
 
         Guess Found(double size)
         {
-            // Then it becomes less sharp than it would by itself.
-            if (size > options.MaxBytes)
+            // Then it becomes less sharp than it would by itself. For a GIF that is only known once it is made.
+            if (size > options.MaxBytes * (target == Formats.Gif ? 0.8 : 1))
             {
                 pixels = null;
                 fewer = null;

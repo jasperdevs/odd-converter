@@ -74,6 +74,19 @@ internal static partial class Commands
         {
             if (jobs.Exists(job => job.NeedsFfmpeg) && !Ffmpeg.IsReady)
                 await Ffmpeg.Part.GetAsync(done => run.Progress((long)(done * 1000), 1000, $"Getting {Ffmpeg.Part.Name}, {Ffmpeg.Part.Megabytes} MB, only this once"), run.Stop).ConfigureAwait(false);
+            // Videos and sounds that become one have one size.
+            if (jobs.Count > 1 && jobs.TrueForAll(job => job.IsPart && job.Target.Kind is Kind.Video or Kind.Sound))
+            {
+                var (whole, problems) = await Preview.JoinedAsync(jobs, run.Stop).ConfigureAwait(false);
+                foreach (var (job, reason) in problems)
+                    Failed(run, job.Source.Path, reason, job);
+                if (whole is not { Problem: null } all)
+                    Failed(run, jobs[0].Source.Path, whole?.Problem ?? "Nobody can tell before it is done.", jobs[0]);
+                else
+                    run.Result(new(jobs[0].Source.Path, "estimated") { From = jobs[0].Source.Format.Id, To = jobs[0].Target.Id, Bytes = all.Bytes, IsExact = all.IsExact }, Plain.Result, _ => $"{Conversion.NameOfAll(jobs)}{jobs[0].Target.Extension}: {ByteSize.Show(jobs.Sum(job => job.Source.Size))} → about {ByteSize.Show(all.Bytes)}");
+                return;
+            }
+
             foreach (var job in jobs)
             {
                 if (await Preview.SizeAsync(job.Source, job.Target, job.Options, run.Stop).ConfigureAwait(false) is not { Problem: null } size)

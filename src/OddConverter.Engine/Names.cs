@@ -17,6 +17,8 @@ public static partial class Names
         string rest = Part().Replace(pattern, "");
         if (rest.IndexOfAny(['{', '}']) is >= 0 and var at)
             return new("There is no {0}. Use {1}.", rest[at..], string.Join(", ", Parts));
+        if (pattern.Trim().Length > 0 && pattern.Trim(' ', '.').Length == 0)
+            return new Message("Names can't have {0} in them.", pattern.Trim());
         return pattern.IndexOfAny(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) >= 0 ? new Message("Names can't have {0} in them.", "/ \\ : * ? \" < > |") : null;
     }
 
@@ -33,6 +35,9 @@ public static partial class Names
     internal static string Fill(string pattern, Source source, int number, int count)
     {
         string own = Path.GetFileNameWithoutExtension(source.Path);
+        // Who types "Party.jpg" doesn't want "Party.jpg.jpg".
+        if (Formats.Find(Path.GetExtension(pattern.TrimEnd())) is not null)
+            pattern = Path.GetFileNameWithoutExtension(pattern.TrimEnd());
         string name = Part().Replace(pattern, part => part.Value.ToLowerInvariant() switch
         {
             "{name}" => own,

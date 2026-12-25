@@ -438,7 +438,12 @@ public static class Conversion
         var (source, target, options) = (job.Source, job.Target, job.Options);
         if (options.SkipExisting && !job.IsPart && HasResult(job))
             return NothingToDoException.IsThere;
-        if (!options.LeaveSame || source.Format != target || job.IsPart)
+        if (source.Format != target || job.IsPart)
+            return null;
+        // To keep a video as it is, in the format that it has, is nothing to do either.
+        if (target.Kind == Kind.Video && options.Goal == VideoGoal.KeepAsIs)
+            return Ffmpeg.IsReady ? Media.WhyLeft(source, target, options) : null;
+        if (!options.LeaveSame)
             return null;
         if (target.Kind != Kind.Video)
             return options.OnlyChangesFormat ? NothingToDoException.Already(target) : null;

@@ -340,6 +340,63 @@ public class MainWindowTests
     });
 
     [Fact]
+    public void What_is_done_with_its_location_is_not_done_once_all_go_without() => With("Files", window =>
+    {
+        var group = window.Groups.First(group => group.Kind == Kind.Picture);
+        var (with, without) = (group.Items[0], group.Items[1]);
+        (with.Job, without.Job) = (group.JobFor(with, 1), group.JobFor(without, 2));
+        without.Job.RemoveLocation();
+        with.Job.Pretend(1);
+        without.Job.Pretend(1);
+        Assert.Equal((State.Done, State.Done), (with.State, without.State));
+        Services.Preferences.Change(now => now.RemoveLocation = true);
+        try
+        {
+            Assert.Equal((State.Waiting, State.Done), (with.State, without.State));
+        }
+        finally
+        {
+            Services.Preferences.Change(now => now.RemoveLocation = false);
+        }
+
+        Assert.Equal(State.Waiting, without.State);
+    });
+
+    [Fact]
+    public void A_format_of_its_own_comes_back_after_all_were_one() => With("Files", window =>
+    {
+        var group = window.Groups.First(group => group.Kind == Kind.Picture);
+        group.Choose(Formats.Png);
+        group.ChooseTarget(group.Items[0], Formats.WebP);
+        group.Choose(Formats.Pdf);
+        Assert.True(group.BecomesOne);
+        Assert.Null(group.Items[0].Target);
+        group.Choose(Formats.Jpg);
+        Assert.Equal(Formats.WebP, group.Items[0].Target);
+    });
+
+    [Fact]
+    public void To_join_videos_is_beside_their_format() => With("Files", window =>
+    {
+        var film = window.Groups.First(group => group.Kind == Kind.Video);
+        string more = Path.Combine(Services.AppPaths.Data, "files", "Second film.mp4");
+        File.Copy(film.Items[0].Source.Path, more, overwrite: true);
+        window.Add([more]);
+        AppThread.WaitFor(() => !window.IsBusy && film.Items.Exists(item => item.Source.Path == more));
+        void Take(string name)
+        {
+            var target = Choice(film, "Convert to");
+            target.SelectedItem = target.Items.OfType<ComboBoxItem>().First(item => (string)item.Content == name);
+        }
+
+        Take("One MP4");
+        Assert.Equal((Formats.Mp4, true, true), (film.Target, film.BecomesOne, film.Options().Join));
+        Assert.Equal("One MP4", (Choice(film, "Convert to").SelectedItem as ComboBoxItem)!.Content);
+        Take("MP4");
+        Assert.Equal((Formats.Mp4, false, false), (film.Target, film.BecomesOne, film.Options().Join));
+    });
+
+    [Fact]
     public void One_file_shows_the_format_that_it_becomes() => With("Files", window =>
     {
         var group = window.Groups.First(group => group.Kind == Kind.Picture);
@@ -489,7 +546,7 @@ public class MainWindowTests
             window.PlayForTest();
             Assert.Equal(window.PositionForTest, window.Moment);
             Assert.InRange(window.Moment!.Value.TotalSeconds, 3, 11.9);
-            Assert.Equal(Edit.Time(window.Moment.Value), new FileItem(Source.Open(Path.Combine(Services.AppPaths.Data, "files", "Skate park.mp4"))) { Edit = window.Edit, Moment = window.Moment }.Changes(Formats.Jpg));
+            Assert.Equal(Edit.Time(Edit.Rounded(window.Moment.Value)), new FileItem(Source.Open(Path.Combine(Services.AppPaths.Data, "files", "Skate park.mp4"))) { Edit = window.Edit, Moment = window.Moment }.Changes(Formats.Jpg));
         }
         finally
         {

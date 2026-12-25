@@ -15,7 +15,7 @@ internal static partial class Media
         [Formats.WebM] = (["vp8", "vp9", "av1"], ["opus", "vorbis"]),
     };
 
-    private static readonly Message
+    internal static readonly Message
         OnlyCopies = "This Dolby Vision video can only be copied as it is. Choose “Keep as it is” in the options.",
         VideoTooLong = "This video is too long to get that small.",
         SoundTooLong = "This is too long to get that small.";

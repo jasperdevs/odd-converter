@@ -151,7 +151,10 @@ internal sealed partial class MainWindow : Window
         {
             (_removesLocation, _skipsExisting, _presets) = (Preferences.Current.RemoveLocation, Preferences.Current.SkipExisting, Preferences.Current.Presets.Count);
             foreach (var group in _groups)
+            {
+                group.FollowLocation();
                 group.Rebuild();
+            }
         }
 
         foreach (var group in _groups)

@@ -6,10 +6,54 @@ namespace OddConverter.Engine;
 /// <summary>Several videos or sounds become one, in their order.</summary>
 internal static partial class Media
 {
-    private sealed record Part(Job Job, MediaInfo Info)
+    /// <param name="Info">With the length that is taken of it.</param>
+    internal sealed record Part(Job Job, MediaInfo Info)
     {
         public Edit Edit => Job.Options.Edit;
         public double Seconds => Info.Length.TotalSeconds;
+        public (int Width, int Height) Size => Edit.SizeOf(Info.Video!.Shown);
+    }
+
+    /// <summary>What is in a file that becomes a part of another, or why it can't.</summary>
+    internal static Part ReadPart(Job job, CancellationToken stop)
+    {
+        try
+        {
+            var info = MediaInfo.Read(job.Source.Path, stop);
+            if (info.Length <= TimeSpan.Zero)
+                info = info with { Length = Ffmpeg.Measure(job.Source.Path, stop) };
+            if (job.Target.Kind == Kind.Video && info.Video is null)
+                throw new ConversionException("There is only sound in this file, and no picture.");
+            if (job.Target.Kind == Kind.Sound && info.Sound is null)
+                throw new ConversionException("There is no sound in this file.");
+            if (info.Video?.DolbyProfile == 5)
+                throw new ConversionException(OnlyCopies);
+            return new(job, info with { Length = job.Options.Edit.LengthOf(info.Length) });
+        }
+        catch (FfmpegException ex)
+        {
+            throw new ConversionException(ex.Explain(), ex);
+        }
+    }
+
+    /// <summary>
+    /// The new video is as large as the largest of them, so that none loses anything, and has as many pictures a second as the
+    /// one that has most. A film behind a small clip would be as small as the clip otherwise.
+    /// </summary>
+    internal static (int Width, int Height, double Fps) WholeOf(IReadOnlyList<Part> parts, Options options)
+    {
+        var (width, height) = ShrinkTo(parts.MaxBy(part => (long)part.Size.Width * part.Size.Height)!.Size, options);
+        double fps = parts.Max(part => part.Info.Video!.Fps is > 0 and <= 120 and var own ? own : 0);
+        return (Even(width), Even(height), Math.Min(options.Fps ?? 1000, fps > 0 ? fps : 30));
+    }
+
+    /// <summary>Makes a few moments of what is joined, exactly as the whole will be, to know how large that gets.</summary>
+    internal static void JoinMoments(IReadOnlyList<Part> parts, List<Part> moments, Format target, Options options, string path, string folder, CancellationToken stop)
+    {
+        if (target.Kind == Kind.Sound)
+            JoinSounds(moments, target, options, path, folder, _ => { }, stop, KbpsOf(parts, target, options));
+        else
+            JoinVideos(moments, target, options, path, folder, _ => { }, stop, WholeOf(parts, options));
     }
 
     /// <param name="failed">For one that can't be read. The others go on without it.</param>
@@ -24,20 +68,11 @@ internal static partial class Media
             start(job);
             try
             {
-                var info = MediaInfo.Read(job.Source.Path, stop);
-                if (info.Length <= TimeSpan.Zero)
-                    info = info with { Length = Ffmpeg.Measure(job.Source.Path, stop) };
-                if (target.Kind == Kind.Video && info.Video is null)
-                    throw new ConversionException("There is only sound in this file, and no picture.");
-                if (target.Kind == Kind.Sound && info.Sound is null)
-                    throw new ConversionException("There is no sound in this file.");
-                if (info.Video?.DolbyProfile == 5)
-                    throw new ConversionException(OnlyCopies);
-                parts.Add(new(job, info with { Length = job.Options.Edit.LengthOf(info.Length) }));
+                parts.Add(ReadPart(job, stop));
             }
-            catch (Exception ex) when (ex is FfmpegException or ConversionException)
+            catch (ConversionException ex)
             {
-                failed(job, ex is FfmpegException said ? new ConversionException(said.Explain(), ex) : ex);
+                failed(job, ex);
             }
         }
 
@@ -51,9 +86,9 @@ internal static partial class Media
             if (!TryChain(parts, target, options, file.Path, work.Path, progress, stop))
             {
                 if (target.Kind == Kind.Sound)
-                    JoinSounds(parts, target, options, file.Path, work.Path, progress, stop);
+                    JoinSounds(parts, target, options, file.Path, work.Path, progress, stop, KbpsOf(parts, target, options));
                 else
-                    JoinVideos(parts, target, options, file.Path, work.Path, progress, stop);
+                    JoinVideos(parts, target, options, file.Path, work.Path, progress, stop, WholeOf(parts, options));
             }
         }
         catch (FfmpegException ex)
@@ -69,7 +104,7 @@ internal static partial class Media
     }
 
     /// <summary>Files that were made alike, such as the parts of one long recording, go behind each other as they are.</summary>
-    private static bool TryChain(List<Part> parts, Format target, Options options, string path, string folder, Action<double> progress, CancellationToken stop)
+    internal static bool AreAlike(List<Part> parts, Format target, Options options)
     {
         if (options is not { Quality: Quality.Good, ExactQuality: null, KeepsSize: true, Fps: null, SoundBitrate: null, ChangesVolume: false, MaxBytes: null } || parts.Exists(part => part.Edit != Edit.None))
             return false;
@@ -79,8 +114,14 @@ internal static partial class Media
             ? target.Id switch { "mp3" => "mp3", "m4a" => "aac", "flac" => "flac", _ => "" } == first.Sound!.Codec && parts.TrueForAll(part => part.Job.Source.Format == target)
             : parts.TrueForAll(part => part.Job.Source.Format == parts[0].Job.Source.Format && Alike(part.Info.Video!, first.Video!)) && Decide(parts[0].Job.Source, first, target, options with { Join = false, RemoveDetails = true }).Copies
                 && (first.Sound is null || options.RemoveSound || target == Formats.Mkv || Holds[target].Sound.Contains(first.Sound.Codec) && first.Sound.Codec is "aac" or "mp3" or "opus" or "vorbis");
-        if (!sameSound || !fits)
+        return sameSound && fits;
+    }
+
+    private static bool TryChain(List<Part> parts, Format target, Options options, string path, string folder, Action<double> progress, CancellationToken stop)
+    {
+        if (!AreAlike(parts, target, options))
             return false;
+        var first = parts[0].Info;
         var list = new StringBuilder("ffconcat version 1.0\n");
         foreach (var part in parts)
             list.Append(CultureInfo.InvariantCulture, $"file 'file:{part.Job.Source.Path.Replace("'", @"'\''", StringComparison.Ordinal)}'\n");
@@ -108,11 +149,15 @@ internal static partial class Media
 
     private const string AlikeSound = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=PTS-STARTPTS";
 
-    private static void JoinSounds(List<Part> parts, Format target, Options options, string path, string folder, Action<double> progress, CancellationToken stop)
+    private static bool IsLossless(Format target) => target == Formats.Wav || target == Formats.Flac || target == Formats.Aiff;
+
+    private static int KbpsOf(IReadOnlyList<Part> parts, Format target, Options options) =>
+        options.SoundBitrate ?? (options.ExactQuality is { } exact ? 32 + exact * 288 / 100 : parts.Max(part => NoMoreThan(part.Info.Sound!, target.Id == "opus" ? options.Pick(64, 128, 192) : options.Pick(128, 192, 320), options)));
+
+    private static void JoinSounds(List<Part> parts, Format target, Options options, string path, string folder, Action<double> progress, CancellationToken stop, int kbps)
     {
         double seconds = parts.Sum(part => part.Seconds);
-        bool lossless = target == Formats.Wav || target == Formats.Flac || target == Formats.Aiff;
-        int kbps = options.SoundBitrate ?? (options.ExactQuality is { } exact ? 32 + exact * 288 / 100 : parts.Max(part => NoMoreThan(part.Info.Sound!, target.Id == "opus" ? options.Pick(64, 128, 192) : options.Pick(128, 192, 320), options)));
+        bool lossless = IsLossless(target);
         double shrink = 1;
         for (int attempt = 0; ; attempt++)
         {
@@ -151,20 +196,20 @@ internal static partial class Media
         }
     }
 
-    /// <summary>All get the size of the first one, with black beside what has another shape.</summary>
-    private static void JoinVideos(List<Part> parts, Format target, Options options, string path, string folder, Action<double> progress, CancellationToken stop)
+    /// <summary>All get the size of the largest one, with black beside what has another shape.</summary>
+    private static void JoinVideos(List<Part> parts, Format target, Options options, string path, string folder, Action<double> progress, CancellationToken stop, (int Width, int Height, double Fps) whole)
     {
         var first = parts[0];
-        double seconds = parts.Sum(part => part.Seconds), fps = Math.Min(options.Fps ?? 1000, first.Info.Video!.Fps is > 0 and <= 120 and var own ? own : 30);
-        var (width, height) = ShrinkTo(first.Edit.SizeOf(first.Info.Video!.Shown), options);
-        (width, height) = (Even(width), Even(height));
+        double seconds = parts.Sum(part => part.Seconds);
+        var (width, height, fps) = whole;
         bool hasSound = !options.RemoveSound && parts.Exists(part => part.Info.Sound is not null);
         var codec = CodecFor(target, options);
         string encoder = Software(codec);
         // As if it was one ordinary video. HDR becomes that too, because the parts can't differ.
         var video = first.Info.Video! with { Colors = "", Pixels = "yuv420p", Width = width, Height = height, Fps = fps, Rotation = 0, Codec = "" };
         int kbps = parts.Max(part => part.Info.Video!.Kbps);
-        double? bits = options.MaxBytes is { } most ? most * 8 * 0.97 / seconds : null;
+        // What was small enough before is most likely small enough as it is, and doesn't have to fill up the limit.
+        double? bits = options.MaxBytes is { } most && parts.Sum(part => part.Job.Source.Size) > most ? most * 8 * 0.97 / seconds : null;
         for (int attempt = 0; ; attempt++)
         {
             var fit = bits is { } room ? Fit.Choose(room, width, height, fps, hasSound) ?? throw new ConversionException(VideoTooLong) : null;
@@ -177,8 +222,8 @@ internal static partial class Media
             long size = new FileInfo(path).Length;
             if (options.MaxBytes is not { } limit || size <= limit)
                 return;
-            bits *= Math.Min(0.95, 0.97 * limit / size);
-            if (attempt == 4)
+            bits = bits is null ? limit * 8 * 0.97 / seconds : bits * Math.Min(0.95, 0.97 * limit / size);
+            if (attempt == 5)
                 throw new ConversionException(VideoTooLong);
         }
 
