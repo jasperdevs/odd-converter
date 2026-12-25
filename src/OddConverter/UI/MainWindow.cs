@@ -27,7 +27,7 @@ internal sealed partial class MainWindow : Window
     private readonly List<FileGroup> _groups = [];
     private readonly Grid _layout = new();
     private readonly StackPanel _list = new() { Margin = new Thickness(Sizes.WindowEdge, 8, Sizes.WindowEdge, 8) };
-    private readonly ContentControl _middle = new() { Focusable = false }, _bottom = new() { Focusable = false };
+    private readonly ContentControl _top = new() { Focusable = false }, _middle = new() { Focusable = false }, _bottom = new() { Focusable = false };
     private readonly Border _dropping = new() { BorderThickness = new Thickness(2), Margin = new Thickness(8), IsHitTestVisible = false, Visibility = Visibility.Collapsed };
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private readonly List<(string Path, Message Reason)> _leftOut = [];
@@ -57,12 +57,15 @@ internal sealed partial class MainWindow : Window
         ResizeMode = ResizeMode.CanResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
+        _layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _layout.RowDefinitions.Add(new RowDefinition());
         _layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        Grid.SetRow(_bottom, 1);
-        Grid.SetRowSpan(_dropping, 2);
+        Grid.SetRow(_middle, 1);
+        Grid.SetRow(_bottom, 2);
+        Grid.SetRowSpan(_dropping, 3);
         _dropping.SetResourceReference(Border.CornerRadiusProperty, "ControlCornerRadius");
         _dropping.SetResourceReference(Border.BorderBrushProperty, "AccentFillColorDefaultBrush");
+        _layout.Children.Add(_top);
         _layout.Children.Add(_middle);
         _layout.Children.Add(_bottom);
         _layout.Children.Add(_dropping);
@@ -262,20 +265,29 @@ internal sealed partial class MainWindow : Window
 
     private void ShowBottom()
     {
-        bool hadFocus = _bottom.IsKeyboardFocusWithin;
+        bool hadFocus = _bottom.IsKeyboardFocusWithin || _top.IsKeyboardFocusWithin;
         _progress = null;
         _status = null;
         _convert = _next = null;
-        _bottom.Content = IsRunning ? RunningBottom() : _groups.Count == 0 ? EmptyBottom() : IsAllDone ? DoneBottom() : ReadyBottom();
+        StackPanel? tools = WindowParts.Row(4, IsRunning || _groups.Count > 0 && IsAllDone ? [] : Tools());
+        PutToolsOnTop(ref tools);
+        _bottom.Content = IsRunning ? RunningBottom() : _groups.Count == 0 ? EmptyBottom(tools) : IsAllDone ? DoneBottom() : ReadyBottom(tools);
         if (hadFocus)
             Parts.FocusSoon(() => _next, _bottom);
     }
 
     private bool IsAllDone => _wasConverted && !Items.Any(item => item.State == State.Waiting);
 
-    private static Button SettingsButton(Action open) => Parts.IconButton('\uE713', "Settings", open);
+    private UIElement[] Tools()
+    {
+        var (settings, folder) = (Parts.IconButton('\uE713', "Settings", OpenSettings), Parts.IconButton('\uE8F4', "Add folder", ChooseFolder));
+        return _groups.Count == 0 ? [settings, folder] : [settings, Parts.IconButton('\uE710', "Add files", ChooseFiles, showText: true), folder, CopyButton()];
+    }
 
-    private Border Bottom(UIElement left, UIElement? right)
+    /// <summary>On a Mac they are in the title bar. Then there are none left for the bottom.</summary>
+    partial void PutToolsOnTop(ref StackPanel? tools);
+
+    private static Border Bottom(UIElement? left, UIElement? right)
     {
         var line = new DockPanel { MinHeight = Sizes.ControlHeight };
         if (right is not null)
@@ -284,17 +296,19 @@ internal sealed partial class MainWindow : Window
             line.Children.Add(right);
         }
 
-        line.Children.Add(left);
+        line.Children.Add(left ?? new Border()); // the last one fills what is left
         return new Border { Padding = new Thickness(Sizes.WindowEdge, 12, Sizes.WindowEdge, 20), Child = line };
     }
 
-    private Border EmptyBottom()
+    private Border EmptyBottom(StackPanel? tools)
     {
+        if (tools is null && !_isAdding)
+            return new Border { Height = Sizes.WindowEdge };
         _status = Parts.Words(_isAdding ? Parts.T("Looking for files...") : "", quiet: true);
-        return Bottom(WindowParts.Row(8, WindowParts.Row(4, SettingsButton(OpenSettings), Parts.IconButton('\uE8F4', "Add folder", ChooseFolder)), _status), null);
+        return Bottom(tools is null ? _status : WindowParts.Row(8, tools, _status), null);
     }
 
-    private Border ReadyBottom()
+    private Border ReadyBottom(StackPanel? tools)
     {
         string? folder = Preferences.Current.Folder;
         var places = new List<(string, string, string?)> { (Parts.T("Beside the originals"), "", null) };
@@ -309,8 +323,8 @@ internal sealed partial class MainWindow : Window
         _convert.IsDefault = true;
         _next = _convert;
         _convert.IsEnabled = !_isAdding && _groups.TrueForAll(group => group.IsReady);
-        var tools = WindowParts.Row(4, SettingsButton(OpenSettings), Parts.IconButton('\uE710', "Add files", ChooseFiles, showText: true), Parts.IconButton('\uE8F4', "Add folder", ChooseFolder), CopyButton());
-        tools.HorizontalAlignment = HorizontalAlignment.Left;
+        if (tools is not null)
+            tools.HorizontalAlignment = HorizontalAlignment.Left;
         return Bottom(tools, WindowParts.Row(8, place, _convert));
     }
 
@@ -318,7 +332,7 @@ internal sealed partial class MainWindow : Window
     private Button CopyButton()
     {
         Button button = null!;
-        return button = Parts.IconButton('\uE756', "Copy as command", async () =>
+        return button = Parts.IconButton('\uE8C8', "Copy as command", async () =>
         {
             string text = string.Join(Environment.NewLine, _groups.Where(group => group.IsReady).Select(group => Commands.Write([.. group.Items.Select(item => item.Source)], group.Target, group.Options(), Preferences.Current)));
             if (!await Copier.TryCopyAsync(text))
@@ -327,7 +341,7 @@ internal sealed partial class MainWindow : Window
             button.ToolTip = Parts.T("Copied");
             AutomationProperties.SetName(button, Parts.T("Copied"));
             await Task.Delay(1500);
-            button.Content = Parts.Glyph('\uE756');
+            button.Content = Parts.Glyph('\uE8C8');
             button.ToolTip = Parts.T("Copy as command");
             AutomationProperties.SetName(button, Parts.T("Copy as command"));
         });

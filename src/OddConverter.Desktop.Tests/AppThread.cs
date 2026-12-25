@@ -6,6 +6,8 @@ using OddSnap.Desktop.Tests;
 using OddSnap.Services;
 using SkiaSharp;
 using System.Windows;
+using System.Windows.Media;
+using OddSnap.Toolkit;
 
 namespace OddConverter.Desktop.Tests;
 
@@ -80,11 +82,13 @@ internal static class AppThread
     }
 
     /// <summary>The app with its resources, in the look of one of the systems.</summary>
-    public static void UseLook(bool mac, bool dark)
+    /// <param name="glass">A Mac has Liquid Glass, if nothing else is said.</param>
+    public static void UseLook(bool mac, bool dark, GlassKind? glass = null)
     {
         bool isNew = System.Windows.Application.Current is null || SystemLook.IsMac != mac;
         SystemLook.IsMac = OddSnap.Helpers.HotkeyFormatter.IsMacStyle = mac;
         LocalizationService.ForgetLanguages();
+        Quiet.Glass = glass ?? (mac ? GlassKind.Liquid : GlassKind.None);
         Quiet.IsDark = dark;
         Quiet.Accent = mac ? System.Drawing.Color.FromArgb(0, 122, 255) : System.Drawing.Color.FromArgb(0x35, 0x84, 0xE4);
         if (isNew)
@@ -107,17 +111,25 @@ internal static class AppThread
         if (Environment.GetEnvironmentVariable("ODDCONVERTER_TEST_PICTURES") is not { Length: > 0 } folder)
             return;
         Directory.CreateDirectory(folder);
-        var surface = window.Surface!;
-        var size = surface.Root.RenderSize;
-        using var picture = new SKBitmap((int)Math.Ceiling(size.Width * scale), (int)Math.Ceiling(size.Height * scale), SKColorType.Bgra8888, SKAlphaType.Premul);
+        using var picture = Draw(window, scale);
+        // What the system has behind the glass: here one color, which shows where the glass is.
         using (var canvas = new SKCanvas(picture))
-        {
-            canvas.Clear(SKColors.Transparent);
-            canvas.Scale((float)(scale / surface.Scale));
-            surface.Draw(canvas);
-        }
-
+        using (var behind = new SKPaint { Color = SystemLook.IsDark ? new SKColor(0x54, 0x2C, 0x1C) : new SKColor(0xF6, 0xDD, 0xD0), BlendMode = SKBlendMode.DstOver })
+            canvas.DrawRect(new SKRect(0, 0, picture.Width, picture.Height), behind);
         using var file = File.Create(Path.Combine(folder, name + ".png"));
         picture.Encode(file, SKEncodedImageFormat.Png, 100);
+    }
+
+    /// <summary>The window as it is drawn. The glass is a hole, for what is behind the window.</summary>
+    public static SKBitmap Draw(Window window, double scale)
+    {
+        var surface = window.Surface!;
+        var size = surface.Root.RenderSize;
+        var picture = new SKBitmap((int)Math.Ceiling(size.Width * scale), (int)Math.Ceiling(size.Height * scale), SKColorType.Bgra8888, SKAlphaType.Premul);
+        using var drawing = new SKCanvas(picture);
+        drawing.Clear(SKColors.Transparent);
+        drawing.Scale((float)(scale / surface.Scale));
+        Glass.Collect(() => surface.Draw(drawing));
+        return picture;
     }
 }

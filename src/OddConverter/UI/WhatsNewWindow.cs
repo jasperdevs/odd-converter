@@ -65,6 +65,7 @@ internal sealed class WhatsNewWindow : Window
             },
         };
         Content = content;
+        Parts.Float(this, content);
         LocalizationService.SetIsLeftToRight(list, true); // the notes are in English
         LocalizationService.ApplyTo(this);
         UiScale.ApplyToWindow(this, content, scaleWindowBounds: true);

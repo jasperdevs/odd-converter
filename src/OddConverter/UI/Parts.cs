@@ -247,6 +247,18 @@ internal static class Parts
             element.MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.First));
     }, System.Windows.Threading.DispatcherPriority.Background);
 
+    /// <summary>A small panel in the corner. Windows makes one out of any window. On a Mac it is on glass, as its messages are.</summary>
+    public static void Float(Window window, Border content)
+    {
+#if !WINDOWS
+        window.WindowStyle = WindowStyle.None;
+        window.AllowsTransparency = true;
+        window.Background = System.Windows.Media.Brushes.Transparent;
+        content.CornerRadius = new CornerRadius(Look.SurfaceRadius);
+        content.SetResourceReference(Border.BackgroundProperty, Look.PanelBrush);
+#endif
+    }
+
     /// <summary>What every window has: the font, the colors, and the title bar of the family.</summary>
     public static void Dress(Window window, FrameworkElement layout)
     {

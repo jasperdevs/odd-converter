@@ -187,8 +187,12 @@ public sealed partial class SettingsWindow : Window
         else
             SidebarPane.Background = null;
         MenuPlace.Visibility = narrow ? Visibility.Visible : Visibility.Collapsed;
+        PutSidebarOnGlass(narrow);
         SetMenuOpen(false);
     }
+
+    /// <summary>On a Mac and in GNOME the menu goes up to the top of the window.</summary>
+    partial void PutSidebarOnGlass(bool narrow);
 
     private void SetMenuOpen(bool open)
     {

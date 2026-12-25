@@ -38,6 +38,7 @@ internal sealed class DoneMessage : Window
         DockPanel.SetDock(open, Dock.Bottom);
         var content = new Border { Padding = new Thickness(16, 12, 12, 16), Child = new DockPanel { Children = { open, close, words } } };
         Content = content;
+        Parts.Float(this, content);
         LocalizationService.ApplyTo(this);
         UiScale.ApplyToWindow(this, content, scaleWindowBounds: true);
         SizeChanged += (_, _) => PutInCorner();
