@@ -10,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using OddConverter.Services;
 using OddConverter.UI;
+using OddSnap.Presentation;
 using Xunit;
 
 namespace OddConverter.Windows.Tests;
@@ -46,7 +47,8 @@ public class Session
         app.Invoke(() =>
         {
             Opener.Instead = what => _said.AppendLine($"(opens {what})");
-            WindowLookTests.SetTheme(false);
+            Theme.Refresh();
+            WindowLookTests.SetTheme(Theme.IsDark); // as the app itself would look here
             _main = new MainWindow { WindowStartupLocation = WindowStartupLocation.Manual, Left = 0, Top = 0, ShowActivated = false };
             _main.Show();
         });

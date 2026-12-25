@@ -30,6 +30,7 @@ internal sealed class FileRow
     private readonly Button _remove, _show;
     private readonly Button? _target, _edit;
     private readonly StackPanel _texts;
+    private readonly Border? _small;
     private readonly ProgressBar _progress = new() { Height = 3, Maximum = 1, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 12, 1), Visibility = Visibility.Collapsed };
     private State? _shownState;
     private bool _isLocked;
@@ -61,10 +62,21 @@ internal sealed class FileRow
 
         var line = new Grid { MinHeight = 44 };
         // With many of them, the name says which one it is.
-        UIElement?[] parts = [_mark, _texts, _size, _target, _edit, new Grid { Children = { _remove, _show } }];
+        if (Thumbnails.Has(item.Source))
+        {
+            _small = new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 5, 12, 5), VerticalAlignment = VerticalAlignment.Center };
+            _small.SetResourceReference(Border.BackgroundProperty, "ControlFillColorDefaultBrush");
+            var kind = Parts.Glyph(FileGroup.IconOf(item.Source), 14, "TextFillColorTertiaryBrush");
+            kind.HorizontalAlignment = HorizontalAlignment.Center;
+            _small.Child = kind; // until it is there, or if there is none
+            item.SmallCame = ShowSmall;
+            ShowSmall();
+        }
+
+        UIElement?[] parts = [_mark, _small, _texts, _size, _target, _edit, new Grid { Children = { _remove, _show } }];
         for (int column = 0; column < parts.Length; column++)
         {
-            line.ColumnDefinitions.Add(new ColumnDefinition { Width = column switch { 0 => new(28), 1 => new(1, GridUnitType.Star), _ => GridLength.Auto } });
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = column switch { 0 => new(28), 2 => new(1, GridUnitType.Star), _ => GridLength.Auto } });
             if (parts[column] is not { } part)
                 continue;
             if (part is Button button)
@@ -78,7 +90,7 @@ internal sealed class FileRow
         _mark.HorizontalAlignment = HorizontalAlignment.Left;
         _size.Margin = new Thickness(0, 0, 8, 0);
         // At the bottom of the row, so that nothing below it moves when it comes and goes.
-        Grid.SetColumn(_progress, 1);
+        Grid.SetColumn(_progress, 2);
         line.Children.Add(_progress);
 
         View = new Border { Child = line, BorderThickness = new Thickness(0, 1, 0, 0) };
@@ -122,9 +134,10 @@ internal sealed class FileRow
             };
         }
 
-        string about = state is State.Done or State.Failed or State.Skipped && job!.Message is { } message ? Parts.T(message) : state == State.Stopped ? Parts.T("Stopped") : _item.Changes;
-        if (state == State.Done && job is { IsPart: true, Files: [var together] })
-            about = $"{System.IO.Path.GetFileName(together)}{(about.Length > 0 ? ": " : "")}{about}"; // its name is new
+        string says = state is State.Done or State.Failed or State.Skipped && job!.Message is { } message ? Parts.T(message) : state == State.Stopped ? Parts.T("Stopped") : "";
+        // A new name has to be seen: who sends a photo without its location must not take the wrong one.
+        string? named = state == State.Done && job is { Files: [var file] } && (job.IsPart || System.IO.Path.GetFileNameWithoutExtension(file) != System.IO.Path.GetFileNameWithoutExtension(_item.Source.Path)) ? System.IO.Path.GetFileName(file) : null;
+        string about = string.Join(" · ", ((string?[])[named, _item.Changes(_item.Target ?? _does.Usual()), says]).Where(part => !string.IsNullOrEmpty(part)));
         if (_about.Text != about)
             _about.Text = about;
         if (about.Length > 0 != _texts.Children.Contains(_about))
@@ -160,6 +173,14 @@ internal sealed class FileRow
         // At the beginning of a long video, whole percents would look as if nothing happened.
         string percent = job.Progress < 0.1 && seconds - _began > 3 ? (Math.Floor(job.Progress * 1000) / 1000).ToString("0.0%", System.Globalization.CultureInfo.CurrentCulture) : $"{(int)(job.Progress * 100)}%";
         _size.Text = left is { } time ? $"{percent} · {Parts.T(TimeLeft.Say(time))}" : percent;
+    }
+
+    private void ShowSmall()
+    {
+        if (_item.Small is not { } picture)
+            return;
+        _small!.Background = new System.Windows.Media.ImageBrush(picture) { Stretch = System.Windows.Media.Stretch.UniformToFill };
+        _small.Child = null;
     }
 
     private void ShowTarget()

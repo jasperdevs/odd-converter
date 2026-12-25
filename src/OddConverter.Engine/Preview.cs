@@ -33,6 +33,19 @@ public static class Preview
         return (ToPng(picture, longest), width, height);
     }, stop).ConfigureAwait(false);
 
+    /// <summary>A small picture of it for a list, as a PNG. This is quicker than <see cref="PictureAsync"/>.</summary>
+    public static Task<byte[]> SmallAsync(Source source, int longest, CancellationToken stop) => source.Format != Formats.Jpg
+        ? Task.Run(async () => (await PictureAsync(source, longest, TimeSpan.Zero, 0, stop).ConfigureAwait(false)).Png, stop)
+        : Task.Run(() =>
+        {
+            // A JPG can be read at an eighth of its size, without the rest of the work.
+            var settings = new MagickReadSettings { Format = MagickFormat.Jpeg };
+            settings.SetDefine(MagickFormat.Jpeg, "size", $"{longest * 2}x{longest * 2}");
+            using var picture = new MagickImage(Images.ReadFile(source.Path), settings);
+            picture.AutoOrient();
+            return ToPng(picture, longest);
+        }, stop);
+
     /// <summary>A picture from <see cref="PictureAsync"/>, turned and mirrored.</summary>
     public static Task<byte[]> TurnAsync(byte[] png, Edit edit, CancellationToken stop) => Task.Run(() =>
     {

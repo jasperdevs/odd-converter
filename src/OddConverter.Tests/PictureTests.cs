@@ -195,6 +195,16 @@ public sealed class PictureTests(Samples samples)
         }
     }
 
+    [Theory]
+    [InlineData("turned.jpg"), InlineData("photo.jpg"), InlineData("clear.png")]
+    public async Task Small_pictures_stand_upright(string name)
+    {
+        using var small = new MagickImage(await Preview.SmallAsync(Source.Open(samples[name]), 96, TestContext.Current.CancellationToken));
+        using var large = new MagickImage((await Preview.PictureAsync(Source.Open(samples[name]), 1000)).Png);
+        Assert.Equal(96u, Math.Max(small.Width, small.Height));
+        Assert.Equal((double)large.Width / large.Height, (double)small.Width / small.Height, 0.05);
+    }
+
     [Fact]
     public void Drawings_are_drawn_large_enough()
     {

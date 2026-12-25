@@ -123,7 +123,7 @@ public class MainWindowTests
         var (first, second) = (group.Items[0], group.Items[1]);
         first.Target = Formats.WebP;
         second.Edit = new Edit { Turn = 90, Crop = Crop.Parse("1:1") };
-        Assert.Equal("90° · Cropped 1:1", second.Changes);
+        Assert.Equal("90° · Cropped 1:1", second.Changes(group.Target));
         Assert.Equal((Formats.WebP, group.Target, second.Edit), (group.JobFor(first, 1).Target, group.JobFor(second, 2).Target, group.JobFor(second, 2).Options.Edit));
         // The command for a script says the same.
         var commands = group.AsCommands().ToList();
@@ -248,6 +248,87 @@ public class MainWindowTests
 
             window.SearchForTest("xyzzy");
             Assert.Equal([""], window.FoundForTest);
+        }
+        finally
+        {
+            window.Close();
+            AppThread.Settle();
+        }
+    });
+
+    [Fact]
+    public void What_is_chosen_for_the_list_is_for_all_of_them() => With("Files", window =>
+    {
+        var group = window.Groups.First(group => group.Kind == Kind.Picture);
+        group.Items[0].Target = Formats.WebP;
+        group.Items[1].Target = Formats.Avif;
+        var target = Choice(group, "Convert to");
+        target.SelectedItem = target.Items.OfType<ComboBoxItem>().First(item => item.Tag is Format { Id: "pdf" });
+        AppThread.Settle();
+        Assert.True(group.BecomesOne);
+        Assert.All(group.Items, item => Assert.True(group.JobFor(item, 1).IsPart, item.Source.Name));
+    });
+
+    [Fact]
+    public void A_name_is_only_for_the_files_it_was_typed_for() => With("Options", window =>
+    {
+        var group = window.Groups.First(group => group.Kind == Kind.Picture);
+        var others = window.Groups.First(other => other != group);
+        All(group.View).OfType<TextBox>().First(box => AutomationProperties.GetName(box) == "Names").Text = "Holiday {number}";
+        Assert.Equal("Holiday {number}", group.JobFor(group.Items[0], 7, 9).Options.NamePattern);
+        Assert.Equal(1, group.JobFor(group.Items[0], 7, 9).Options.Number);
+        Assert.Contains(Texts(window), text => text.EndsWith("Holiday 1", StringComparison.Ordinal));
+        Assert.Null(others.JobFor(others.Items[0], 1).Options.NamePattern);
+        Assert.Null(Services.Preferences.Current.NamePattern);
+    });
+
+    [Fact]
+    public void Every_picture_in_the_list_is_seen_small() => With("Files", window =>
+    {
+        var group = window.Groups.First(group => group.Kind == Kind.Picture);
+        AppThread.WaitFor(() => group.Items[0].Small is not null);
+        Assert.InRange(group.Items[0].Small!.PixelWidth, 1, 96);
+    });
+
+    [Fact]
+    public void The_picture_taken_from_a_video_is_the_one_that_is_shown() => AppThread.Run(() =>
+    {
+        Assert.SkipUnless(Ffmpeg.IsReady, "It needs FFmpeg.");
+        AppThread.UseLook(mac: false, dark: false);
+        var window = (EditWindow)Scenes.Open("Cut", AppThread.WaitFor);
+        try
+        {
+            var target = All(window).OfType<ComboBox>().First(box => AutomationProperties.GetName(box) == "Convert to");
+            target.SelectedItem = target.Items.OfType<ComboBoxItem>().First(item => item.Tag is Format { Id: "jpg" });
+            window.PlayForTest();
+            AppThread.WaitFor(() => window.PositionForTest > TimeSpan.FromSeconds(3));
+            window.PlayForTest();
+            Assert.Equal(window.PositionForTest, window.Edit.Start);
+            Assert.InRange(window.Edit.Start.TotalSeconds, 3, 11.9);
+            Assert.Equal(Edit.Time(window.Edit.Start), new FileItem(Source.Open(Path.Combine(Services.AppPaths.Data, "files", "Skate park.mp4"))) { Edit = window.Edit }.Changes(Formats.Jpg));
+        }
+        finally
+        {
+            window.Close();
+            AppThread.Settle();
+        }
+    });
+
+    [Fact]
+    public void A_moment_that_was_found_becomes_the_start_or_the_end() => AppThread.Run(() =>
+    {
+        Assert.SkipUnless(Ffmpeg.IsReady, "It needs FFmpeg.");
+        AppThread.UseLook(mac: false, dark: false);
+        var window = (EditWindow)Scenes.Open("Cut", AppThread.WaitFor);
+        try
+        {
+            window.PlayForTest();
+            AppThread.WaitFor(() => window.PositionForTest > TimeSpan.FromSeconds(3));
+            window.PlayForTest();
+            var at = window.PositionForTest;
+            All(window).OfType<Button>().First(button => AutomationProperties.GetName(button) == "Start here").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Assert.Equal(at.TotalSeconds, window.Edit.Start.TotalSeconds, 0.011);
+            Assert.Equal(9, window.Edit.End!.Value.TotalSeconds, 0.001);
         }
         finally
         {

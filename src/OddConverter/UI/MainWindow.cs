@@ -35,6 +35,7 @@ internal sealed partial class MainWindow : Window
     private bool _showsAllLeftOut, _isStopped, _removesLocation = Preferences.Current.RemoveLocation;
     private int _presets = Preferences.Current.Presets.Count;
     private Task _work = Task.CompletedTask;
+    private readonly Thumbnails _small;
     private readonly Queue<string> _found = [];
     private readonly CancellationTokenSource _closing = new();
 
@@ -88,8 +89,10 @@ internal sealed partial class MainWindow : Window
         _refresh.Tick += (_, _) => ShowProgress();
         Preferences.Changed += PreferencesChanged;
         Theme.Changed += LookChanged;
+        _small = new Thumbnails(() => _groups.SelectMany(group => group.Rows), () => IsRunning);
         Closed += (_, _) =>
         {
+            _small.Dispose();
             Preferences.Changed -= PreferencesChanged;
             Theme.Changed -= LookChanged;
             _refresh.Stop();
@@ -171,7 +174,9 @@ internal sealed partial class MainWindow : Window
             {
                 if (_list.Parent is ScrollViewer old)
                     old.Content = null;
-                _middle.Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, Content = _list };
+                var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, Content = _list };
+                _middle.Content = scroll;
+                _small.Follow(scroll);
             }
 
             added?.View.BringIntoView();
@@ -379,7 +384,7 @@ internal sealed partial class MainWindow : Window
         int done = Items.Count(item => item.State == State.Done), failed = Items.Count(item => item.State == State.Failed), stopped = Items.Count(item => item.State == State.Stopped), left = Items.Count(item => item.State == State.Skipped);
         var parts = new List<string>();
         if (done > 0)
-            parts.Add(Parts.T("{0} converted", done));
+            parts.Add(done > 1 && Items.Where(item => item.State == State.Done).All(item => item.Job!.IsPart) && Items.Where(item => item.State == State.Done).Select(item => item.Job!.Files[0]).Distinct().Count() == 1 ? Parts.T("{0} files became one", done) : Parts.T("{0} converted", done));
         if (left > 0)
             parts.Add(Parts.T("{0} unchanged", left));
         if (failed > 0)
@@ -441,6 +446,7 @@ internal sealed partial class MainWindow : Window
                         if (items.Count > 1)
                             group.Add(items.Skip(1));
                         group.Changed += GroupChanged;
+                        group.RowsChanged += _small.Soon;
                         group.Emptied += GroupEmptied;
                         _groups.Add(group);
                     }
@@ -625,6 +631,7 @@ internal sealed partial class MainWindow : Window
         _refresh.Stop();
         _worked.Stop();
         (_running, _pause) = (null, null);
+        _small.Soon();
         ShowOnTaskbarButton(null);
         foreach (var job in _batch.Select(item => item.Job!).Where(job => job.Problem is not null))
             Log.Warning("convert", $"{job.Source.Format} to {job.Target}: {job.Message}", job.Problem);
@@ -751,6 +758,7 @@ internal sealed partial class MainWindow : Window
         ShowBottom();
         ShowProgress();
         _running = null;
+        _small.Soon();
     }
 
     internal Task ConvertForTest() => ConvertAsync();

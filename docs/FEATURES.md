@@ -32,7 +32,7 @@ Whatever the window can do, the command `oddconverter` can do too, with the same
 | "Preview and edit" | These options: |
 | "Turn left", "Turn right", "Mirror" | `--turn left`, `--turn right`, `--mirror` |
 | "Crop" | `--crop 16:9`, or `--crop 800x600+100+50` |
-| "Start", "End" | `--start 0:05 --end 1:20` |
+| "Start", "End", also by "Start here" and "End here" | `--start 0:05 --end 1:20` |
 | "Pages" | `--pages 1-3,7` |
 | "Play", "Pause", "Compare", "Previous page", "Next page", "Reset", "Done" | None. They only show something in the window |
 | "Frames per second" | `--fps 30` |

@@ -31,24 +31,40 @@ internal sealed class FileItem(Source source)
     /// <summary>What this one becomes, if it is not what the others do.</summary>
     public Format? Target { get; set; }
 
-    /// <summary>What was changed, in a few words, or nothing.</summary>
-    public string Changes
+    /// <summary>What is in it, small, once that is known.</summary>
+    public System.Windows.Media.Imaging.BitmapSource? Small
     {
-        get
+        get => _small;
+        set
         {
-            var words = new List<string>();
-            if (Edit.Start > TimeSpan.Zero || Edit.End is not null)
-                words.Add($"{Edit.Time(Edit.Start)} – {(Edit.End is { } end ? Edit.Time(end) : Parts.T("End"))}");
-            if (Edit.Turn != 0)
-                words.Add($"{(Edit.Turn == 270 ? -90 : Edit.Turn)}°");
-            if (Edit.Mirror)
-                words.Add(Parts.T("Mirrored"));
-            if (Edit.Crop is { } crop)
-                words.Add(crop.Shape is null ? Parts.T("Cropped") : $"{Parts.T("Cropped")} {crop}");
-            if (Pages is not null)
-                words.Add($"{Parts.T("Pages")} {Pages}");
-            return string.Join(" · ", words);
+            _small = value;
+            SmallCame?.Invoke();
         }
+    }
+
+    private System.Windows.Media.Imaging.BitmapSource? _small;
+
+    /// <summary>For the row that shows it.</summary>
+    public Action? SmallCame { get; set; }
+
+    /// <summary>What was changed, in a few words, or nothing.</summary>
+    /// <param name="target">What it becomes.</param>
+    public string Changes(Format target)
+    {
+        var words = new List<string>();
+        if (EditWindow.IsMoment(Source, target))
+            words.Add(Edit.Time(Edit.Start));
+        else if (Edit.Start > TimeSpan.Zero || Edit.End is not null)
+            words.Add($"{Edit.Time(Edit.Start)} – {(Edit.End is { } end ? Edit.Time(end) : Parts.T("End"))}");
+        if (Edit.Turn != 0)
+            words.Add($"{(Edit.Turn == 270 ? -90 : Edit.Turn)}°");
+        if (Edit.Mirror)
+            words.Add(Parts.T("Mirrored"));
+        if (Edit.Crop is { } crop)
+            words.Add(crop.Shape is null ? Parts.T("Cropped") : $"{Parts.T("Cropped")} {crop}");
+        if (Pages is not null)
+            words.Add($"{Parts.T("Pages")} {Pages}");
+        return string.Join(" · ", words);
     }
 }
 
@@ -107,6 +123,9 @@ internal sealed class FileGroup
     /// <summary>Something was chosen or taken out, so what is done may have to be done again.</summary>
     public event Action? Changed;
 
+    /// <summary>There are other rows.</summary>
+    public event Action? RowsChanged;
+
     /// <summary>The last file was taken out.</summary>
     public event Action<FileGroup>? Emptied;
 
@@ -126,7 +145,7 @@ internal sealed class FileGroup
         _ => Items[0].Source.Format.Name,
     };
 
-    private static char IconOf(Source source) => source.Format.Kind switch
+    internal static char IconOf(Source source) => source.Format.Kind switch
     {
         Kind.Picture => '\uE91B', Kind.Video => '\uE714', Kind.Sound => '\uE767', Kind.Subtitles => '\uE7F0', Kind.Table => '\uE80A', Kind.Data => '\uE943', _ => '\uE8A5',
     };
@@ -221,6 +240,7 @@ internal sealed class FileGroup
         {
             Target = format;
             _targetWasChosen = true;
+            BecomeAlike();
             Fit();
             // Who once made a GIF of a video doesn't want that of the next film.
             if (Kind != Kind.Video || format.Kind == Kind.Video)
@@ -265,6 +285,9 @@ internal sealed class FileGroup
         bool IsAllOf(Format format) => Items.TrueForAll(item => item.Source.Format == format);
     }
 
+    /// <summary>What is chosen for the list is for all of them. A PDF of three photos in which two are missing would be bad to find out later.</summary>
+    private void BecomeAlike() => Items.ForEach(item => item.Target = null);
+
     private Preset? Way => Ways().FirstOrDefault(way => way.Name == _chosen.Way);
     private bool AsksSize => Way is { AsksSize: true };
 
@@ -293,6 +316,7 @@ internal sealed class FileGroup
             _chosen = preset with { For = Key };
             Target = preset.Target!;
             _targetWasChosen = true;
+            BecomeAlike();
             Fit();
         }
         else
@@ -371,7 +395,12 @@ internal sealed class FileGroup
         bool copies = _chosen.Way == Preset.AsIs.Name;
         bool picture = Target.Kind == Kind.Picture || Target == Formats.Pdf && Kind == Kind.Picture;
         if (Items.Count > 1 && (Kind == Kind.Picture && Target == Formats.Pdf || Choices.CanJoin(Kind, Target)))
-            Labelled("Files", Parts.Choice("Files", [(Parts.T("One for each"), false, null), (Parts.T("Join into one"), true, (string?)null)], BecomesOne, value => SetAndShow(_chosen with { Together = value })));
+            Labelled("Files", Parts.Choice("Files", [(Parts.T("One for each"), false, null), (Parts.T("Join into one"), true, (string?)null)], BecomesOne, value =>
+            {
+                if (value)
+                    BecomeAlike();
+                SetAndShow(_chosen with { Together = value });
+            }));
         if (picture && Kind != Kind.Video && Key != "animation" && Target != Formats.Ico)
         {
             Labelled("Longest side, in pixels", Side("Longest side, in pixels"));
@@ -505,13 +534,13 @@ internal sealed class FileGroup
     }, Parts.T("In pixels, or a share such as 50%."));
 
     private Wpf.Ui.Controls.TextBox? _names;
-    private string? _pattern = Preferences.Current.NamePattern;
+    private string? _usualPattern = Preferences.Current.NamePattern, _ownPattern;
 
-    /// <summary>What new files are called. It is the same as in the settings, and for all lists.</summary>
+    /// <summary>What new files are called. This is only for these files. The one in the settings is for all.</summary>
     private Wpf.Ui.Controls.TextBox Names()
     {
         string help = Parts.T("{name} is the name of the original, {number} counts, and {date} is when a photo was taken.");
-        var box = _names = new Wpf.Ui.Controls.TextBox { Text = Preferences.Current.NamePattern ?? "", PlaceholderText = "{name}", Width = 176, Height = Sizes.ControlHeight, Padding = new Thickness(10, 4, 10, 4), ClearButtonEnabled = false, MaxLength = 80, FontSize = Sizes.Text, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = help };
+        var box = _names = new Wpf.Ui.Controls.TextBox { Text = _ownPattern ?? "", PlaceholderText = _usualPattern ?? "{name}", Width = 176, Height = Sizes.ControlHeight, Padding = new Thickness(10, 4, 10, 4), ClearButtonEnabled = false, MaxLength = 80, FontSize = Sizes.Text, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = help };
         AutomationProperties.SetName(box, Parts.T("Names"));
         AutomationProperties.SetHelpText(box, help);
         box.TextChanged += (_, _) =>
@@ -528,22 +557,25 @@ internal sealed class FileGroup
             box.ClearValue(System.Windows.Controls.Control.ForegroundProperty);
             if (_wrong.Remove("Names"))
                 AgainQuietly();
-            string? now = pattern.Length == 0 || pattern == "{name}" ? null : pattern;
-            if (now != Preferences.Current.NamePattern)
-                Preferences.Change(to => to.NamePattern = now);
+            string? now = pattern.Length == 0 ? null : pattern;
+            if (now == _ownPattern)
+                return;
+            _ownPattern = now;
+            AgainQuietly();
         };
         return box;
     }
 
-    /// <summary>They were changed here, in another list, or in the settings.</summary>
+    /// <summary>They were changed in the settings.</summary>
     public void FollowNames()
     {
-        if (_pattern == Preferences.Current.NamePattern)
+        if (_usualPattern == Preferences.Current.NamePattern)
             return;
-        _pattern = Preferences.Current.NamePattern;
-        if (_names is { IsKeyboardFocusWithin: false } box && box.Text.Trim() != (_pattern ?? ""))
-            box.Text = _pattern ?? "";
-        AgainQuietly();
+        _usualPattern = Preferences.Current.NamePattern;
+        if (_names is not null)
+            _names.PlaceholderText = _usualPattern ?? "{name}";
+        if (_ownPattern is null)
+            AgainQuietly();
     }
 
     /// <summary>What was typed and makes no sense, and what would.</summary>
@@ -570,13 +602,15 @@ internal sealed class FileGroup
     /// <summary>What was chosen, for the engine.</summary>
     public Options Options() => OptionsFor(Target) with { OnePdf = BecomesOne, Join = BecomesOne && Choices.CanJoin(Kind, Target), Group = Key };
 
-    private Options OptionsFor(Format target) => (target == Target ? _chosen : _chosen with { To = target.Id }).ToOptions(Preferences.Current, Kind, IsAgain);
+    private Options OptionsFor(Format target) => (target == Target ? _chosen : _chosen with { To = target.Id }).ToOptions(Preferences.Current, Kind, IsAgain) with { NamePattern = _ownPattern ?? Preferences.Current.NamePattern };
 
     /// <summary>What this file becomes, and how.</summary>
     /// <param name="number">Which one of all files it is.</param>
     /// <param name="count">How many there are.</param>
     public Job JobFor(FileItem item, int number, int count = 1)
     {
+        if (_ownPattern is not null)
+            (number, count) = (Items.IndexOf(item) + 1, Items.Count); // they are counted by themselves, like their names
         var target = item.Target ?? Target;
         var options = target == Target ? Options() : OptionsFor(target) with { OnePdf = false, Join = false };
         return new Job(item.Source, target, options with { Edit = item.Edit, Pages = item.Pages, Number = number, Count = count });
@@ -657,7 +691,8 @@ internal sealed class FileGroup
     private void SaySize(string text)
     {
         _saidSize = text;
-        _guess.Text = _pattern is null ? text : $"{text} · {_pattern}";
+        // The date is in the file, and reading that would take too long here.
+        _guess.Text = _ownPattern is { } own ? $"{text} · {(own.Contains("{date}", StringComparison.OrdinalIgnoreCase) ? own : Engine.Names.First(own, Items[0].Source, Items.Count))}" : _usualPattern is null ? text : $"{text} · {_usualPattern}";
     }
 
     /// <summary>It came while others are converted, so it has to wait.</summary>
@@ -744,6 +779,8 @@ internal sealed class FileGroup
             _rows.Children.Add(row.View);
         }
 
+        RowsChanged?.Invoke();
+
         if (Items.Count <= _room)
             return;
         var rest = WindowParts.Answer(Parts.T("Show more ({0})", (Items.Count - _room).ToString("N0", CultureInfo.CurrentCulture)), () => { _room += RowsAtOnce; ShowRows(); });
@@ -751,6 +788,9 @@ internal sealed class FileGroup
         rest.HorizontalAlignment = System.Windows.HorizontalAlignment.Left;
         _rows.Children.Add(rest);
     }
+
+    /// <summary>The rows that are there, from the top.</summary>
+    public IEnumerable<(FileItem, FrameworkElement)> Rows => _shown.Select(row => (row.Key, (FrameworkElement)row.Value.View));
 
     /// <summary>Brings the rows up to date. Only those that changed cost anything.</summary>
     /// <param name="seconds">How long files are being converted.</param>

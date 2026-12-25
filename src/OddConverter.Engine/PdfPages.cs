@@ -187,7 +187,7 @@ internal static partial class PdfReader
         if (string.IsNullOrWhiteSpace(wanted))
             return [.. Enumerable.Range(0, count)];
         var pages = new List<int>();
-        foreach (var (from, to) in Ranges(wanted) ?? throw new ConversionException(new("{0} are no pages. Write them like 1-3, 7.", wanted)))
+        foreach (var (from, to) in Ranges(wanted) ?? throw new ConversionException(new("These pages don't work: {0}. Write them like 1-3, 7.", wanted)))
         {
             int first = from ?? 1, last = to ?? count;
             if (first > count || from is not null && to is not null && last > count)

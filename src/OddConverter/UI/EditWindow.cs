@@ -30,7 +30,7 @@ internal sealed class EditWindow : Window
     private readonly IReadOnlyList<Format> _targets;
     private readonly Format _usual;
     private readonly PictureView _view = new() { Margin = new Thickness(Sizes.WindowEdge, 8, Sizes.WindowEdge, 0) };
-    private readonly TextBlock _message = Parts.Words("", quiet: true), _size = Parts.Words("", quiet: true, wraps: false), _length = Parts.Words("", quiet: true, wraps: false), _where = Parts.Words("", quiet: true, wraps: false);
+    private readonly TextBlock _message = Parts.Words("", quiet: true), _size = Parts.Words("", quiet: true, wraps: false), _length = Parts.Words("", quiet: true, wraps: false), _now = Parts.Words("", quiet: true, wraps: false), _where = Parts.Words("", quiet: true, wraps: false);
     private readonly CancellationTokenSource _closing = new();
     private readonly DispatcherTimer _soon = new() { Interval = TimeSpan.FromMilliseconds(350) };
     private readonly System.Windows.Controls.ComboBox? _shapes;
@@ -56,7 +56,7 @@ internal sealed class EditWindow : Window
         (_source, _targets, _usual, _optionsFor) = (item.Source, targets, usual, optionsFor);
         (Edit, Pages, _own) = (item.Edit, item.Pages, item.Target);
         Title = _source.Name;
-        Width = _source.Format.Kind == Kind.Video ? 920 : 820; // there is more to do with a video
+        Width = _source.Format.Kind == Kind.Video ? 1000 : 820; // there is more to do with a video
         Height = 660;
         MinWidth = 640;
         MinHeight = 480;
@@ -76,7 +76,9 @@ internal sealed class EditWindow : Window
             _play = Parts.IconButton('\uE768', "Play", TogglePlay, showText: true, quiet: false);
             _play.IsEnabled = false; // until it is known how long it is
             _play.MinWidth = 88;
-            Tool(_play, 12);
+            Tool(_play, 8);
+            _now.MinWidth = 52;
+            Tool(_now, 8);
         }
 
         if (hasPicture || isPdf)
@@ -111,9 +113,9 @@ internal sealed class EditWindow : Window
         if (hasTime)
         {
             _start = Typed("Start", Edit.Start > TimeSpan.Zero ? Edit.Time(Edit.Start) : "", "0:00", 96, "Such as 1:23 or 0:05.5.", _ => TimeTyped());
-            _end = Typed("End", Edit.End is { } end ? Edit.Time(end) : "", "", 96, "Such as 1:23 or 0:05.5.", _ => TimeTyped());
-            Tool(WindowParts.Row(8, Parts.Words(Parts.T("Start"), wraps: false), _start), 12);
-            Tool(_endPlace = WindowParts.Row(8, Parts.Words(Parts.T("End"), wraps: false), _end), 12);
+            _end = Typed("End", Edit.End is { } end ? Edit.Time(end) : "", "", 96, "Such as 1:23 or 0:05.5.", _ => TimeTyped(isEnd: true));
+            Tool(WindowParts.Row(4, Here("Start", "Start here", _start), _start), 12);
+            Tool(_endPlace = WindowParts.Row(4, Here("End", "End here", _end), _end), 12);
             Tool(_length, 16);
         }
 
@@ -123,7 +125,7 @@ internal sealed class EditWindow : Window
             var target = Parts.Choice("Convert to", _targets.Select(format => (format.Name, format, (string?)null)), Target, format =>
             {
                 _own = format == _usual ? null : format;
-                ShowLength();
+                ShowCut();
                 Changed();
             }, 112);
             target.ToolTip = Parts.T("Convert to");
@@ -320,6 +322,12 @@ internal sealed class EditWindow : Window
         AutomationProperties.SetName(_bar, Parts.T("Drag the ends to cut it."));
         _bar.Changing += (next, _) =>
         {
+            if (TakesMoment)
+            {
+                SetMoment(_bar.Position);
+                return;
+            }
+
             _bar.Timeline = next;
             StopPlaying(draws: false);
             Edit = Edit with { Start = next.Start, End = next.End < next.Duration ? next.End : null };
@@ -333,14 +341,18 @@ internal sealed class EditWindow : Window
         _bar.PositionChanged += at =>
         {
             StopPlaying(draws: false);
+            ShowNow();
+            if (TakesMoment)
+                SetMoment(at);
             _ = DrawAsync();
         };
         _play!.IsEnabled = true;
         _bar.MoveTo(Edit.Start);
+        ShowNow();
         _strip.Children.Add(_bar);
         _strip.Visibility = Visibility.Visible;
         _end!.PlaceholderText = Edit.Time(Rounded(about.Length));
-        ShowLength();
+        ShowCut();
     }
 
     private static TimeSpan Rounded(TimeSpan time) => TimeSpan.FromMilliseconds(Math.Round(time.TotalMilliseconds / 10) * 10);
@@ -374,12 +386,67 @@ internal sealed class EditWindow : Window
         }
     }
 
+    /// <summary>A picture of a video is a moment of it, so it has no end.</summary>
+    internal static bool IsMoment(Source source, Format target) => source.Format.Kind == Kind.Video && target.Kind == Kind.Picture && target != Formats.Gif;
+
+    private bool TakesMoment => IsMoment(_source, Target);
+
+    /// <summary>The picture that is shown is the one that is taken.</summary>
+    private void SetMoment(TimeSpan at)
+    {
+        // Behind the last picture there is nothing.
+        var last = _about!.Length - TimeSpan.FromSeconds(0.1);
+        at = at > last ? last > TimeSpan.Zero ? last : TimeSpan.Zero : at;
+        Edit = Edit with { Start = at, End = Edit.End > at ? Edit.End : null };
+        _isTyping = true;
+        _start!.Text = at > TimeSpan.Zero ? Edit.Time(Rounded(at)) : "";
+        _end!.Text = Edit.End is { } end ? Edit.Time(Rounded(end)) : "";
+        _isTyping = false;
+        ShowCut();
+        ChangedSoon();
+    }
+
+    /// <summary>What is taken: a part of it, or a moment.</summary>
+    private void ShowCut()
+    {
+        if (_bar is not null && _about is not null)
+        {
+            var whole = RecordingTimeline.Whole(_about.Length);
+            _bar.Timeline = TakesMoment ? whole : whole.WithEnd(Edit.End ?? _about.Length).WithStart(Edit.Start);
+            if (TakesMoment && _player is null)
+                _bar.MoveTo(Edit.Start);
+            ShowNow();
+        }
+
+        ShowLength();
+    }
+
+    private void ShowNow() => _now.Text = TakesMoment ? "" : TimelineBar.Format(_bar!.Position);
+
+    /// <summary>A word that is also a button: who found the right moment doesn't have to type it.</summary>
+    private Button Here(string word, string name, TextBox box)
+    {
+        var button = Parts.IconButton(' ', name, () =>
+        {
+            if (_bar is null)
+                return;
+            var at = _bar.Position;
+            StopPlaying(draws: false);
+            box.Text = Edit.Time(Rounded(at)); // the rest happens as if it was typed
+        });
+        button.Width = double.NaN;
+        button.Padding = new Thickness(8, 0, 8, 0);
+        button.Content = Parts.Words(Parts.T(word), wraps: false);
+        return button;
+    }
+
     private void ShowLength()
     {
-        // A picture of a video is a moment of it, so it has no end.
-        bool isMoment = _source.Format.Kind == Kind.Video && Target.Kind == Kind.Picture && Target != Formats.Gif;
+        bool isMoment = TakesMoment;
         if (_endPlace is not null)
             _endPlace.Visibility = isMoment ? Visibility.Collapsed : Visibility.Visible;
+        if (_now.Parent is not null)
+            _now.Visibility = isMoment ? Visibility.Collapsed : Visibility.Visible;
         if (_about is null)
             return;
         if (isMoment)
@@ -480,16 +547,16 @@ internal sealed class EditWindow : Window
 
         if (_bar is null || _about is null)
             return;
-        var (from, to) = (_bar.Position, Edit.End ?? _about.Length);
-        if (from < Edit.Start || from >= to - TimeSpan.FromSeconds(0.1))
-            from = Edit.Start;
+        var (first, last) = TakesMoment ? (TimeSpan.Zero, _about.Length) : (Edit.Start, Edit.End ?? _about.Length);
+        var from = _bar.Position < first || _bar.Position >= last - TimeSpan.FromSeconds(0.2) ? first : _bar.Position;
         MarkPlaying(true);
         Player player = null!;
-        player = _player = new Player(_source, from, to, Edit, 720, (at, frame) => Dispatcher.Invoke(() =>
+        player = _player = new Player(_source, from, last, Edit, 720, (at, frame) => Dispatcher.Invoke(() =>
         {
             if (_player != player)
                 return;
             _bar.MoveTo(at);
+            ShowNow();
             if (frame is not null)
                 _view.Picture = Drawn(frame);
         }));
@@ -520,6 +587,8 @@ internal sealed class EditWindow : Window
         _player = null;
         player.Dispose();
         MarkPlaying(false);
+        if (TakesMoment && _bar is not null)
+            SetMoment(_bar.Position);
         if (draws && !_closing.IsCancellationRequested)
             _ = DrawAsync();
     }
@@ -545,7 +614,7 @@ internal sealed class EditWindow : Window
         return picture;
     }
 
-    private void TimeTyped()
+    private void TimeTyped(bool isEnd = false)
     {
         if (_isTyping)
             return;
@@ -568,12 +637,11 @@ internal sealed class EditWindow : Window
         Edit = Edit with { Start = from!.Value, End = _about is not null && to >= _about.Length ? null : to };
         if (_bar is not null && _about is not null)
         {
-            var whole = RecordingTimeline.Whole(_about.Length);
-            _bar.Timeline = whole.WithEnd(Edit.End ?? _about.Length).WithStart(Edit.Start);
-            _bar.MoveTo(Edit.Start);
+            // Who sets the end wants to see the end.
+            _bar.MoveTo(isEnd && Edit.End is { } last ? last : Edit.Start);
         }
 
-        ShowLength();
+        ShowCut();
         _ = DrawAsync();
         ChangedSoon();
     }

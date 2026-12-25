@@ -23,6 +23,9 @@ public static partial class Names
         "{name}" => "Beach", "{number}" => "1", "{date}" => "2026-07-14", var other => other,
     }) + ".jpg";
 
+    /// <summary>What this file would be called, as the first of so many.</summary>
+    public static string First(string pattern, Source source, int count) => Fill(pattern, source, 1, count);
+
     internal static string Fill(string pattern, Source source, int number, int count)
     {
         string own = Path.GetFileNameWithoutExtension(source.Path);
