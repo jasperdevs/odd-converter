@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
+import { discord } from "../components/Layout";
 import { useReleases } from "../hooks/useReleases";
 import Comparison from "../components/Comparison";
 import FeatureBrowser from "../components/FeatureBrowser";
@@ -13,10 +14,15 @@ import StickerPile from "../components/StickerPile";
 import Yours from "../components/Yours";
 import { featureText, highlights } from "../data/features";
 import { here, isForThisProcessor, isProgram, systemOf, systems } from "../data/systems";
-import { blog, start, t } from "../i18n";
+import { linked, blog, start, t } from "../i18n";
 
 const facts = [1, 2, 3, 4, 5, 6] as const;
-const questions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as const;
+function Help() {
+  const [before, link, after] = linked("q.12.a");
+  return <>{before}<a href={discord} target="_blank" rel="noopener noreferrer">{link}</a>{after}</>;
+}
+
+const questions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
 
 /** Until there is a first version, the button leads to the page that says so. */
 function GetButtons({ href, soon }: { href: string; soon: boolean }) {
@@ -35,6 +41,19 @@ export default function Home() {
   const download = installer ? installer.browser_download_url : `${start}downloads/`;
 
   const soon = releases?.length === 0;
+
+  // Each heading turns over once, when it is seen for the first time.
+  useEffect(() => {
+    const watcher = new IntersectionObserver((entries) => {
+      for (const { target, isIntersecting } of entries) {
+        if (!isIntersecting) continue;
+        target.classList.add("noticed");
+        watcher.unobserve(target);
+      }
+    }, { threshold: 1, rootMargin: "0px 0px -12%" });
+    document.querySelectorAll("main .section h2").forEach((heading) => watcher.observe(heading));
+    return () => watcher.disconnect();
+  }, []);
 
   const [question, setQuestion] = useState(0);
   const list = useRef<HTMLDivElement>(null);
@@ -123,13 +142,13 @@ export default function Home() {
           {questions.map((n) => (
             <details key={n} onToggle={(e) => { const { open } = e.currentTarget; setQuestion((now) => (open ? n : now === n ? 0 : now)); }}>
               <summary>{t(`q.${n}.q`)}</summary>
-              <p>{t(`q.${n}.a`)}</p>
+              <p>{n === 12 ? <Help /> : t(`q.${n}.a`)}</p>
             </details>
           ))}
         </div>
       </section>
 
-      <section className="last on-blue drop-here">
+      <section className="last on-color drop-here">
         <Rings />
         <StickerPile />
         <div>

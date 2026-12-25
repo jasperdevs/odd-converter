@@ -57,7 +57,7 @@ def photos():
 
 
 def small():
-    (folder / "Poster.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 800"><path fill="#0b2fb8" d="M0 0h600v800H0z"/><circle cx="300" cy="330" r="190" fill="#fff"/></svg>' + "\n<!-- " + "." * 9000 + " -->\n")
+    (folder / "Poster.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 800"><path fill="#c83f02" d="M0 0h600v800H0z"/><circle cx="300" cy="330" r="190" fill="#fff"/></svg>' + "\n<!-- " + "." * 9000 + " -->\n")
     (folder / "Budget.csv").write_text("Month;Rent;Food;Travel\n" + "".join(f"2026-{m:02};{800 + m};{310 + m * 7};{45 * m % 130}\n" for m in range(1, 13)) * 40)
     (folder / "Settings.yaml").write_text("".join(f"service{i}:\n  name: Service {i}\n  port: {8000 + i}\n  active: true\n" for i in range(60)))
     tickets = [photo(60 + i, 1240, 1754).filter(ImageFilter.GaussianBlur(2)) for i in range(2)]

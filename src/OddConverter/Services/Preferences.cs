@@ -18,6 +18,7 @@ internal sealed class Preferences
     public string? LastFolder { get; set; }
 
     public bool OpenFolderWhenDone { get; set; }
+    public bool ShowMessageWhenDone { get; set; } = true;
     public bool RemoveLocation { get; set; }
     public bool UseGraphicsCard { get; set; } = true;
     public bool CheckForUpdates { get; set; } = true;

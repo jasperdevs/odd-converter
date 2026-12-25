@@ -13,18 +13,24 @@ namespace OddConverter.WindowTests;
 /// <summary>Every window in every state worth looking at, with files made for it. Both versions of the app are tested with these.</summary>
 internal static class Scenes
 {
-    public static readonly string[] Names = ["Empty", "Files", "Options", "Damaged", "Working", "Done", "Settings", "WhatsNew", "Sure"];
+    public static readonly string[] Names = ["Empty", "Files", "Options", "Damaged", "Working", "Done", "Message", "Settings", "Converting", "About", "Narrow", "WhatsNew", "Sure"];
 
     /// <param name="wait">Lets the windows work until this is true.</param>
     public static Window Open(string name, Action<Func<bool>> wait)
     {
-        Preferences.Change(to => (to.AskedAboutFileMenu, to.Folder, to.LastTargets) = (name != "Empty", null, []));
+        Preferences.Change(to => (to.AskedAboutFileMenu, to.Folder, to.LastTargets, to.ShowMessageWhenDone) = (name != "Empty", null, [], false));
         string folder = Path.Combine(AppPaths.Data, "files");
         Directory.CreateDirectory(folder);
         switch (name)
         {
-            case "Settings":
-                return Shown(new SettingsWindow());
+            case "Settings" or "Converting" or "About" or "Narrow":
+                var settings = Shown(new SettingsWindow());
+                settings.Pages[name switch { "Converting" => 1, "About" => 2, _ => 0 }].IsChecked = true;
+                if (name == "Narrow")
+                    settings.Width = settings.MinWidth;
+                return settings;
+            case "Message":
+                return DoneMessage.Show("40 converted, 2 not converted, 1.2 GB smaller", () => { });
             case "WhatsNew":
                 return Shown(new WhatsNewWindow([new("New", IsHeading: true), new("Your photos of an iPhone become JPGs that everyone can open.", "HEIC."), new("Type a size, and the file fits.", "Make it fit."), new("Fixed", IsHeading: true), new("A folder with thousands of files opens at once.")]));
             case "Sure":

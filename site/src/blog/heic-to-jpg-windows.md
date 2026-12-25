@@ -6,7 +6,7 @@ order: 1
 group: Guides
 picture: folders
 ---
-For one photo, open it in the Windows Photos app, choose **Save as**, and pick JPG. For a whole folder, use a converter that works on your own computer, so that your private photos are not uploaded to a website.
+For one photo, open it in the Windows Photos app, choose **Save as**, and pick JPG. For a whole folder, use a converter that works on your own computer. Then your private photos are not uploaded to a website.
 
 ## Why a PC has trouble with these files
 
@@ -24,7 +24,7 @@ With OddConverter you don't need the extensions, because it opens HEIC files by 
 2. JPG is already chosen. Leave it, or pick another format.
 3. Press **Convert**. The JPGs appear beside the originals, which stay as they are.
 
-The date, the rotation, and the colors stay right. If you want to share the photos, tick **Remove the location** under the options, because iPhone photos know where they were taken.
+The date, the rotation, and the colors stay right. iPhone photos know where they were taken. If you want to share them, tick **Remove the location** under the options.
 
 ## Is JPG worse?
 

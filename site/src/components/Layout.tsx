@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
-import { GitHubIcon } from "./Icons";
+import { DiscordIcon, GitHubIcon } from "./Icons";
 import Logo, { Name } from "./Logo";
 import { useStarCount } from "../hooks/useStarCount";
-import { addressIn, blog, language, languages, start, t, type Key } from "../i18n";
+import { addressIn, blog, language, languages, linked, start, t, type Key } from "../i18n";
 
 const titles: Record<string, Key> = { "/downloads": "nav.downloads", "/blog": "nav.blog", "/donate": "nav.donate", "/privacy": "foot.privacy" };
 const repo = "https://github.com/jasperdevs/odd-converter";
+/** One server for all apps of the family. */
+export const discord = "https://discord.gg/SbqR2C2wBC";
 
 function Brand() {
   return (
@@ -20,6 +22,7 @@ function Brand() {
 export default function Layout() {
   const pathname = useLocation().pathname.replace(/(.)\/$/, "$1");
   const stars = useStarCount();
+  const [beforeSuite, suite, afterSuite] = linked("foot.family");
   const main = useRef<HTMLElement>(null);
   const [scrolled, setScrolled] = useState(window.scrollY > 8);
 
@@ -39,13 +42,14 @@ export default function Layout() {
     <>
       <button type="button" className="skip" onClick={() => main.current?.focus()}>{t("nav.skip")}</button>
 
-      {/* The home page starts with blue that goes all the way up. */}
+      {/* The home page starts with orange that goes all the way up. */}
       <header className={`nav ${pathname === "/" ? "over" : ""} ${scrolled ? "scrolled" : ""}`}>
         <div className="wrap">
           <Brand />
           <nav aria-label={t("nav.primary")}>
             <NavLink to="/downloads/">{t("nav.downloads")}</NavLink>
             <NavLink to="/donate/">{t("nav.donate")}</NavLink>
+            <a href={discord} className="discord" target="_blank" rel="noopener noreferrer" aria-label="Discord" title="Discord"><DiscordIcon /></a>
             <a href={repo} target="_blank" rel="noopener noreferrer" aria-label={stars > 0 ? `${t("nav.stars")}: ${stars.toLocaleString(language)}` : "GitHub"}>
               <GitHubIcon />
               <span>{stars > 0 ? stars.toLocaleString(language) : "GitHub"}</span>
@@ -62,10 +66,11 @@ export default function Layout() {
         <div className="wrap">
           <div>
             <Brand />
-            <span>{t("foot.license")}</span>
+            <span>{t("foot.license")} {beforeSuite}<a href="https://jasperdevs.github.io/odd-suite/">{suite}</a>{afterSuite}</span>
           </div>
           <div>
             <a href={repo} target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a href={discord} target="_blank" rel="noopener noreferrer">Discord</a>
             {start === import.meta.env.BASE_URL ? <Link to="/blog/">{t("nav.blog")}</Link> : <a href={blog}>{t("nav.blog")}</a>}
             <a href={`${repo}/releases`} target="_blank" rel="noopener noreferrer">{t("foot.changelog")}</a>
             <Link to="/privacy/">{t("foot.privacy")}</Link>

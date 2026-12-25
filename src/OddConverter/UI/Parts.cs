@@ -85,7 +85,7 @@ internal static class Parts
     /// <summary>The box around things that belong together, as in the settings of the system.</summary>
     public static Border Card(UIElement content, Thickness? padding = null)
     {
-        var card = new Border { Child = content, Padding = padding ?? new Thickness(16, 8, 16, 8), Margin = new Thickness(0, 0, 0, 4), BorderThickness = new Thickness(1), SnapsToDevicePixels = true };
+        var card = new Border { Child = content, Padding = padding ?? new Thickness(16, 8, 16, 8), Margin = new Thickness(0, 0, 0, 4), BorderThickness = Look.Outline, SnapsToDevicePixels = true };
         card.SetResourceReference(Border.CornerRadiusProperty, "ControlCornerRadius");
         card.SetResourceReference(Border.BackgroundProperty, "CardBackgroundFillColorDefaultBrush");
         card.SetResourceReference(Border.BorderBrushProperty, "CardStrokeColorDefaultBrush");
@@ -114,11 +114,56 @@ internal static class Parts
         return box;
     }
 
-    /// <summary>One setting: an icon, what it is, and what changes it.</summary>
+    /// <summary>One setting: an icon, what it is, and what changes it. On Linux and macOS those below each other become one box.</summary>
     public static Border Setting(char icon, string title, string? about, FrameworkElement control)
     {
         AutomationProperties.SetName(control, T(title));
+        control.VerticalAlignment = VerticalAlignment.Center;
+        var row = About(icon, title, about);
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(control, 2);
+        row.Children.Add(control);
+        var card = Card(row);
+        OfSystem(card, "SettingCard");
+        return card;
+    }
+
+    /// <summary>A row that opens something: all of it is the button, with an arrow at its end.</summary>
+    public static CardAction Opens(char icon, string title, string? about, Action clicked)
+    {
+        var action = new CardAction { Content = About(icon, title, about), Padding = new Thickness(16, 8, 16, 8), MinHeight = 68, Margin = new Thickness(0, 0, 0, 4), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        OfSystem(action, "SupportCardAction");
+        AutomationProperties.SetName(action, T(title));
+        action.Click += (_, _) => clicked();
+        return action;
+    }
+
+    /// <summary>The look that Linux or macOS has for something. Windows has none of these, and there it stays as it is.</summary>
+    private static void OfSystem(FrameworkElement element, string style)
+    {
+        if (Application.Current.TryFindResource(style) is not Style own)
+            return;
+        element.ClearValue(FrameworkElement.MarginProperty);
+        element.ClearValue(FrameworkElement.MinHeightProperty);
+        if (element is Border border)
+        {
+            border.ClearValue(Border.PaddingProperty);
+            border.ClearValue(Border.BorderThicknessProperty);
+            border.ClearValue(Border.CornerRadiusProperty);
+        }
+        else if (element is System.Windows.Controls.Control control)
+        {
+            control.ClearValue(System.Windows.Controls.Control.PaddingProperty);
+        }
+
+        element.Style = own;
+    }
+
+    /// <summary>The left side of a setting.</summary>
+    private static Grid About(char icon, string title, string? about)
+    {
         var frame = new Border { Width = 24, Margin = new Thickness(0, 0, 20, 0), VerticalAlignment = VerticalAlignment.Center, Child = Glyph(icon, Sizes.PictureIcon) };
+        OfSystem(frame, "SettingIconFrame");
         var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0), Children = { Words(T(title)) } };
         if (about is not null)
         {
@@ -127,17 +172,14 @@ internal static class Parts
             texts.Children.Add(line);
         }
 
-        control.VerticalAlignment = VerticalAlignment.Center;
         var row = new Grid { MinHeight = 52 };
+        OfSystem(row, "SettingRow");
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition());
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Grid.SetColumn(texts, 1);
-        Grid.SetColumn(control, 2);
         row.Children.Add(frame);
         row.Children.Add(texts);
-        row.Children.Add(control);
-        return Card(row);
+        return row;
     }
 
     public static ToggleSwitch Switch(bool on, Action<bool> changed)

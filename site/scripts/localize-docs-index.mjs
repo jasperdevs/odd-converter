@@ -36,7 +36,7 @@ function contents(s) {
   return {
     features: pairs(keysOf("f.", ".t"), ".t", ".d"),
     facts: pairs(keysOf("fact.", ".t"), ".t", ".d"),
-    questions: pairs(keysOf("q.", ".q"), ".q", ".a"),
+    questions: pairs(keysOf("q.", ".q"), ".q", ".a").map(([q, a]) => [q, a.replace(/[[\]]/g, "")]),
     comparison: rows.map(([feature, ...cells]) => [s[feature], ...cells.map(([mark, note]) => [mark && s[`c.${mark}`], note && (s[note] ?? note)].filter(Boolean).join(": "))]),
   };
 }
@@ -132,7 +132,7 @@ function write(code, { path: page, title, about, text }) {
     `<link rel="alternate" hreflang="x-default" href="${address("en", page)}" />`,
     ...languages.map((language) => `<link rel="alternate" hreflang="${language.code}" href="${address(language.code, page)}" />`),
   ];
-  let out = swap(html, '<html lang="en">', `<html lang="${code}"${rightToLeft.includes(code) ? ' dir="rtl"' : ""}>`);
+  let out = swap(html, '<html lang="en" data-app="OddConverter">', `<html lang="${code}" data-app="OddConverter"${rightToLeft.includes(code) ? ' dir="rtl"' : ""}>`);
   out = swap(out, canonical, [`<link rel="canonical" href="${address(code, page)}" />`, ...alternates, ...early(code)].join("\n    "));
   out = swap(out, openGraphUrl, `<meta property="og:url" content="${address(code, page)}" />`);
   out = swap(out, en["meta.title"], attribute(title(s)));

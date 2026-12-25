@@ -269,7 +269,7 @@ internal sealed class FileGroup
         {
             (string, VideoCodec, string?)[] codecs = Target == Formats.WebM
                 ? [(Parts.T("Automatic"), VideoCodec.Auto, null), ("VP9", VideoCodec.Vp9, null), ("AV1", VideoCodec.Av1, Parts.T("Smaller files, but takes much longer."))]
-                : [(Parts.T("Automatic"), VideoCodec.Auto, null), ("H.264", VideoCodec.H264, Parts.T("Plays everywhere.")), ("H.265", VideoCodec.H265, Parts.T("Smaller files, but some programs and older devices can't play it.")), ("AV1", VideoCodec.Av1, Parts.T("Smaller files, but takes much longer."))];
+                : [(Parts.T("Automatic"), VideoCodec.Auto, null), ("H.264", VideoCodec.H264, Parts.T("Plays everywhere.")), ("H.265", VideoCodec.H265, Parts.T("Smaller files, but some apps and older devices can't play it.")), ("AV1", VideoCodec.Av1, Parts.T("Smaller files, but takes much longer."))];
             Labelled("Video codec", Parts.Choice("Video codec", codecs, _codec, value => Set(() => _codec = value), 120));
         }
 
@@ -284,7 +284,7 @@ internal sealed class FileGroup
         if ((Kind == Kind.Picture && Key != "animation" && picture && Target != Formats.Pdf) || (Kind == Kind.Video && Target.Kind == Kind.Video))
             Tick("Remove the location", _removeLocation ?? Preferences.Current.RemoveLocation, value => _removeLocation = value, "Where it was taken.");
         if ((Kind == Kind.Picture && Key != "animation" && picture && Target != Formats.Pdf) || Kind is Kind.Video or Kind.Sound && Target.Kind is Kind.Video or Kind.Sound)
-            Tick("Remove all details", _removeDetails, value => _removeDetails = value, Kind == Kind.Sound ? "Title, artist, cover and everything else that is written into the file." : "Camera, date, location, author and everything else that is written into the file.");
+            Tick("Remove all details", _removeDetails, value => _removeDetails = value, Kind == Kind.Sound ? "Title, artist, cover, and everything else that is written into the file." : "Camera, date, location, author, and everything else that is written into the file.");
         var all = new StackPanel();
         foreach (var line in (WrapPanel[])[fields, ticks])
             if (line.Children.Count > 0)

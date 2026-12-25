@@ -6,7 +6,7 @@ order: 4
 group: Comparisons
 picture: pictures
 ---
-If a file is private, use a converter that is a program on your computer. A website usually has to send your file to a server first. Some websites convert inside your browser, but then you have to trust that they do so for every kind of file.
+If a file is private, use a converter that is an app on your computer. A website usually has to send your file to a server first. Some websites convert inside your browser. Then you have to trust that they do so for every kind of file.
 
 We make OddConverter, so read this with that in mind. Everything about the others comes from their own pages in December 2026.
 
@@ -15,9 +15,9 @@ We make OddConverter, so read this with that in mind. Everything about the other
 | | Works on | Price | Your files |
 | --- | --- | --- | --- |
 | OddConverter | Windows, Mac, Linux | Free | Stay on your computer |
-| File Converter | Windows | Free | A program on your computer |
-| HandBrake | Windows, Mac, Linux | Free | A program on your computer |
-| Permute | Mac with Apple silicon | $14.99 | A program on your computer |
+| File Converter | Windows | Free | An app on your computer |
+| HandBrake | Windows, Mac, Linux | Free | An app on your computer |
+| Permute | Mac with Apple silicon | $14.99 | An app on your computer |
 | VERT | In the browser | Free | Stay with you, except for some videos |
 | CloudConvert | In the browser | 10 files a day are free | Are uploaded |
 
@@ -35,23 +35,23 @@ Made for the Mac, with a simple window. It can keep a video under a size, and co
 
 ## VERT
 
-A website that converts in your browser with open source code. Pictures, sound, and documents stay on your device. For videos, its documentation says that they are converted there whenever possible, and otherwise on a server, which deletes them after your download or an hour. You can also run that server yourself.
+A website that converts in your browser with open source code. Pictures, sound, and documents stay on your device. For videos, its documentation says that they are converted there whenever possible. Otherwise a server does it, and deletes them after your download or an hour. You can also run that server yourself.
 
 ## CloudConvert
 
-A website with an enormous list of formats, including Office files and e-books, which are hard to convert well without a server. Your files are uploaded, and its security page says they are deleted right after. The free plan allows 10 conversions a day and files of up to 1 GB.
+A website with an enormous list of formats, including Office files and e-books. Those are hard to convert well without a server. Your files are uploaded, and its security page says they are deleted right after. The free plan allows 10 conversions a day and files of up to 1 GB.
 
 ## OddConverter
 
 ![Five pictures become PNG in OddConverter](pictures)
 
-Drop files or whole folders, and press Convert. It opens 56 formats: pictures, videos, sound, PDFs, tables, and data. It can make a video fit into a size that you type, and it copies video instead of encoding it when that is possible. Word documents and e-books are not on its list, because without the program that made them the results would be bad.
+Drop files or whole folders, and press Convert. It opens 56 formats: pictures, videos, sound, PDFs, tables, and data. It can make a video fit into a size that you type. When video can be copied instead of encoded, it does that. Word documents and e-books are not on its list. Without the app that made them the results would be bad.
 
 ## Questions
 
 ### How can I check that nothing is uploaded?
 
-Turn off your internet connection and try it. A program that works on your computer goes on. OddConverter needs the internet once, when you convert your first video or sound, to download FFmpeg.
+Turn off your internet connection and try it. An app that works on your computer goes on. OddConverter needs the internet once, when you convert your first video or sound, to download FFmpeg.
 
 ### Are online converters dangerous?
 

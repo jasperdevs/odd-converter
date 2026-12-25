@@ -36,7 +36,7 @@
   <tr>
     <td width="33%" valign="top"><img src="site/public/assets/site/copy.webp" alt="" width="100%" /><strong>Seconds, not minutes</strong><br />Video that already fits is copied and not encoded again.</td>
     <td width="33%" valign="top"><img src="site/public/assets/site/folders.webp" alt="" width="100%" /><strong>Whole folders</strong><br />Hundreds of files at once, with their folders.</td>
-    <td width="33%" valign="top"><img src="site/public/assets/site/reasons.webp" alt="" width="100%" /><strong>It says why</strong><br />If a file fails, you see the reason, and the others go on.</td>
+    <td width="33%" valign="top"><img src="site/public/assets/site/reasons.webp" alt="" width="100%" /><strong>It says why</strong><br />If a file can't be converted, you see the reason, and the others go on.</td>
   </tr>
   <tr>
     <td width="33%" valign="top"><img src="site/public/assets/site/location.webp" alt="" width="100%" /><strong>Remove the location</strong><br />Before you share a photo or a video.</td>
@@ -63,7 +63,7 @@ It never changes, deletes, or overwrites a file you had. Dates, rotation, color 
 
 </details>
 
-Word, PowerPoint, and e-books are left out, because the results would be bad without the program that made them.
+Word, PowerPoint, and e-books are left out, because the results would be bad without the app that made them.
 
 ## Command line
 
@@ -101,7 +101,7 @@ oddconvert clip.mov --fit 10MB
 --quiet              Only says what went wrong.
 ```
 
-It ends with 0 when all went well, 1 when a file failed, and 2 when it did not understand.
+It ends with 0 when all went well, and with 1 when a file could not be converted. 2 means that it did not understand.
 
 </details>
 
@@ -120,7 +120,7 @@ All three come from the same code. [ARCHITECTURE.md](ARCHITECTURE.md) explains h
 
 ## Contributing
 
-Pull requests are welcome. For a larger change, please open an issue first. Donations help keep OddConverter free.
+Ask in the [Discord](https://discord.gg/SbqR2C2wBC). It is one server for all apps of the family. Pull requests are welcome. For a larger change, open an issue first. Donations help keep OddConverter free.
 
 <p>
   <a href="https://github.com/jasperdevs/odd-converter/issues/new/choose"><img src="assets/readme/report.svg" alt="Report a problem" height="48" /></a>

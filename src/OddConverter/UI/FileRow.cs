@@ -94,7 +94,7 @@ internal sealed class FileRow
             _ => ("", "TextFillColorSecondaryBrush"),
         };
         _mark.SetResourceReference(TextBlock.ForegroundProperty, brush);
-        AutomationProperties.SetName(_mark, state switch { State.Done => Parts.T("Done"), State.Failed => Parts.T("Failed"), State.Skipped => Parts.T("Left as it is"), State.Stopped => Parts.T("Stopped"), _ => "" });
+        AutomationProperties.SetName(_mark, state switch { State.Done => Parts.T("Done"), State.Failed => Parts.T("Not converted"), State.Skipped => Parts.T("Left as it is"), State.Stopped => Parts.T("Stopped"), _ => "" });
 
         var message = state is State.Done or State.Failed or State.Skipped ? job!.Message : null;
         _texts.Children.Remove(_about);

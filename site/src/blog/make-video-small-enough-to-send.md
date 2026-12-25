@@ -29,7 +29,7 @@ Mail has a catch: attachments grow by about a third on their way, because mail c
 2. Choose **Fit into a size** and type a number, like 18 MB. For Discord there is **Small enough for Discord**.
 3. Press **Convert**.
 
-It works out how much room there is for each second. If that is little, it makes the picture smaller, because a sharp 720p video looks better than a blurry 4K one. Then it checks the file, and tries again if it came out too large.
+It works out how much room there is for each second. If that is little, it makes the picture smaller. A sharp 720p video looks better than a blurry 4K one. Then it checks the file, and tries again if it came out too large.
 
 ## What helps most
 
@@ -47,7 +47,7 @@ Phones save videos with a lot of detail, so that you can edit them later. A mess
 
 ### Does a ZIP file help?
 
-No. A video is already packed as tightly as its format allows, and a ZIP file of it has nearly the same size.
+No. A video is already packed as tightly as its format allows. A ZIP file of it has nearly the same size.
 
 ## Sources
 

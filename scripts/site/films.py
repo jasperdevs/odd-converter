@@ -19,7 +19,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 ROOT = Path(__file__).resolve().parents[2]
 FOLDER, FFMPEG, ONLY = Path(sys.argv[1]), sys.argv[2], sys.argv[3:]
 OUT = ROOT / "site/public/assets/site"
-BLUE = (11, 47, 184)
+SOLID, DARK, LIGHT, PALE = (200, 63, 2), (148, 44, 2), (213, 68, 7), (252, 198, 181)  # the shades in site/src/index.css
 FPS = 30
 FONTS = Path("C:/Windows/Fonts")
 
@@ -43,22 +43,14 @@ LOGO = [[tuple(map(float, point.split())) for point in re.findall(r"[-\d.]+ [-\d
 
 
 @lru_cache
-def desktop(width, height, light):
-    if light:
-        # Soft light from two corners, so a window stands out on it and it on the blue page.
-        small = Image.new("RGB", (90, 60))
-        small.putdata([mix((205, 218, 255), (120, 150, 246), (90, 214, 226), x / 89, y / 59) for y in range(60) for x in range(90)])
-        return small.resize((width, height), Image.Resampling.BICUBIC)
-    back = Image.new("RGB", (width, height), BLUE)
+def desktop(width, height, dark):
+    # Dark at the top of the website, so that it stands out from the page there.
+    ground, mark = (DARK, SOLID) if dark else (SOLID, LIGHT)
+    back = Image.new("RGB", (width, height), ground)
     for x, y, size, turn in ((0.02, 0.05, 0.62, 0.3), (0.98, 0.95, 0.75, 1.0), (0.95, -0.02, 0.34, 0.6), (0.03, 1.0, 0.36, 0.1)):
         size = round(size * width)
-        back.paste((24, 62, 206), (round(x * width - size / 2), round(y * height - size / 2)), shape(size, LOGO, turn))
+        back.paste(mark, (round(x * width - size / 2), round(y * height - size / 2)), shape(size, LOGO, turn))
     return back
-
-
-def mix(a, b, c, x, y):
-    right, low = x * 0.8 + y * 0.2, max(0.0, y - x * 0.5) ** 1.5
-    return tuple(round((p * (1 - right) + q * right) * (1 - low * 0.8) + r * low * 0.8) for p, q, r in zip(a, b, c))
 
 
 def rounded(picture, radius):
@@ -72,7 +64,7 @@ def put(back, picture, at, radius, shadow=0.36, spread=34):
     mask = rounded(picture, radius)
     dark = Image.new("L", back.size)
     dark.paste(mask.point(lambda v: round(v * shadow)), (round(at[0]), round(at[1] + spread * 0.45)))
-    back.paste((4, 10, 40), (0, 0), dark.filter(ImageFilter.GaussianBlur(spread * 0.6)))
+    back.paste((30, 8, 0), (0, 0), dark.filter(ImageFilter.GaussianBlur(spread * 0.6)))
     back.paste(picture.convert("RGB"), (round(at[0]), round(at[1])), mask)
 
 
@@ -92,21 +84,21 @@ def paper(kind, size):
     """A file as it hangs on the mouse while it is dragged."""
     card = Image.new("RGBA", (size, round(size * 1.25)))
     draw = ImageDraw.Draw(card)
-    draw.rounded_rectangle((0, 0, card.width - 1, card.height - 1), size // 9, fill=(255, 255, 255, 255), outline=(200, 208, 235, 255), width=max(1, size // 50))
-    draw.text((size / 2, card.height / 2), kind, font=font(size * 0.29, "seguisb.ttf"), fill=(*BLUE, 255), anchor="mm")
+    draw.rounded_rectangle((0, 0, card.width - 1, card.height - 1), size // 9, fill=(255, 255, 255, 255), outline=(215, 215, 215, 255), width=max(1, size // 50))
+    draw.text((size / 2, card.height / 2), kind, font=font(size * 0.29, "seguisb.ttf"), fill=(*SOLID, 255), anchor="mm")
     return card
 
 
 class Film:
-    def __init__(self, name, width=1200, height=800, light=False):
-        self.name, self.width, self.height, self.light = name, width, height, light
+    def __init__(self, name, width=1200, height=800, dark=False):
+        self.name, self.width, self.height, self.dark = name, width, height, dark
         self.frames, self.mouse, self.base, self.origin, self.scale, self.still = [], (width * 0.82, height * 0.96), None, (0, 0), 1, None
 
     def window(self, picture, zoom):
         """What the window shows from now on."""
         size = (round(picture.width * zoom), round(picture.height * zoom))
         self.origin, self.scale = ((self.width - size[0]) / 2, (self.height - size[1]) / 2), zoom * 2.5
-        back = desktop(self.width, self.height, self.light).copy()
+        back = desktop(self.width, self.height, self.dark).copy()
         put(back, picture.resize(size, Image.Resampling.LANCZOS), self.origin, 8 * self.scale, spread=self.width / 32)
         self.base = back
 
@@ -126,7 +118,7 @@ class Film:
             ring = Image.new("L", shown.size)
             r = size * (0.35 + press * 0.75)
             ImageDraw.Draw(ring).ellipse((at[0] - r, at[1] - r, at[0] + r, at[1] + r), fill=round(110 * (1 - press)))
-            shown.paste(BLUE, (0, 0), ring)
+            shown.paste(SOLID, (0, 0), ring)
         arrow = pointer(size)
         shown.paste(arrow, (round(at[0] - size * 0.07), round(at[1] - size * 0.07)), arrow)
         self.frames.append((shown, seconds))
@@ -182,7 +174,7 @@ DROPS = {"hero": ["MOV", "HEIC", "WAV"], "folders": ["HEIC", "HEIC", "HEIC"]}
 def play(folder, name):
     """A film of the app, from what SiteFilms saved."""
     hero = name == "hero"
-    film = Film(name, 1800, 1200, light=True) if hero else Film(name)
+    film = Film(name, 1800, 1200, dark=True) if hero else Film(name)
     shots = json.loads((folder / f"{name}.json").read_text())
     zoom = 0.9 if hero else 0.72
     working = [shot for shot in shots if shot["name"].startswith("working")]
@@ -246,9 +238,9 @@ def menu():
             for n, words in enumerate(("Open", "Convert with OddConverter", "Copy", "Rename", "Delete", "Properties")):
                 y = 212 + n * 58
                 if n == 1:
-                    draw.rounded_rectangle((388, y + 3, 832, y + 55), 6, fill=(232, 238, 255))
+                    draw.rounded_rectangle((388, y + 3, 832, y + 55), 6, fill=(235, 235, 235))
                     mark = shape(30, LOGO)
-                    window.paste(BLUE, (404, y + 14), mark)
+                    window.paste(SOLID, (404, y + 14), mark)
                 draw.text((452, y + 29), words, font=font(24), fill=(30, 30, 30), anchor="lm")
         film.window(window, 1)
         film.scale = 1
@@ -292,7 +284,7 @@ def commands():
         film.hold(0.35)
         lines.append((prompt + command, (242, 242, 242)))
         for answer in answers:
-            lines.append((answer, (150, 200, 255)))
+            lines.append((answer, (190, 190, 190)))
             show()
             film.hold(0.16)
         lines.append(("", (0, 0, 0)))

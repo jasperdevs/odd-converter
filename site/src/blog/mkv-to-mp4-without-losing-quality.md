@@ -6,7 +6,7 @@ order: 3
 group: Guides
 picture: copy
 ---
-Don't convert the video, copy it. MKV and MP4 are only boxes. If what is inside fits into an MP4 too, it can be moved over as it is, which takes seconds and changes nothing in the picture.
+Don't convert the video, copy it. MKV and MP4 are only boxes. If what is inside fits into an MP4 too, it can be moved over as it is. That takes seconds and changes nothing in the picture.
 
 ## When it can be copied
 
@@ -39,7 +39,7 @@ If you like the terminal, this does the same for one file:
 ffmpeg -i input.mkv -c copy output.mp4
 ```
 
-It stops with an error if something inside doesn't fit into an MP4.
+It stops if something inside doesn't fit into an MP4.
 
 ## Questions
 

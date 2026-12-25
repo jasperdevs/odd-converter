@@ -34,7 +34,7 @@ def button(file, picture, text):
         x += glyph.width * size
     width = round(x + 22)
     (OUT / f"{file}.svg").write_text(
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="48" viewBox="0 0 {width} 48" role="img" aria-label="{text}"><rect width="{width}" height="48" rx="12" fill="#0b2fb8"/>'
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="48" viewBox="0 0 {width} 48" role="img" aria-label="{text}"><rect width="{width}" height="48" rx="12" fill="#c83f02"/>'
         f'<g fill="#fff"><svg x="22" y="13" width="22" height="22" viewBox="0 0 24 24">{icon[picture]}</svg>{shapes}</g></svg>\n', encoding="utf-8", newline="\n")
 
 

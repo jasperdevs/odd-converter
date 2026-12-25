@@ -14,9 +14,20 @@ OddSnap is a shallow submodule in `external/odd-snap`, pinned to a commit of its
 | `UninstallService`, `AppStoragePaths`, `Programs`, `WindowsDockRenderer`, `CaptureToolbarWindow` | `src/OddConverter.Desktop/Shims.Desktop.cs` | The same, for Linux and macOS |
 | `App` | `src/OddConverter/App/App.cs` | It is the class behind OddSnap's `App.xaml`, so it is called `OddSnap.App` |
 | `WhatsNewWindow` | `src/OddConverter/UI` | OddSnap's has its own addresses in it |
+| `SettingsWindow` | `src/OddConverter/UI` | OddSnap's is full of its own settings. Ours has the same frame, menu, sizes and rows |
+| `DoneMessage` | `src/OddConverter/UI` | OddSnap's toast is made for screenshots |
 | `Windows.UI.ViewManagement.UISettings` | `src/OddConverter/Shared/UISettings.Windows.cs` | OddSnap's `Theme.Windows.cs` asks Windows for the accent color with it. The real one adds 25 MB, so this makes the one call itself |
-| The website | `site/` | Started as OddSnap's: same layout, font, colors and parts, other demo, texts and pictures |
+| The website | `site/` | Started as OddSnap's: same layout, font and parts, other color, movement, demo, texts and pictures |
 
 ## Design
 
-The logo passes OddSuite's `design/logo/logo.py check`. On the website the frame around the hero is a place to drop files, dashed and without OddSnap's corner dots, because those stand for a screenshot.
+It follows `design/` in [OddSuite](https://github.com/jasperdevs/odd-suite). `scripts/logo/logo.py` draws the logo and makes every icon from it, and `design/logo/logo.py check` there passes. The color is `#D9480F`, and our own movement on the website is that things turn over.
+
+Where it is different, or where the rules left something open:
+
+- Settings have no search. There are three short pages.
+- About has no Uninstall. Windows has its own place for that, and on Mac and Linux the app is one file.
+- The name is longer than most, so it is up to 400 wide on the first screen of the website.
+- The frame around the first screen shows only while a file is dragged over the page.
+- `scripts/texts/words.py` holds all English texts against `design/words.md`.
+- It is built with .NET 9, like OddSnap. Microsoft ended support for .NET 9 in November 2026, so the family should move to .NET 10 together.

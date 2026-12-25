@@ -157,14 +157,12 @@ internal sealed partial class MainWindow : Window
         title.FontWeight = FontWeights.SemiBold;
         title.TextAlignment = TextAlignment.Center;
         AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level1);
-        var about = Parts.Words(Parts.T("Pictures, videos, sound, PDFs, tables and subtitles. Everything stays on your computer."), quiet: true);
+        var about = Parts.Words(Parts.T("Pictures, videos, sound, PDFs, tables, and subtitles."), quiet: true);
         about.TextAlignment = TextAlignment.Center;
         about.Margin = new Thickness(0, 8, 0, 20);
         var files = WindowParts.Answer("Choose files", ChooseFiles, does: true);
-        var buttons = WindowParts.Row(8, WindowParts.InOrder(WindowParts.Answer("Choose folder", ChooseFolder), files));
-        buttons.HorizontalAlignment = HorizontalAlignment.Center;
-        var logo = new Image { Source = Parts.Logo, Width = 56, Height = 56, Margin = new Thickness(0, 0, 0, 16), HorizontalAlignment = HorizontalAlignment.Center };
-        var middle = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 440, Children = { logo, title, about, buttons } };
+        files.HorizontalAlignment = HorizontalAlignment.Center;
+        var middle = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 440, Children = { title, about, files } };
 
         var page = new Grid { Margin = new Thickness(Sizes.WindowEdge, 8, Sizes.WindowEdge, 0) };
         page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -262,7 +260,7 @@ internal sealed partial class MainWindow : Window
     private Border EmptyBottom()
     {
         _status = Parts.Words(_isAdding ? Parts.T("Looking for files...") : "", quiet: true);
-        return Bottom(WindowParts.Row(8, SettingsButton(OpenSettings), _status), null);
+        return Bottom(WindowParts.Row(8, WindowParts.Row(4, SettingsButton(OpenSettings), Parts.IconButton('\uE8F4', "Add folder", ChooseFolder)), _status), null);
     }
 
     private Border ReadyBottom()
@@ -320,7 +318,7 @@ internal sealed partial class MainWindow : Window
         if (left > 0)
             parts.Add(Parts.T("{0} unchanged", left));
         if (failed > 0)
-            parts.Add(Parts.T("{0} failed", failed));
+            parts.Add(Parts.T("{0} not converted", failed));
         if (stopped > 0)
             parts.Add(Parts.T("{0} stopped", stopped));
         // Only between things that can be compared: sound is always smaller than the video it was in.
@@ -549,8 +547,11 @@ internal sealed partial class MainWindow : Window
     private void Finished()
     {
         TellFinished();
-        if (Preferences.Current.OpenFolderWhenDone && _batch.Exists(item => item.State == State.Done))
+        bool anyDone = _batch.Exists(item => item.State == State.Done);
+        if (Preferences.Current.OpenFolderWhenDone && anyDone)
             ShowResults();
+        else if (Preferences.Current.ShowMessageWhenDone && anyDone && !IsActive)
+            DoneMessage.Show(Summary(), ShowResults);
     }
 
     private void ShowProgress()

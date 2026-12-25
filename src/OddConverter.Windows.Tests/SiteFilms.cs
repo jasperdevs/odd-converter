@@ -196,10 +196,12 @@ public class SiteFilms
         });
         Film("location", () =>
         {
-            _window = new SettingsWindow { MinHeight = 0, MinWidth = 0, Width = 600, Height = 420 };
-            _window.Show();
+            var settings = new SettingsWindow { MinHeight = 0, Width = 600, Height = 420 };
+            _window = settings;
+            settings.Show();
+            settings.Pages[1].IsChecked = true;
             WindowLookTests.Pump(400);
-            var toggle = Find<ToggleButton>(_window).Where(button => button.GetType().Name == "ToggleSwitch").ElementAt(1);
+            var toggle = Find<ToggleButton>(_window).Where(button => button.GetType().Name == "ToggleSwitch").ElementAt(0);
             toggle.BringIntoView(new Rect(0, -120, 40, 300));
             Shot("off", toggle);
             toggle.IsChecked = true;
@@ -222,6 +224,7 @@ public class SiteFilms
         _film = name;
         _shots.Clear();
         Preferences.Change(to => (to.AskedAboutFileMenu, to.Folder, to.LastTargets) = (true, null, []));
+        Preferences.Current.ShowMessageWhenDone = false;
         play();
         _window.Close();
         WindowLookTests.Pump(50);

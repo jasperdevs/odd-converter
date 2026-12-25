@@ -47,7 +47,7 @@ export default function Post() {
         <p className="by"><Logo />OddConverter<span>{dateText(post.updated)}</span><span>{post.minutes} min read</span></p>
       </header>
       {text?.slug === post.slug && <div className="post-text" onClick={follow} dangerouslySetInnerHTML={{ __html: text.html }} />}
-      <aside className="post-get on-blue">
+      <aside className="post-get on-color">
         <div>
           <h2>OddConverter is free and open source</h2>
           <p>Pictures, videos, sound, PDFs, and tables, converted on your own computer. For Windows, Mac, and Linux.</p>

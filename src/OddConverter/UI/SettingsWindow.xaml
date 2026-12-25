@@ -1,0 +1,101 @@
+<Window x:Class="OddConverter.UI.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        Title="OddConverter Settings"
+        Width="800" Height="634"
+        MinWidth="500" MinHeight="440"
+        ResizeMode="CanResize"
+        WindowStartupLocation="CenterOwner">
+    <!-- After OddSnap's window of the same name: a menu, and the page beside it. The pages are made in code. -->
+    <Window.Resources>
+        <ResourceDictionary>
+            <!-- Tag holds the icon. Linux and macOS have their own (OddSnap's Looks). -->
+            <Style x:Key="NavItem" TargetType="RadioButton">
+                <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultControlFocusVisualStyle}"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RadioButton">
+                            <Border x:Name="Bd" Padding="12,0" Height="36" CornerRadius="4" Background="Transparent" Margin="0,2">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="32"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16"
+                                               Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                               Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                               HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="Tb" Grid.Column="1" Text="{TemplateBinding Content}" FontSize="14"
+                                               FontFamily="{DynamicResource UiFontFamily}"
+                                               Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                </Grid>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}"/>
+                                </Trigger>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}"/>
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Grid x:Name="Layout" ClipToBounds="True">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <Grid x:Name="PageHost" Grid.Column="1" ClipToBounds="True">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <StackPanel Orientation="Horizontal" Margin="24,8,24,12">
+                <ContentControl x:Name="MenuPlace" Margin="-8,0,8,0" Visibility="Collapsed" Focusable="False" VerticalAlignment="Center"/>
+                <TextBlock x:Name="PageTitle" FontSize="28" FontWeight="SemiBold" FontFamily="{DynamicResource UiDisplayFontFamily}" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+            </StackPanel>
+            <ScrollViewer x:Name="PageScroller" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                <ContentControl x:Name="PagePlace" Focusable="False" Margin="24,0,24,24" MaxWidth="1000" HorizontalAlignment="Stretch"/>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- Over the page while the menu is open in a narrow window. A click closes it. -->
+        <Border x:Name="MenuDismissArea" Grid.ColumnSpan="2" Background="Transparent" Panel.ZIndex="20" Visibility="Collapsed" MouseLeftButtonDown="MenuDismissArea_MouseLeftButtonDown"/>
+
+        <Border x:Name="SidebarPane" Width="220" HorizontalAlignment="Left" Panel.ZIndex="21" Padding="12,8,8,0" CornerRadius="0,8,0,0">
+            <Border.RenderTransform>
+                <TranslateTransform x:Name="SidebarOffset"/>
+            </Border.RenderTransform>
+            <StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="4,0,4,16">
+                    <Image x:Name="SidebarLogo" Width="40" Height="36" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="OddConverter" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                        <TextBlock x:Name="SidebarVersion" FontSize="12" Margin="0,1,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    </StackPanel>
+                </StackPanel>
+                <Grid>
+                    <StackPanel x:Name="NavItems">
+                        <RadioButton x:Name="GeneralTab" Tag="&#xE9E9;" Content="General" GroupName="Main" Checked="TabChanged" Style="{StaticResource NavItem}"/>
+                        <RadioButton x:Name="ConvertingTab" Tag="&#xE8AB;" Content="Converting" GroupName="Main" Checked="TabChanged" Style="{StaticResource NavItem}"/>
+                        <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="8"/>
+                        <RadioButton x:Name="AboutTab" Tag="&#xE946;" Content="About" GroupName="Main" Checked="TabChanged" Style="{StaticResource NavItem}"/>
+                    </StackPanel>
+                    <Rectangle x:Name="NavIndicator" Width="3" Height="16" RadiusX="1.5" RadiusY="1.5" IsHitTestVisible="False"
+                               HorizontalAlignment="Left" VerticalAlignment="Top" Fill="{DynamicResource AccentFillColorDefaultBrush}"/>
+                </Grid>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

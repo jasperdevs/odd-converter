@@ -34,6 +34,10 @@ It includes the software below. The `licenses` folder has the longer license tex
 
 FFmpeg is a trademark of Fabrice Bellard. OddConverter is not part of the FFmpeg project.
 
+## On the website
+
+[Oddface](https://github.com/jasperdevs/odd-suite/tree/main/font) and [Onest](https://github.com/simpals/onest) are fonts under the SIL Open Font License 1.1. The names in the pictures of this repository are set in them too.
+
 ## MIT License
 
 The parts above marked MIT are Copyright (c) their authors named there.

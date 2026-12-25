@@ -1,4 +1,4 @@
-"""The still pictures of the website and the README: the three systems, the icons, and the one that shows when a link is shared.
+"""The still pictures of the website and the README: the three systems, and the one that shows when a link is shared. The icons are from scripts/logo/logo.py.
 
     python scripts/site/pictures.py <folder with the pictures that the window tests save>
 
@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.argv = [sys.argv[0], sys.argv[1], ""]
 sys.path.insert(0, str(Path(__file__).parent))
-from films import BLUE, LOGO, OUT, ROOT, desktop, put, shape  # noqa: E402
+from films import OUT, ROOT, desktop, put  # noqa: E402
 from fontTools.pens.recordingPen import RecordingPen  # noqa: E402, F401
 from fontTools.svgLib.path import parse_path  # noqa: E402
 from PIL import Image, ImageDraw, ImageFont  # noqa: E402
@@ -59,61 +59,46 @@ def three(width, height, zoom, places):
 
 
 def name(height):
-    """The app's name in its own letters, white."""
-    pen = RecordingPen()
-    text = (ROOT / "scripts/logo/name.txt").read_text().strip()
-    parse_path(text, pen)
-    scale = height / 390 * 3
-    mask = Image.new("L", (round(2791 * scale), round(390 * scale)))
+    """The app's name in the family's font with the logo as its O, white."""
+    svg = (ROOT / "assets/oddconverter-name-dark.svg").read_text(encoding="utf-8")
+    left, top, width, tall = map(float, re.search(r'viewBox="([^"]+)"', svg)[1].split())
+    burst, right, letters = re.search(r'class="burst"[^>]* d="([^"]+)"/><path transform="translate\(([-\d.]+) 0\)" d="([^"]+)"', svg).groups()
+    scale = height / tall * 3
+    mask = Image.new("L", (round(width * scale), round(tall * scale)))
     draw = ImageDraw.Draw(mask)
-
-    def at(point):
-        return (point[0] + 138) * scale, (point[1] + 346) * scale
-
-    contour, contours = [], []
-    for kind, points in pen.value:
-        if kind == "moveTo":
-            contour = [points[0]]
-        elif kind == "lineTo":
-            contour.append(points[0])
-        elif kind in ("qCurveTo", "curveTo"):
-            start = contour[-1]
-            for i in range(1, 13):
-                t = i / 12
-                if kind == "qCurveTo":
-                    (cx, cy), (ex, ey) = points
-                    contour.append(((1 - t) ** 2 * start[0] + 2 * t * (1 - t) * cx + t * t * ex, (1 - t) ** 2 * start[1] + 2 * t * (1 - t) * cy + t * t * ey))
-                else:
-                    (ax, ay), (bx, by), (ex, ey) = points
-                    contour.append(tuple((1 - t) ** 3 * s + 3 * t * (1 - t) ** 2 * a + 3 * t * t * (1 - t) * b + t ** 3 * e for s, a, b, e in ((start[0], ax, bx, ex), (start[1], ay, by, ey))))
-        else:
-            contours.append(contour)
 
     def area(points):
         return sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(points, points[1:] + points[:1]))
 
-    outside = area(max(contours, key=lambda c: abs(area(c)))) > 0
-    for hole in (False, True):
-        for part in contours:
-            if (area(part) > 0) != outside if hole else (area(part) > 0) == outside:
-                draw.polygon([at(p) for p in part], fill=0 if hole else 255)
-    # The logo is the O.
-    size = round(512 * 0.896 * scale)
-    burst = Image.new("L", mask.size)
-    drawn = shape(size, [[((x - 256) * 270 / 256 + 256, (y - 256) * 270 / 256 + 256) for x, y in part] for part in LOGO])
-    burst.paste(drawn, (round((-155.5 + 138) * scale), round((-380.9 + 346) * scale)))
-    mask.paste(255, (0, 0), burst)
+    for path, dx in ((burst, 0), (letters, float(right))):
+        pen = RecordingPen()
+        parse_path(path, pen)
+        contour, contours = [], []
+        for kind, points in pen.value:
+            if kind == "moveTo":
+                contour = [points[0]]
+            elif kind == "lineTo":
+                contour.append(points[0])
+            elif kind == "qCurveTo":
+                (ax, ay), (cx, cy), (ex, ey) = contour[-1], *points
+                contour += [((1 - t) ** 2 * ax + 2 * t * (1 - t) * cx + t * t * ex, (1 - t) ** 2 * ay + 2 * t * (1 - t) * cy + t * t * ey) for t in (n / 12 for n in range(1, 13))]
+            else:
+                contours.append(contour)
+        outside = area(max(contours, key=lambda c: abs(area(c)))) > 0
+        for part in sorted(contours, key=lambda c: (area(c) > 0) != outside):
+            draw.polygon([((x + dx - left) * scale, (y - top) * scale) for x, y in part], fill=255 if (area(part) > 0) == outside else 0)
     return mask.resize((round(mask.width / 3), round(mask.height / 3)), Image.Resampling.LANCZOS)
 
 
 def social(width, height):
     back = desktop(width, height, False).copy()
-    word = name(round(height * 0.125))
-    back.paste((255, 255, 255), (round(width * 0.06), round(height * 0.2)), word)
+    word = name(200)
+    word = word.resize((round(width * 0.44), round(word.height * width * 0.44 / word.width)), Image.Resampling.LANCZOS)
+    back.paste((255, 255, 255), (round(width * 0.06), round(height * 0.18)), word)
     draw = ImageDraw.Draw(back)
     for i, line in enumerate(("The free and", "open source converter", "for nearly every file")):
         draw.text((width * 0.063, height * (0.45 + i * 0.105)), line, font=onest(round(height * 0.078), 600), fill=(255, 255, 255))
-    draw.text((width * 0.063, height * 0.82), "Windows, Mac, and Linux", font=onest(round(height * 0.044), 500), fill=(195, 208, 255))
+    draw.text((width * 0.063, height * 0.82), "Windows, Mac, and Linux", font=onest(round(height * 0.044), 500), fill=(255, 255, 255))
     window = look("windows-light-Site")
     zoom = height * 0.86 / window.height
     window = window.resize((round(window.width * zoom), round(window.height * zoom)), Image.Resampling.LANCZOS)
@@ -131,14 +116,3 @@ if __name__ == "__main__":
     readme = ROOT / "assets/readme"
     readme.mkdir(parents=True, exist_ok=True)
     social(2560, 1100).save(readme / "banner.webp", quality=90, method=6)
-    square = Image.open(ROOT / "assets/oddconverter-square.png").convert("RGBA")
-    for size in (192, 512):
-        square.resize((size, size), Image.Resampling.LANCZOS).save(OUT / f"icon-{size}.png", optimize=True)
-    # An iPhone rounds the corners itself, and makes see-through ones black.
-    full = Image.new("RGB", (180, 180), BLUE)
-    full.paste((255, 255, 255), (0, 0), shape(180, [[((x - 256) * 1.28 / 1.05 * 0.78 + 256, (y - 256) * 1.28 / 1.05 * 0.78 + 256) for x, y in part] for part in LOGO]))
-    full.save(OUT / "oddconverter-square.png", optimize=True)
-    path = (ROOT / "scripts/logo/logo.txt").read_text().strip()
-    (OUT / "burst.svg").write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="-40 -40 592 592"><path fill="#1b44d2" fill-rule="evenodd" transform="rotate(-14 256 256)" d="{path}"/></svg>')
-    outer = re.split(r"(?<=Z)", path)[0]
-    (OUT / "ring.svg").write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 20 512 472"><path fill="none" stroke="#3a63f0" stroke-width="22" stroke-linejoin="round" d="{outer}"/></svg>')
