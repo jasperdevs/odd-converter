@@ -41,5 +41,5 @@ Twelve people who had not seen the code tried it. The last one was stopped after
 ## To do before a release
 
 - New films for the website. Those that are there were made from the real app, but a few versions ago (commit 80271a1). `films.yml` makes new ones and needs a Mac on GitHub. Their lengths are in `site/src/data/features.ts`.
-- `package.yml` once more on all six systems. It ran last for 7d57965.
+- `package.yml` ran on all six systems for 46d729c. Once more if anything changes.
 - The tag, once the owner agrees. Then the README has to say where the download is.
