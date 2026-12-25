@@ -28,6 +28,8 @@ public static class Hand {
 }
 '@
 [Hand]::SetProcessDpiAwarenessContext([IntPtr] -4) | Out-Null
+# Actions runs this behind other programs. A hand on a mouse does not get slower because the computer is busy.
+[Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'High'
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out, $Files, $Program = (Resolve-Path $Out).Path, (Resolve-Path $Files).Path, (Resolve-Path $Program).Path
 $env:ODDCONVERTER_FFMPEG = (Resolve-Path $Ffmpeg).Path

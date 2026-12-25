@@ -181,6 +181,7 @@ public static class Preview
     /// <returns>Null when nobody can tell without doing all the work, or it would fail.</returns>
     public static async Task<Guess?> SizeAsync(Source source, Format target, Options options, CancellationToken stop = default) => await Task.Run(() =>
     {
+        using var way = GiveWay.While();
         try
         {
             return Size(source, target, options, stop);
