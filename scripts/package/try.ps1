@@ -1,9 +1,10 @@
 # Installs the packaged OddConverter, uses it as somebody new would, updates it and removes it again, and takes pictures
 # of what it shows. For Actions, on a machine without anybody's files.
 #
-#   scripts/package/try.ps1 -Setup <setup.exe> -Updates <folder with a newer version> -Pictures <folder>
+#   scripts/package/try.ps1 -Setup <setup.exe> -Zip <portable.zip> -Updates <folder with a newer version> -Pictures <folder>
 param(
     [Parameter(Mandatory)] [string] $Setup,
+    [Parameter(Mandatory)] [string] $Zip,
     [Parameter(Mandatory)] [string] $Updates,
     [Parameter(Mandatory)] [string] $Pictures
 )
@@ -84,7 +85,14 @@ Get-Process OddConverter | ForEach-Object { "memory: $([int] ($_.PrivateMemorySi
 Start-Process $program -ArgumentList "`"$work\picture.png`" `"$work\video.avi`" `"$work\tone.wav`"" # hands them to the one that is open
 Save-Look '2-files' 4
 Check 'is one program' (@(Get-Process OddConverter).Count -eq 1)
+# Explorer starts it once for each chosen file.
+foreach ($n in 1..80) { Copy-Item (Join-Path $work 'picture.png') (Join-Path $work "many $n.png") }
+foreach ($n in 1..80) { Start-Process $program -ArgumentList "`"$work\many $n.png`"" }
+for ($i = 0; $i -lt 90 -and @(Get-Process OddConverter).Count -gt 1; $i++) { Start-Sleep 1 }
+Check 'is still one program after 80 files at once' (@(Get-Process OddConverter).Count -eq 1)
+Save-Look '2-many-files' 3
 Stop-App
+Remove-Item (Join-Path $work 'many *.png')
 
 # The right-click menu, asked for as Explorer does.
 Start-Process $program -ArgumentList '--file-menu on' -Wait
@@ -104,13 +112,27 @@ $run = Start-Process $program -ArgumentList '--quit-when-updated' -Wait -PassThr
 Check 'downloads the update' ($run.ExitCode -eq 0)
 for ($i = 0; $i -lt 60 -and (Get-Process Update -ErrorAction Ignore); $i++) { Start-Sleep 1 }
 Start-Sleep 2
-Stop-Process $server
 Remove-Item Env:ODDCONVERTER_UPDATES
 Check 'is the newer version' ((Get-Content (Join-Path $app 'current\sq.version') -Raw) -like '*99.0.0*')
 Start-Process $program
 Save-Look '4-updated' 8
 Check 'runs after the update' (Test-Running)
 Stop-App
+
+# The portable version keeps everything in its folder, and updates itself too.
+$portable = Join-Path $env:RUNNER_TEMP 'portable copy'
+Expand-Archive $Zip $portable
+$env:ODDCONVERTER_UPDATES = 'http://127.0.0.1:8765'
+$run = Start-Process (Join-Path $portable 'OddConverter.exe') -PassThru
+for ($i = 0; $i -lt 60 -and -not (Test-Path (Join-Path $portable 'OddConverter Data\settings.json')); $i++) { Start-Sleep 1 }
+Check 'the portable version keeps its settings beside it' (Test-Path (Join-Path $portable 'OddConverter Data'))
+Stop-App
+Start-Process (Join-Path $portable 'current\OddConverter.exe') -ArgumentList '--quit-when-updated' -Wait
+for ($i = 0; $i -lt 60 -and (Get-Process Update -ErrorAction Ignore); $i++) { Start-Sleep 1 }
+Start-Sleep 2
+Check 'the portable version updates itself' ((Get-Content (Join-Path $portable 'current\sq.version') -Raw) -like '*99.0.0*')
+Stop-Process $server
+Remove-Item Env:ODDCONVERTER_UPDATES
 
 $run = Start-Process (Join-Path $app 'Update.exe') -ArgumentList '--silent', 'uninstall' -Wait -PassThru
 Start-Sleep 5

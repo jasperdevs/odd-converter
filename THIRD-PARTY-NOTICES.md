@@ -9,7 +9,7 @@ It includes the software below. The `licenses` folder has the longer license tex
 | What | From | License |
 |---|---|---|
 | [OddSnap](https://github.com/jasperdevs/odd-snap): the look, the window parts and the toolkit for Linux and macOS | jasperdevs | GPL-3.0 |
-| [.NET](https://github.com/dotnet/runtime), Windows Presentation Foundation, Windows Forms, System.Text.Encoding.CodePages | .NET Foundation and contributors | MIT |
+| [.NET](https://github.com/dotnet/runtime), Windows Presentation Foundation, Windows Forms, System.Text.Encoding.CodePages | .NET Foundation and contributors | MIT, see [licenses/dotnet.txt](licenses/dotnet.txt) for what is in it |
 | [Magick.NET](https://github.com/dlemstra/Magick.NET) | Dirk Lemstra | Apache-2.0 |
 | [ImageMagick](https://imagemagick.org) and the libraries in it, such as libheif, libde265, LibRaw, libjxl, libwebp, aom, librsvg and Little CMS | See [licenses/Magick.NET.txt](licenses/Magick.NET.txt) | ImageMagick License, LGPL-3.0, LGPL-2.1, BSD and others |
 | [PDFium](https://pdfium.googlesource.com/pdfium/), built by [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) | The PDFium Authors, Benoit Blanchon | Apache-2.0, BSD, MIT and others, see [licenses/PDFium.txt](licenses/PDFium.txt) |
@@ -17,9 +17,10 @@ It includes the software below. The `licenses` folder has the longer license tex
 | [YamlDotNet](https://github.com/aaubry/YamlDotNet) | Antoine Aubry and contributors | MIT |
 | [Tomlyn](https://github.com/xoofx/Tomlyn), [Markdig](https://github.com/xoofx/markdig) | Alexandre Mutel | BSD-2-Clause |
 | [Velopack](https://github.com/velopack/velopack) | Velopack Ltd. | MIT |
+| [NuGet.Versioning](https://github.com/NuGet/NuGet.Client) | Microsoft Corporation | Apache-2.0, the text is in [licenses/Magick.NET.txt](licenses/Magick.NET.txt) |
 | [WPF UI](https://github.com/lepoco/wpfui) (Windows) | Leszek Pomianowski and WPF UI contributors | MIT |
-| [Avalonia](https://github.com/AvaloniaUI/Avalonia) (Linux, macOS) | The AvaloniaUI Project | MIT |
-| [SkiaSharp](https://github.com/mono/SkiaSharp) with Skia and HarfBuzz (Linux, macOS) | Microsoft Corporation, Google LLC, HarfBuzz contributors | MIT, BSD-3-Clause |
+| [Avalonia](https://github.com/AvaloniaUI/Avalonia) and [MicroCom](https://github.com/kekekeks/MicroCom) (Linux, macOS) | The AvaloniaUI Project, Nikita Tsukanov | MIT |
+| [SkiaSharp](https://github.com/mono/SkiaSharp) with Skia and HarfBuzz (Linux, macOS) | Microsoft Corporation, Google LLC, HarfBuzz contributors | MIT, BSD-3-Clause and others, see [licenses/SkiaSharp.txt](licenses/SkiaSharp.txt) |
 | [Tmds.DBus.Protocol](https://github.com/tmds/Tmds.DBus) (Linux) | Tom Deseyn | MIT |
 | [Fluent System Icons](https://github.com/microsoft/fluentui-system-icons) (Linux, macOS) | Microsoft Corporation | MIT, see [licenses/FluentSystemIcons.txt](licenses/FluentSystemIcons.txt) |
 

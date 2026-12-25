@@ -129,7 +129,7 @@ public partial class App : Application
         if (window.WindowState == WindowState.Minimized)
             window.WindowState = WindowState.Normal;
         window.Activate();
-        window.Add(files);
+        window.Add(files, isMore: true);
     }
 
     /// <summary>Opens the windows again after the language or the size changed.</summary>
@@ -146,7 +146,7 @@ public partial class App : Application
 
     private async Task AfterStartAsync()
     {
-        await Task.Run(() => Unfinished.CleanUp(AppPaths.Data));
+        await Task.Run(() => { Unfinished.CleanUp(AppPaths.Data); FileMenu.RefreshIfMoved(); });
         await WhatsNewWindow.ShowIfDueAsync(Version, _isNewHere);
         if (Preferences.Current.CheckForUpdates)
         {

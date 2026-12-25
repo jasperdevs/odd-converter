@@ -109,6 +109,13 @@ public sealed class FileTests(Samples samples)
     }
 
     [Fact]
+    public void Text_too_long_for_Excel_is_not_cut_in_silence()
+    {
+        File.WriteAllText(samples["long.csv"], "a,b\n1," + new string('x', 40_000) + "\n");
+        Assert.Contains("cut", samples.Convert("long.csv", Formats.Xlsx).Message!.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Data_stays_the_same_through_every_format()
     {
         File.Copy(samples.Convert("settings.json", Formats.Yaml).Files[0], samples["again.yaml"]);

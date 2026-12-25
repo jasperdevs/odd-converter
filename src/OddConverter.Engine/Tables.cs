@@ -37,7 +37,8 @@ internal static partial class Tables
         if (sheets.Count == 0)
             throw new ConversionException("The table is empty.");
         if (target == Formats.Xlsx)
-            return ([Images.Save(ExcelWriter.Write(sheets), folder, name, target, datesOf)], null);
+            return ([Images.Save(ExcelWriter.Write(sheets), folder, name, target, datesOf)],
+                sheets.Any(sheet => sheet.Rows.Any(row => row.Any(cell => cell is string text && text.Length > ExcelWriter.MostLetters))) ? new("Excel can't hold very long text in one cell, so some of it was cut.") : null);
         if (sheets.Count == 1)
             return ([Images.Save(ToBytes(sheets[0], target), folder, name, target, datesOf)], null);
 
@@ -284,7 +285,7 @@ internal static partial class Tables
         }
 
         if (columns.Count > 16_384)
-            throw new ConversionException("The table is too large for Excel.");
+            throw new ConversionException("This would become a table with too many columns.");
         return new Sheet(name, [[.. columns], .. rows.Select(row => Enumerable.Range(0, columns.Count).Select(i => row.GetValueOrDefault(i)).ToArray())]);
 
         int Column(string title)
@@ -505,6 +506,9 @@ internal static partial class Tables
 /// <summary>Writes an Excel file: a zip with one small XML file for each sheet.</summary>
 internal static class ExcelWriter
 {
+    /// <summary>Excel can't hold more in one cell.</summary>
+    public const int MostLetters = 32_767;
+
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private const string Relations = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
@@ -560,8 +564,7 @@ internal static class ExcelWriter
                         break;
                     case var other:
                         string text = Tables.Written(other);
-                        // Excel can't hold more letters in one cell than this.
-                        writer.Write($"<c r=\"{place}\"{bold} t=\"inlineStr\"><is><t xml:space=\"preserve\">{Safe(text.Length > 32_767 ? text[..32_767] : text)}</t></is></c>");
+                        writer.Write($"<c r=\"{place}\"{bold} t=\"inlineStr\"><is><t xml:space=\"preserve\">{Safe(text.Length > MostLetters ? text[..MostLetters] : text)}</t></is></c>");
                         break;
                 }
             }

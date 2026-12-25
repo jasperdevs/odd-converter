@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Automation;
@@ -30,6 +31,8 @@ internal sealed partial class MainWindow : Window
     private readonly Border _dropping = new() { BorderThickness = new Thickness(2), Margin = new Thickness(8), IsHitTestVisible = false, Visibility = Visibility.Collapsed };
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private readonly List<(string Path, Message Reason)> _leftOut = [];
+    private bool _showsAllLeftOut, _isStopped, _removesLocation = Preferences.Current.RemoveLocation;
+    private Task _work = Task.CompletedTask;
     private readonly Queue<string> _found = [];
     private readonly CancellationTokenSource _closing = new();
 
@@ -70,9 +73,11 @@ internal sealed partial class MainWindow : Window
         PreviewKeyDown += KeyPressed;
         _refresh.Tick += (_, _) => ShowProgress();
         Preferences.Changed += PreferencesChanged;
+        Theme.Changed += LookChanged;
         Closed += (_, _) =>
         {
             Preferences.Changed -= PreferencesChanged;
+            Theme.Changed -= LookChanged;
             _refresh.Stop();
             _closing.Cancel();
         };
@@ -97,8 +102,23 @@ internal sealed partial class MainWindow : Window
 
     private void PreferencesChanged()
     {
-        if (!IsRunning)
-            ShowBottom();
+        if (IsRunning)
+            return;
+        if (_removesLocation != Preferences.Current.RemoveLocation)
+        {
+            _removesLocation = Preferences.Current.RemoveLocation;
+            foreach (var group in _groups)
+                group.Rebuild();
+        }
+
+        ShowBottom();
+    }
+
+    /// <summary>The logo is another picture on dark than on light.</summary>
+    private void LookChanged()
+    {
+        if (_groups.Count == 0)
+            Show(null);
     }
 
     // What the window shows
@@ -184,14 +204,22 @@ internal sealed partial class MainWindow : Window
     /// <summary>Files that can't be converted, and why. A few by name, many as a number.</summary>
     private Border LeftOut()
     {
-        string text = _leftOut.Count == 1
-            ? $"{Path.GetFileName(_leftOut[0].Path)}: {Parts.T(_leftOut[0].Reason)}"
-            : Parts.T("{0} files were left out. OddConverter can't convert them.", _leftOut.Count);
-        var words = Parts.Words(text);
-        words.Margin = new Thickness(12, 4, 12, 4);
-        words.ToolTip = string.Join('\n', _leftOut.Take(20).Select(left => $"{Path.GetFileName(left.Path)}: {Parts.T(left.Reason)}")) + (_leftOut.Count > 20 ? "\n…" : "");
-        AutomationProperties.SetLiveSetting(words, AutomationLiveSetting.Polite);
-        var close = Parts.IconButton('\uE711', "Close", () => { _leftOut.Clear(); Show(null); });
+        const int atFirst = 3;
+        var words = new StackPanel { Margin = new Thickness(12, 4, 12, 4) };
+        if (_leftOut.Count > 1)
+            words.Children.Add(Parts.Words(Parts.T("{0} files were left out.", _leftOut.Count)));
+        foreach (var (path, reason) in _leftOut.Take(_showsAllLeftOut ? 500 : atFirst))
+            words.Children.Add(Parts.Words($"{Path.GetFileName(path)}: {Parts.T(reason)}", quiet: _leftOut.Count > 1));
+        if (_leftOut.Count > atFirst && !_showsAllLeftOut)
+        {
+            var rest = WindowParts.Answer(Parts.T("Show more ({0})", (_leftOut.Count - atFirst).ToString("N0", CultureInfo.CurrentCulture)), () => { _showsAllLeftOut = true; Show(null); });
+            rest.Margin = new Thickness(0, 8, 0, 4);
+            rest.HorizontalAlignment = HorizontalAlignment.Left;
+            words.Children.Add(rest);
+        }
+
+        Parts.Announce((TextBlock)words.Children[0]);
+        var close = Parts.IconButton('\uE711', "Close", () => { ForgetLeftOut(); Show(null); });
         var icon = Parts.Glyph('\uE7BA', brush: "SystemFillColorCautionBrush");
         DockPanel.SetDock(icon, Dock.Left);
         DockPanel.SetDock(close, Dock.Right);
@@ -200,13 +228,21 @@ internal sealed partial class MainWindow : Window
         return card;
     }
 
+    private void ForgetLeftOut()
+    {
+        _leftOut.Clear();
+        _showsAllLeftOut = false;
+    }
+
     private void ShowBottom()
     {
         _progress = null;
         _status = null;
         _convert = null;
-        _bottom.Content = IsRunning ? RunningBottom() : _groups.Count == 0 ? EmptyBottom() : _wasConverted && !Items.Any(item => item.State == State.Waiting) ? DoneBottom() : ReadyBottom();
+        _bottom.Content = IsRunning ? RunningBottom() : _groups.Count == 0 ? EmptyBottom() : IsAllDone ? DoneBottom() : ReadyBottom();
     }
+
+    private bool IsAllDone => _wasConverted && !Items.Any(item => item.State == State.Waiting);
 
     private static Button SettingsButton(Action open) => Parts.IconButton('\uE713', "Settings", open);
 
@@ -254,7 +290,7 @@ internal sealed partial class MainWindow : Window
         _status.Margin = new Thickness(0, 6, 0, 0);
         _progress = new ProgressBar { Height = 4, Maximum = 1 };
         AutomationProperties.SetName(_progress, Parts.T("Progress"));
-        var cancel = WindowParts.Answer("Cancel", () => { _running?.Cancel(); }, cancels: true);
+        var cancel = WindowParts.Answer("Cancel", () => { _running?.Cancel(); });
         cancel.Margin = new Thickness(16, 0, 0, 0);
         return Bottom(new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { _progress, _status } }, cancel);
     }
@@ -262,7 +298,7 @@ internal sealed partial class MainWindow : Window
     private Border DoneBottom()
     {
         _status = Parts.Words(Summary());
-        AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite);
+        Parts.Announce(_status);
         _status.Margin = new Thickness(0, 0, 16, 0);
         var answers = new List<UIElement>();
         bool anyFailed = Items.Any(item => item.State is State.Failed or State.Stopped);
@@ -297,8 +333,11 @@ internal sealed partial class MainWindow : Window
 
     // Adding files
 
-    public void Add(IEnumerable<string> paths)
+    /// <param name="isMore">They belong to what was added just before, like the files of the right-click menu, which come one by one.</param>
+    public void Add(IEnumerable<string> paths, bool isMore = false)
     {
+        if (!isMore && !_isAdding)
+            ForgetLeftOut();
         foreach (var path in paths)
             _found.Enqueue(path);
         if (!_isAdding && _found.Count > 0)
@@ -310,7 +349,6 @@ internal sealed partial class MainWindow : Window
         _isAdding = true;
         ShowBottomUnlessRunning();
         FileGroup? added = null;
-        _leftOut.Clear();
         try
         {
             while (_found.Count > 0)
@@ -372,7 +410,7 @@ internal sealed partial class MainWindow : Window
 
     private void GroupChanged()
     {
-        if (_convert is null)
+        if (_convert is null || IsAllDone)
             ShowBottomUnlessRunning();
         else
             _convert.IsEnabled = !_isAdding && _groups.TrueForAll(group => group.IsReady);
@@ -463,12 +501,12 @@ internal sealed partial class MainWindow : Window
                 item.Job = new Job(item.Source, group.Target, options);
                 _batch.Add(item);
             }
-
-            group.Lock(true);
         }
 
         if (_batch.Count == 0)
             return;
+        foreach (var group in _groups)
+            group.Lock(true);
         using var running = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
         _running = running;
         _gettingFfmpeg = null;
@@ -480,7 +518,7 @@ internal sealed partial class MainWindow : Window
             var jobs = _batch.Select(item => item.Job!).ToList();
             try
             {
-                await Task.Run(() => Conversion.RunAsync(jobs, null, done => _gettingFfmpeg = done, running.Token));
+                await (_work = Task.Run(() => Conversion.RunAsync(jobs, null, done => _gettingFfmpeg = done, running.Token)));
             }
             catch (Exception ex)
             {
@@ -545,7 +583,7 @@ internal sealed partial class MainWindow : Window
     private void StartOver()
     {
         _groups.Clear();
-        _leftOut.Clear();
+        ForgetLeftOut();
         Show(null);
     }
 
@@ -557,9 +595,32 @@ internal sealed partial class MainWindow : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
-        if (IsRunning && !ThemedConfirmDialog.Confirm(this, "Stop converting?", "Files that are done stay. The others are not converted.", "Stop", "Keep going"))
+        if (IsRunning && !_isStopped)
+        {
             e.Cancel = true;
+            Dispatcher.BeginInvoke(async () =>
+            {
+                if (await StopAsync(this))
+                    Close();
+            });
+        }
+
         base.OnClosing(e);
+    }
+
+    /// <summary>Asks whether to stop when something is being converted, and then waits until nothing half finished is left.</summary>
+    /// <returns>Whether OddConverter may end now.</returns>
+    public async Task<bool> StopAsync(Window asking)
+    {
+        if (IsRunning && !_isStopped)
+        {
+            if (!ThemedConfirmDialog.Confirm(asking, "Stop converting?", "Files that are done stay. The others are not converted.", "Stop", "Keep going"))
+                return false;
+            _running?.Cancel();
+            await Task.WhenAny(_work, Task.Delay(TimeSpan.FromSeconds(10)));
+        }
+
+        return _isStopped = true;
     }
 
     /// <summary>How far it is, in the button of the taskbar.</summary>

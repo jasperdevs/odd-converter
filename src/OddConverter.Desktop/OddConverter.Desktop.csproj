@@ -46,6 +46,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Assets\oddconverter.png" LogicalName="oddconverter.png" />
     <EmbeddedResource Include="$(Own)Assets\*.png;$(Own)Assets\*.ico" LogicalName="Assets/%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(SharedDesktop)Localization\*.json" LogicalName="Localization/%(Filename)%(Extension)" />
     <Content Include="$(Own)Localization\*.json" Link="Localization\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

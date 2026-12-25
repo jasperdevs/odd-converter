@@ -2,6 +2,8 @@ import { useEffect, useState, type MouseEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { DownloadIcon } from "../components/Icons";
 import Logo from "../components/Logo";
+import { useReleases } from "../hooks/useReleases";
+import { t } from "../i18n";
 import { dateText, nextTo, posts, textOf, type Text } from "../data/blog";
 import { PostCard } from "./Blog";
 import NotFound from "./NotFound";
@@ -11,6 +13,7 @@ export default function Post() {
   const post = posts.find((item) => item.slug === slug);
   const [text, setText] = useState<Text & { slug: string }>();
   const navigate = useNavigate();
+  const soon = useReleases()?.length === 0;
 
   useEffect(() => {
     if (!post) return;
@@ -49,7 +52,7 @@ export default function Post() {
           <h2>OddConverter is free and open source</h2>
           <p>Pictures, videos, sound, PDFs, and tables, converted on your own computer. For Windows, Mac, and Linux.</p>
         </div>
-        <Link to="/downloads/" className="button primary"><DownloadIcon />Download</Link>
+        <Link to="/downloads/" className="button primary">{soon ? t("home.soon") : <><DownloadIcon />Download</>}</Link>
       </aside>
       <section className="post-next">
         <h2>Read next</h2>

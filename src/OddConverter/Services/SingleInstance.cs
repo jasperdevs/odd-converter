@@ -9,7 +9,7 @@ namespace OddConverter.Services;
 /// One window for everything. The right-click menu starts OddConverter once for every chosen file, and all but the first
 /// hand theirs over and end.
 /// </summary>
-internal static class SingleInstance
+internal static partial class SingleInstance
 {
     private static FileStream? _held;
 
@@ -38,6 +38,7 @@ internal static class SingleInstance
     /// <summary>Gives the files to the OddConverter that is open, which comes to the front.</summary>
     public static bool HandOver(IEnumerable<string> files)
     {
+        LetComeToFront();
         // The first one may still be starting.
         for (int attempt = 0; attempt < 3; attempt++)
         {
@@ -58,6 +59,9 @@ internal static class SingleInstance
 
         return false;
     }
+
+    /// <summary>Windows only lets the program come to the front that someone just started, so that one has to pass it on.</summary>
+    static partial void LetComeToFront();
 
     /// <param name="received">Called on another thread.</param>
     public static void Listen(Action<string[]> received) => _ = Task.Run(async () =>

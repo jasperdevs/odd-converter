@@ -8,7 +8,7 @@ const animated = (id: string, ms: number): Feature => ({ id, ms });
 export const featureGroups: { name: Key; features: Feature[] }[] = [
   { name: "g.what", features: [animated("pictures", 7860), animated("video", 7313), animated("sound", 7860), animated("pdf", 7160), animated("tables", 6260), animated("animations", 7860)] },
   { name: "g.how", features: [animated("fit", 9613), animated("copy", 5553), animated("folders", 6803), animated("reasons", 4553), animated("location", 3853)] },
-  { name: "g.where", features: [animated("menu", 4367), animated("commands", 5660), { id: "look", ms: 0 }] },
+  { name: "g.where", features: [animated("menu", 5367), animated("commands", 5660), { id: "look", ms: 0 }] },
 ];
 
 /** All of them, by name. */

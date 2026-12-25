@@ -75,6 +75,14 @@ public class SiteFilms
             Convert(window);
             Shot("done");
         });
+        Film("menu", () => // what follows after the menu, which films.py draws
+        {
+            var window = Main();
+            Add(window, "IMG_2041.heic", "IMG_2042.heic", "IMG_2043.heic");
+            Shot("files", Button(window, "Convert"));
+            Convert(window);
+            Shot("done");
+        });
         Film("fit", () =>
         {
             var window = Main();

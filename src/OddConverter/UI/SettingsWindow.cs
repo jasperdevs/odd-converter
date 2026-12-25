@@ -104,6 +104,15 @@ internal sealed class SettingsWindow : Window
     /// <summary>The list has to close first, before the window it is in goes away.</summary>
     private void Later(Action change) => Dispatcher.BeginInvoke(change, DispatcherPriority.Background);
 
+    /// <summary>Ends OddConverter at once, so what is being converted comes first.</summary>
+    private async Task RestartAsync()
+    {
+        foreach (var window in Application.Current.Windows.OfType<MainWindow>().ToList())
+            if (!await window.StopAsync(this))
+                return;
+        Updates.Restart();
+    }
+
     private void ShowUpdate()
     {
         _update.Children.Clear();
@@ -123,7 +132,7 @@ internal sealed class SettingsWindow : Window
 
         Button button = Updates.Ready is null
             ? WindowParts.Answer("Check for updates", () => _ = Updates.CheckAsync())
-            : WindowParts.Answer("Restart to update", Updates.Restart, does: true);
+            : WindowParts.Answer("Restart to update", () => _ = RestartAsync(), does: true);
         button.IsEnabled = !Updates.IsWorking;
         _update.Children.Add(button);
     }

@@ -29,6 +29,23 @@ internal static partial class FileMenu
         }
     }
 
+    /// <summary>OddConverter was moved, or is an AppImage with another name now, so the menu would start nothing.</summary>
+    public static void RefreshIfMoved()
+    {
+        try
+        {
+            if (PointsNowhere)
+                TrySet(true);
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            Log.Warning("file-menu", ex.Message);
+        }
+    }
+
+    /// <summary>Whether the menu is there, but the program it starts is not.</summary>
+    private static partial bool PointsNowhere { get; }
+
     /// <summary>What it says about itself in the settings.</summary>
     public static partial string Note { get; }
 

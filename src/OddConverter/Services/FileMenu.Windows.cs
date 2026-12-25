@@ -25,6 +25,15 @@ internal static partial class FileMenu
         }
     }
 
+    private static partial bool PointsNowhere
+    {
+        get
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(Places.First() + @"\command");
+            return key?.GetValue(null) is string command && command.Split('"') is ["", var program, ..] && !System.IO.File.Exists(program);
+        }
+    }
+
     private static partial void Add()
     {
         string text = OddSnap.Services.LocalizationService.Translate(Text);

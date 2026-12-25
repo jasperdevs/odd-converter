@@ -79,6 +79,8 @@ internal sealed class FileGroup
     /// <summary>The last file was taken out.</summary>
     public event Action<FileGroup>? Emptied;
 
+    internal bool IsLocked => _isLocked;
+
     /// <summary>What belongs together in the window: files that can become the same.</summary>
     public static string KeyOf(Source source) => source switch
     {
@@ -150,6 +152,7 @@ internal sealed class FileGroup
 
     private void ShowChoices()
     {
+        _wrong.Clear(); // the fields are made anew, or are gone
         _title.Text = $"{Parts.T(Title)} ({Items.Count.ToString("N0", CultureInfo.CurrentCulture)})";
         _choices.Children.Clear();
         var target = Parts.Choice("Convert to", Targets().Select(format => (IsAllOf(format) ? Parts.T("Smaller {0}", format.Name) : format.Name, format, (string?)null)), Target, format =>
@@ -175,9 +178,8 @@ internal sealed class FileGroup
 
         if (_preset is { AsksSize: true })
         {
-            var size = Field("Largest size", _size, "10 MB", 80, text => _size = text);
+            var size = Field("Largest size", _size, "10 MB", 80, text => (_size = text, IsRight: ByteSize.Parse(text) is not null).IsRight, Parts.T("For example 10 MB or 500 KB."));
             size.Margin = new Thickness(8, 0, 0, 0);
-            size.ToolTip = Parts.T("For example 10 MB or 500 KB.");
             _choices.Children.Add(size);
         }
 
@@ -314,11 +316,20 @@ internal sealed class FileGroup
         AgainQuietly();
     }
 
-    private Wpf.Ui.Controls.TextBox Field(string name, string text, string hint, double width, Action<string> changed)
+    private Wpf.Ui.Controls.TextBox Field(string name, string text, string hint, double width, Func<string, bool> changed, string help)
     {
         var box = new Wpf.Ui.Controls.TextBox { Text = text, PlaceholderText = hint, Width = width, Height = Sizes.ControlHeight, Padding = new Thickness(10, 4, 10, 4), ClearButtonEnabled = false, MaxLength = 12, FontSize = Sizes.Text, VerticalContentAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(box, Parts.T(name));
-        box.TextChanged += (_, _) => Set(() => changed(box.Text));
+        AutomationProperties.SetHelpText(box, help);
+        box.ToolTip = help;
+        box.TextChanged += (_, _) => Set(() =>
+        {
+            // Until it makes sense, nothing can be converted, so it has to be easy to see where that comes from.
+            if (changed(box.Text))
+                box.ClearValue(System.Windows.Controls.Control.ForegroundProperty);
+            else
+                box.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "SystemFillColorCriticalBrush");
+        });
         return box;
     }
 
@@ -326,7 +337,6 @@ internal sealed class FileGroup
 
     private Wpf.Ui.Controls.TextBox Number(string name, int? value, string hint, int least, int most, Action<int?> changed)
     {
-        _wrong.Remove(name);
         return Field(name, value?.ToString(CultureInfo.CurrentCulture) ?? "", Parts.T(hint), 136, text =>
         {
             int? number = int.TryParse(text, NumberStyles.None, CultureInfo.CurrentCulture, out int typed) && typed >= least && typed <= most ? typed : null;
@@ -335,7 +345,8 @@ internal sealed class FileGroup
             else
                 _wrong.Remove(name);
             changed(number);
-        });
+            return !_wrong.Contains(name);
+        }, Parts.T("A number from {0} to {1}.", least.ToString("N0", CultureInfo.CurrentCulture), most.ToString("N0", CultureInfo.CurrentCulture)));
     }
 
     /// <summary>Whether everything that was typed makes sense.</summary>

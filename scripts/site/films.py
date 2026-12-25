@@ -259,10 +259,11 @@ def menu():
             film.move(film.place(610, 298), 0.6)
         film.click()
     film.hold(0.2)
-    file = next(p for p in (FOLDER / f"pictures-files.png",) if p.exists())
-    film.window(Image.open(file).convert("RGB"), 0.72)
+    film.window(Image.open(FOLDER / "menu-files.png").convert("RGB"), 0.72)
     film.still = len(film.frames) - 5
-    film.hold(1.8)
+    film.hold(1.2)
+    film.window(Image.open(FOLDER / "menu-done.png").convert("RGB"), 0.72)
+    film.hold(1.6)
     film.save()
 
 

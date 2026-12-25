@@ -32,6 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -54,3 +55,5 @@ jobs:
           { echo "## What's new"; echo; cat docs/CHANGELOG.md; } > body.md
           (cd files && sha256sum App-* ) > SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" files/App-* files/*.nupkg files/releases.*.json SHA256SUMS.txt --title "OddConverter ${GITHUB_REF_NAME#v}" --notes-file body.md --verify-tag
+          # GitHub starts nothing by itself for a release that a workflow made.
+          gh workflow run pages.yml --ref main

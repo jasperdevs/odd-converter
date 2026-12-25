@@ -13,12 +13,18 @@ internal static partial class FileMenu
 
     private static string Workflow => Path.Combine(Home, "Library", "Services", "Convert with OddConverter.workflow");
 
+    private static string WorkflowSteps => Path.Combine(Workflow, "Contents", "document.wflow");
+
     // Nautilus has its scripts, KDE its service menus, and the other file managers show programs under "Open with".
     private static string NautilusScript => Path.Combine(Data, "nautilus", "scripts", "Convert with OddConverter");
     private static string KdeMenu => Path.Combine(Data, "kio", "servicemenus", "oddconverter.desktop");
+    private static string Picture => Path.Combine(Data, "icons", "hicolor", "256x256", "apps", "oddconverter.png");
     private static string Entry => Path.Combine(Data, "applications", "oddconverter-files.desktop");
 
     public static partial bool IsOn => OperatingSystem.IsMacOS() ? Directory.Exists(Workflow) : File.Exists(KdeMenu);
+
+    private static partial bool PointsNowhere =>
+        IsOn && !File.ReadAllText(OperatingSystem.IsMacOS() ? WorkflowSteps : NautilusScript).Contains(OperatingSystem.IsMacOS() ? SecurityElement.Escape(ForShell(Program))! : ForShell(Program), StringComparison.Ordinal);
 
     private static partial void Add()
     {
@@ -37,7 +43,7 @@ internal static partial class FileMenu
             return;
         }
 
-        foreach (var file in (string[])[NautilusScript, KdeMenu, Entry])
+        foreach (var file in (string[])[NautilusScript, KdeMenu, Entry, Picture])
             File.Delete(file);
     }
 
@@ -53,6 +59,14 @@ internal static partial class FileMenu
     {
         string text = OddSnap.Services.LocalizationService.Translate(Text), types = string.Join(';', MimeTypes) + ";inode/directory;";
         Write(NautilusScript, $"#!/bin/sh\nexec {ForShell(Program)} \"$@\"\n", runs: true);
+        // An AppImage brings its icon along, but nobody puts it where the menus look for it.
+        using (var picture = typeof(FileMenu).Assembly.GetManifestResourceStream("oddconverter.png")!)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Picture)!);
+            using var copy = File.Create(Picture);
+            picture.CopyTo(copy);
+        }
+
         // Plasma only takes such a menu from a file that may be run.
         Write(KdeMenu, $"[Desktop Entry]\nType=Service\nMimeType={types}\nActions=convert;\nX-KDE-Priority=TopLevel\n\n[Desktop Action convert]\nName={text}\nIcon=oddconverter\nExec={ForDesktop(Program)} %F\n", runs: true);
         Write(Entry, $"[Desktop Entry]\nType=Application\nName=OddConverter\nIcon=oddconverter\nExec={ForDesktop(Program)} %F\nMimeType={types}\nNoDisplay=true\n", runs: false);
@@ -74,7 +88,7 @@ internal static partial class FileMenu
             </dict></plist>
             """, runs: false);
         // One step: a shell script that gets the files as its arguments.
-        Write(Path.Combine(contents, "document.wflow"), $"""
+        Write(WorkflowSteps, $"""
             <?xml version="1.0" encoding="UTF-8"?>
             <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
             <plist version="1.0"><dict>

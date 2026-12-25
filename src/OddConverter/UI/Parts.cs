@@ -51,6 +51,15 @@ internal static class Parts
         return words;
     }
 
+    /// <summary>A screen reader says this text once it is shown.</summary>
+    public static void Announce(TextBlock text)
+    {
+        AutomationProperties.SetLiveSetting(text, AutomationLiveSetting.Polite);
+#if WINDOWS
+        text.Loaded += (_, _) => System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(text)?.RaiseAutomationEvent(System.Windows.Automation.Peers.AutomationEvents.LiveRegionChanged);
+#endif
+    }
+
     /// <summary>A button with an icon, and its name in the tip or beside it.</summary>
     public static Button IconButton(char icon, string name, Action clicked, bool showText = false, bool quiet = true)
     {
