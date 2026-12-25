@@ -65,11 +65,11 @@ public class ServiceTests
         Assert.True(received.TryTake(out var first, TimeSpan.FromSeconds(20)));
         Assert.Equal(files, first);
         // Many at once, as from the right-click menu.
-        Parallel.For(0, 12, i => Assert.True(SingleInstance.HandOver([$"{i}.png"])));
+        Parallel.For(0, 40, i => Assert.True(SingleInstance.HandOver([$"{i}.png"])));
         var rest = new List<string>();
-        while (rest.Count < 12 && received.TryTake(out var more, TimeSpan.FromSeconds(20)))
+        while (rest.Count < 40 && received.TryTake(out var more, TimeSpan.FromSeconds(20)))
             rest.AddRange(more);
-        Assert.Equal(12, rest.Distinct().Count());
+        Assert.Equal(40, rest.Distinct().Count());
     });
 
     [Fact]

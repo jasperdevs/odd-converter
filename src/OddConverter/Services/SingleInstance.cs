@@ -66,20 +66,41 @@ internal static partial class SingleInstance
     /// <param name="received">Called on another thread.</param>
     public static void Listen(Action<string[]> received) => _ = Task.Run(async () =>
     {
+        NamedPipeServerStream? pipe = null;
         while (true)
         {
             try
             {
-                await using var pipe = new NamedPipeServerStream(Name, PipeDirection.In, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                pipe ??= Open();
                 await pipe.WaitForConnectionAsync().ConfigureAwait(false);
-                using var reader = new StreamReader(pipe, new UTF8Encoding(false));
-                received((await reader.ReadToEndAsync().ConfigureAwait(false)).Split('\0', StringSplitOptions.RemoveEmptyEntries));
+                // On Linux and macOS everyone who waits is lost when the last pipe closes, so the next one opens first.
+                var connected = pipe;
+                pipe = null;
+                try { pipe = Open(); }
+                finally { _ = ReceiveAsync(connected, received); }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 Log.Warning("instance.listen", ex.Message);
+                pipe?.Dispose();
+                pipe = null;
                 await Task.Delay(250).ConfigureAwait(false);
             }
         }
     });
+
+    private static NamedPipeServerStream Open() => new(Name, PipeDirection.In, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+
+    private static async Task ReceiveAsync(NamedPipeServerStream pipe, Action<string[]> received)
+    {
+        try
+        {
+            using var reader = new StreamReader(pipe, new UTF8Encoding(false));
+            received((await reader.ReadToEndAsync().ConfigureAwait(false)).Split('\0', StringSplitOptions.RemoveEmptyEntries));
+        }
+        catch (IOException ex)
+        {
+            Log.Warning("instance.receive", ex.Message);
+        }
+    }
 }
