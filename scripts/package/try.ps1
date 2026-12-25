@@ -14,7 +14,7 @@ if (-not $env:CI) { throw 'This installs OddConverter. It is only for Actions.' 
 $data = Join-Path $env:APPDATA 'OddConverter'
 $app = Join-Path $env:LOCALAPPDATA 'JasperDevs.OddConverter'
 $program = Join-Path $app 'current\OddConverter.exe'
-$cli = Join-Path $app 'current\oddconvert.exe'
+$cli = Join-Path $app 'current\cli\oddconverter.exe'
 $work = Join-Path $env:RUNNER_TEMP 'try files'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 New-Item -ItemType Directory -Force $Pictures, $work | Out-Null
@@ -73,6 +73,30 @@ Check 'converts videos to a size' ((Get-Item (Join-Path $work 'video.mp4')).Leng
 & $cli (Join-Path $work 'nothing.png')
 Check 'says no with an exit code' ($LASTEXITCODE -ne 0)
 
+# The installer made the command. A new terminal gets its PATH from here.
+$env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+Check 'every new terminal knows oddconverter' ((Get-Command oddconverter -ErrorAction Ignore).Source -eq $cli)
+Push-Location $work
+oddconverter *.png --to jpg
+Check 'takes wildcards' (Test-Path picture.jpg)
+cmd /c 'oddconverter - --to jpg < picture.png > piped.jpg'
+Check 'reads and writes pipes' ((Get-FileHash piped.jpg).Hash -eq (Get-FileHash picture.jpg).Hash)
+Check 'answers in JSON' ((oddconverter picture.png --to bmp --json | ConvertFrom-Json).converted -eq 1)
+oddconverter settings remove-location on
+Check 'knows settings' ((oddconverter settings remove-location) -eq 'on')
+oddconverter settings remove-location off
+Check 'says where help is' ((oddconverter about) -match 'discord.gg')
+Check 'has completions' ((oddconverter completions powershell) -match 'remove-location')
+Check 'knows that it is in the terminal' ((oddconverter settings terminal) -eq 'on')
+oddconverter settings terminal off
+Check 'can be taken out of PATH' ([Environment]::GetEnvironmentVariable('Path', 'User') -notlike '*OddConverter*')
+oddconverter settings terminal on
+oddconverter open picture.png
+Save-Look '1-from-terminal' 8
+Check 'opens the window from a terminal' (Test-Running)
+Stop-App
+Pop-Location
+
 # The app.
 foreach ($n in 1..4) {
     $time = Measure-Command { $run = Start-Process $program -ArgumentList '--quit-when-shown' -Wait -PassThru }
@@ -95,7 +119,8 @@ Stop-App
 Remove-Item (Join-Path $work 'many *.png')
 
 # The right-click menu, asked for as Explorer does.
-Start-Process $program -ArgumentList '--file-menu on' -Wait
+oddconverter settings file-menu on
+Check 'the menu is on' ((oddconverter settings file-menu) -eq 'on')
 $item = (New-Object -ComObject Shell.Application).NameSpace($work).ParseName('picture.png')
 $verb = $item.Verbs() | Where-Object { $_.Name.Replace('&', '') -eq 'Convert with OddConverter' }
 Check 'is in the right-click menu' ($null -ne $verb)
@@ -108,6 +133,7 @@ Stop-App
 $server = Start-Process python -ArgumentList '-m http.server 8765 --bind 127.0.0.1' -WorkingDirectory (Resolve-Path $Updates) -WindowStyle Hidden -PassThru
 Start-Sleep 2
 $env:ODDCONVERTER_UPDATES = 'http://127.0.0.1:8765'
+Check 'finds the update from a terminal' ((oddconverter update --dry-run) -match '99.0.0')
 $run = Start-Process $program -ArgumentList '--quit-when-updated' -Wait -PassThru
 Check 'downloads the update' ($run.ExitCode -eq 0)
 for ($i = 0; $i -lt 60 -and (Get-Process Update -ErrorAction Ignore); $i++) { Start-Sleep 1 }
@@ -127,10 +153,10 @@ $run = Start-Process (Join-Path $portable 'OddConverter.exe') -PassThru
 for ($i = 0; $i -lt 60 -and -not (Test-Path (Join-Path $portable 'OddConverter Data\settings.json')); $i++) { Start-Sleep 1 }
 Check 'the portable version keeps its settings beside it' (Test-Path (Join-Path $portable 'OddConverter Data'))
 Stop-App
-Start-Process (Join-Path $portable 'current\OddConverter.exe') -ArgumentList '--quit-when-updated' -Wait
+& (Join-Path $portable 'current\cli\oddconverter.exe') update
 for ($i = 0; $i -lt 60 -and (Get-Process Update -ErrorAction Ignore); $i++) { Start-Sleep 1 }
 Start-Sleep 2
-Check 'the portable version updates itself' ((Get-Content (Join-Path $portable 'current\sq.version') -Raw) -like '*99.0.0*')
+Check 'the portable version updates itself, from a terminal' ((Get-Content (Join-Path $portable 'current\sq.version') -Raw) -like '*99.0.0*')
 Stop-Process $server
 Remove-Item Env:ODDCONVERTER_UPDATES
 
@@ -138,6 +164,7 @@ $run = Start-Process (Join-Path $app 'Update.exe') -ArgumentList '--silent', 'un
 Start-Sleep 5
 Check 'is removed' (-not (Test-Path $program))
 Check 'is not in the right-click menu any more' (-not (Test-Path 'HKCU:\Software\Classes\SystemFileAssociations\.png\shell\OddConverter'))
+Check 'is not in PATH any more' ([Environment]::GetEnvironmentVariable('Path', 'User') -notlike '*OddConverter*')
 Check 'keeps no FFmpeg' (-not (Test-Path (Join-Path $data 'parts')))
 Check 'keeps the files' (Test-Path (Join-Path $work 'video.mp4'))
 

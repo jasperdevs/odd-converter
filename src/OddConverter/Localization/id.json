@@ -203,5 +203,10 @@
   "Help": "Bantuan",
   "Links": "Tautan",
   "Support": "Dukungan",
-  "OddConverter Settings": "Pengaturan OddConverter"
+  "OddConverter Settings": "Pengaturan OddConverter",
+  "Copy as command": "Salin sebagai perintah",
+  "Command line": "Baris perintah",
+  "Use OddConverter in a terminal": "Gunakan OddConverter di terminal",
+  "Every new terminal knows the command oddconverter then.": "Setelah itu setiap terminal baru mengenal perintah oddconverter.",
+  "Copied": "Disalin"
 }

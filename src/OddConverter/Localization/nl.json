@@ -203,5 +203,10 @@
   "Help": "Help",
   "Links": "Links",
   "Support": "Ondersteuning",
-  "OddConverter Settings": "OddConverter-instellingen"
+  "OddConverter Settings": "OddConverter-instellingen",
+  "Copy as command": "Als opdracht kopiëren",
+  "Command line": "Opdrachtregel",
+  "Use OddConverter in a terminal": "OddConverter in een terminal gebruiken",
+  "Every new terminal knows the command oddconverter then.": "Elke nieuwe terminal kent dan de opdracht oddconverter.",
+  "Copied": "Gekopieerd"
 }

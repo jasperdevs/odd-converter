@@ -38,9 +38,9 @@ jobs:
           magick=$(ls "/c/Program Files"/ImageMagick*/magick.exe | head -1)
           "$magick" -version | head -1; HandBrakeCLI --version 2> /dev/null | tail -1; ffmpeg -version | head -1
           powershell -Command "(Get-CimInstance Win32_Processor).Name"
-          exe=$(ls ours/oddconvert*.exe | head -1)
-          "$exe" ours/../assets/oddconverter-square.png --to webp --out warm > /dev/null
-          ffmpeg -v error -f lavfi -i sine -t 1 warm/a.wav && "$exe" warm/a.wav --to mp3 --out warm # gets its FFmpeg
+          exe=$(ls ours/cli/oddconverter.exe | head -1)
+          "$exe" ours/../assets/oddconverter-square.png --to webp -o warm > /dev/null
+          ffmpeg -v error -f lavfi -i sine -t 1 warm/a.wav && "$exe" warm/a.wav --to mp3 -o warm # gets its FFmpeg
           python scripts/speed/speed.py speed --ours "$(cygpath -w "$PWD/$exe")" --ffmpeg "$(cygpath -w "$(which ffmpeg)")" --magick "$(cygpath -w "$magick")" \
             --handbrake "$(cygpath -w "$(which HandBrakeCLI)")" --office "C:\Program Files\LibreOffice\program\soffice.com" --runs "${{ inputs.runs }}" --only "${{ inputs.only }}" --json speed.json
       - uses: actions/upload-artifact@v4

@@ -65,7 +65,7 @@ internal static class Texts
 
     public static (string[] Files, Message? Note) Convert(Source source, Options options)
     {
-        string name = Path.GetFileNameWithoutExtension(source.Path);
+        string name = options.NameFor(source);
         var how = new MarkdownPipelineBuilder().UseAdvancedExtensions().UseYamlFrontMatter().Build();
         string body = Markdown.ToHtml(Read(source.Path, out var note), how);
         string page = $$"""

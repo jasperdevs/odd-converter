@@ -28,7 +28,7 @@ internal static class Images
         stop.ThrowIfCancellationRequested();
         if (Conversion.FitsAlready(source, target, options))
             throw new NothingToDoException(NothingToDoException.FitsAlready);
-        string folder = Conversion.FolderOf(source, options), name = Path.GetFileNameWithoutExtension(source.Path);
+        string folder = Conversion.FolderOf(source, options), name = options.NameFor(source);
         if (source.IsAnimated && (target == Formats.Gif || target == Formats.WebP))
             return ([ConvertMoving(source, target, options, stop)], null);
 
@@ -56,7 +56,7 @@ internal static class Images
             progress(0.4 + 0.5 * (i + 1) / pages.Count);
         }
 
-        string kept = all.Keep(name, "", options.KeepDates ? source : null, stop);
+        string kept = all.Keep(source, options, "", stop);
         return ([.. Directory.GetFiles(kept).Order(StringComparer.Ordinal)], new("{0} pages, in a folder.", pages.Count));
     }
 
@@ -100,7 +100,7 @@ internal static class Images
             throw new ConversionException(Problems.Explain(ex), ex);
         }
 
-        return file.Keep(Path.GetFileNameWithoutExtension(source.Path), target.Extension, options.KeepDates ? source : null, stop);
+        return file.Keep(source, options, target.Extension, stop);
     }
 
     /// <summary>Upright, in the right size, and with only the details that should stay.</summary>

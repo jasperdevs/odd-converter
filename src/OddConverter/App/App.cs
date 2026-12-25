@@ -22,22 +22,36 @@ public partial class App : Application
     [STAThread]
     public static int Main(string[] args)
     {
+        // The same program is the command line where there is only one file: in an AppImage, or an app of macOS. That comes
+        // first, because nothing of a window may start, and an update that waits must not come in between.
+        if (args is ["--cli", ..])
+        {
+            if (args is [_, "update", ..])
+                VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
+            return CommandLine.Run(args[1..], AppCommands.RunAsync);
+        }
+
         // Velopack starts the program for a moment while it installs, updates or removes it.
         VelopackApp.Build()
 #if WINDOWS
+            .OnAfterInstallFastCallback(_ => TerminalCommand.TrySet(true))
             .OnBeforeUninstallFastCallback(_ => CleanUp())
             .OnAfterUpdateFastCallback(_ => FileMenu.Refresh())
 #endif
+            .SetAutoApplyOnStartup(args is not ["--command", ..])
             .Run();
         Ffmpeg.Folder = AppPaths.Parts;
 
-        // The same program is the command line where there is only one file: in an AppImage, or an app of macOS.
-        if (args is ["convert", ..])
-            return RunCommandLine(args[1..]);
-
-        // For scripts, and for trying it out.
-        if (args is ["--file-menu", "on" or "off"])
-            return FileMenu.TrySet(args[1] == "on") ? 0 : 1;
+        // cli\oddconverter.exe asks for something that only the app can do.
+        if (args is ["--command", ..])
+        {
+            Preferences.Load();
+            LocalizationService.ApplyCurrentCulture(Preferences.Current.Language); // for the text in the right-click menu
+            var (code, text) = AppCommands.RunAsync(args[1..], CancellationToken.None).GetAwaiter().GetResult();
+            using var output = Console.OpenStandardOutput();
+            output.Write(System.Text.Encoding.UTF8.GetBytes(text));
+            return code;
+        }
 
         string[] files = [.. args.Where(arg => !arg.StartsWith("--", StringComparison.Ordinal)).Select(Path.GetFullPath)];
         if (!SingleInstance.TryBeFirst() && SingleInstance.HandOver(files))
@@ -54,22 +68,11 @@ public partial class App : Application
     private static void CleanUp()
     {
         FileMenu.TrySet(false);
+        TerminalCommand.TrySet(false);
         try { Directory.Delete(AppPaths.Parts, recursive: true); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 #endif
-
-    private static int RunCommandLine(string[] args)
-    {
-        Unfinished.CleanUp(AppPaths.Data);
-        using var stopping = new CancellationTokenSource();
-        Console.CancelKeyPress += (_, press) =>
-        {
-            press.Cancel = !stopping.IsCancellationRequested;
-            stopping.Cancel();
-        };
-        return CommandLine.RunAsync(args, Console.Out, Console.Error, !Console.IsOutputRedirected, stopping.Token).GetAwaiter().GetResult();
-    }
 
     static partial void PrepareSystem();
     partial void WatchSystem();
@@ -94,8 +97,8 @@ public partial class App : Application
         };
         AppDomain.CurrentDomain.UnhandledException += (_, problem) => { if (problem.ExceptionObject is Exception ex) Log.Error("app.end", ex); };
 
-        _isNewHere = !File.Exists(AppPaths.SettingsFile);
         Preferences.Load();
+        _isNewHere = Preferences.Current.LastNewsSeen.Length == 0; // the command line may have saved settings before
         UiScale.Set(Preferences.Current.UiScale);
         Theme.Refresh();
         LocalizationService.ApplyCurrentCulture(Preferences.Current.Language);
@@ -146,7 +149,18 @@ public partial class App : Application
 
     private async Task AfterStartAsync()
     {
-        await Task.Run(() => { Unfinished.CleanUp(AppPaths.Data); FileMenu.RefreshIfMoved(); });
+        await Task.Run(() =>
+        {
+            Unfinished.CleanUp(AppPaths.Data);
+            FileMenu.RefreshIfMoved();
+#if !WINDOWS
+            // Nothing installs OddConverter here, so the first start does what the installer does on Windows.
+            if (_isNewHere && Updates.CanUpdate)
+                TerminalCommand.TrySet(true);
+            else
+                TerminalCommand.RefreshIfMoved();
+#endif
+        });
         await WhatsNewWindow.ShowIfDueAsync(Version, _isNewHere);
         if (Preferences.Current.CheckForUpdates)
         {

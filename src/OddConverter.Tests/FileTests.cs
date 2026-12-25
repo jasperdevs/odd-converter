@@ -114,7 +114,7 @@ public sealed class FileTests(Samples samples)
         string[] expected = OperatingSystem.IsWindows() ? ["empty.jpg", "garbage.png", "locked.jpg"] : ["empty.jpg", "garbage.png"];
         Assert.Equal(expected, left.Keys.Order());
         Assert.Contains("good.jpg", found.Select(source => source.Name));
-        var (code, _, errors) = await Run(folder, "--to", "webp", "--out", samples.Empty());
+        var (code, _, errors) = await CommandLineTests.Run(folder, "--to", "webp", "-o", samples.Empty());
         Assert.Equal(1, code);
         Assert.Contains("empty.jpg: The file is empty.", errors, StringComparison.Ordinal);
     }
@@ -339,36 +339,4 @@ public sealed class FileTests(Samples samples)
     [InlineData("-5")]
     [InlineData("0")]
     public void Refuses_what_is_no_size(string text) => Assert.Null(ByteSize.Parse(text));
-
-    // The command line
-
-    [Fact]
-    public async Task Command_line_converts_and_tells()
-    {
-        string folder = samples.Empty();
-        var good = await Run(samples["photo.jpg"], samples["clear.png"], "--to", "webp", "--out", folder, "--size=50");
-        Assert.Equal((0, ""), (good.Code, good.Errors));
-        Assert.True(File.Exists(Path.Combine(folder, "photo.webp")));
-        Assert.Equal(1, (await Run(samples["photo.jpg"], samples["nothing.jpg"], "--out", folder)).Code);
-        Assert.Equal(2, (await Run(samples["photo.jpg"], "--to", "docx")).Code);
-        Assert.Equal(2, (await Run(samples["photo.jpg"], "--oops")).Code);
-        Assert.Equal(2, (await Run("--quality")).Code);
-        Assert.Equal(2, (await Run(samples["photo.jpg"], "-to", "webp")).Code);
-        Assert.Equal((2, "--out needs a value."), ((await Run(samples["photo.jpg"], "--out=")) is var empty ? empty.Code : 0, empty.Errors.Trim()));
-        Assert.Equal(1, (await Run("", samples["clear.png"], "--to", "jpg", "--out", folder)).Code);
-        Assert.True(File.Exists(Path.Combine(folder, "clear.jpg")));
-        File.WriteAllText(samples["lost.json"], """{"a":null,"b":1}""");
-        var quiet = await Run(samples["lost.json"], samples["clear.webp"], "--to", "toml", "--quiet", "--out", folder);
-        Assert.Contains("left out", quiet.Errors, StringComparison.Ordinal);
-        Assert.Equal((0, "", ""), await Run(samples["clear.png"], "--to", "jpg", "--quiet", "--out", folder));
-        Assert.Contains("HEIC", (await Run("--formats")).Out, StringComparison.Ordinal);
-        Assert.Matches(@"^OddConverter \d+\.\d+\.\d+", (await Run("--version")).Out);
-    }
-
-    private static async Task<(int Code, string Out, string Errors)> Run(params string[] arguments)
-    {
-        var (output, errors) = (new StringWriter(), new StringWriter());
-        int code = await CommandLine.RunAsync(arguments, output, errors, false, default);
-        return (code, output.ToString(), errors.ToString());
-    }
 }

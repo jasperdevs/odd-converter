@@ -5,7 +5,7 @@ Whoever continues: read this, then `ARCHITECTURE.md`. The brief of the family is
 ## Shape
 
 - `src/OddConverter.Engine`: everything that converts. No windows. `Formats` (what there is), `Sniffer` (what a file really is), `Images`, `Media` (FFmpeg), `Documents`, `Tables`, `Conversion` (runs many files), `SafeFile` (writes beside the target, then moves).
-- `src/OddConverter.Cli`: `oddconvert`, a thin shell over the engine.
+- `src/OddConverter.Cli`: `oddconverter`, a thin shell over the engine.
 - `src/OddConverter`: the app, WPF on Windows. `src/OddConverter.Desktop`: the same files for Linux and macOS.
 - `site/`: the website, built by Actions to GitHub Pages.
 

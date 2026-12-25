@@ -203,5 +203,10 @@
   "Help": "Pomoć",
   "Links": "Poveznice",
   "Support": "Podrška",
-  "OddConverter Settings": "Postavke OddConvertera"
+  "OddConverter Settings": "Postavke OddConvertera",
+  "Copy as command": "Kopiraj kao naredbu",
+  "Command line": "Naredbeni redak",
+  "Use OddConverter in a terminal": "Koristi OddConverter u terminalu",
+  "Every new terminal knows the command oddconverter then.": "Svaki novi terminal tada poznaje naredbu oddconverter.",
+  "Copied": "Kopirano"
 }

@@ -203,5 +203,10 @@
   "Help": "Ohje",
   "Links": "Linkit",
   "Support": "Tuki",
-  "OddConverter Settings": "OddConverterin asetukset"
+  "OddConverter Settings": "OddConverterin asetukset",
+  "Copy as command": "Kopioi komentona",
+  "Command line": "Komentorivi",
+  "Use OddConverter in a terminal": "Käytä OddConverteria päätteessä",
+  "Every new terminal knows the command oddconverter then.": "Sen jälkeen jokainen uusi pääte tuntee komennon oddconverter.",
+  "Copied": "Kopioitu"
 }

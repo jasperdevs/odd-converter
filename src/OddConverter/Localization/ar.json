@@ -203,5 +203,10 @@
   "Help": "المساعدة",
   "Links": "الروابط",
   "Support": "الدعم",
-  "OddConverter Settings": "إعدادات OddConverter"
+  "OddConverter Settings": "إعدادات OddConverter",
+  "Copy as command": "نسخ كأمر",
+  "Command line": "سطر الأوامر",
+  "Use OddConverter in a terminal": "استخدام OddConverter في الطرفية",
+  "Every new terminal knows the command oddconverter then.": "بعدها تعرف كل نافذة طرفية جديدة الأمر oddconverter.",
+  "Copied": "تم النسخ"
 }

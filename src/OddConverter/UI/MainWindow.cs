@@ -71,6 +71,7 @@ internal sealed partial class MainWindow : Window
         DragLeave += (_, _) => _dropping.Visibility = Visibility.Collapsed;
         Drop += Dropped;
         PreviewKeyDown += KeyPressed;
+        Activated += (_, _) => FollowCommandLine();
         _refresh.Tick += (_, _) => ShowProgress();
         Preferences.Changed += PreferencesChanged;
         Theme.Changed += LookChanged;
@@ -94,6 +95,17 @@ internal sealed partial class MainWindow : Window
         Show(null);
         LocalizationService.ApplyTo(this);
         UiScale.ApplyToWindow(this, _layout, scaleWindowBounds: true);
+    }
+
+    /// <summary>A setting may have been changed in a terminal meanwhile.</summary>
+    private void FollowCommandLine()
+    {
+        var (language, scale) = (Preferences.Current.Language, Preferences.Current.UiScale);
+        if (IsRunning || !Preferences.ReadAgain() || (language, scale) == (Preferences.Current.Language, Preferences.Current.UiScale))
+            return;
+        LocalizationService.ApplyCurrentCulture(Preferences.Current.Language);
+        UiScale.Set(Preferences.Current.UiScale);
+        OddSnap.App.OpenAgain();
     }
 
     private bool IsRunning => _running is not null;
@@ -277,9 +289,28 @@ internal sealed partial class MainWindow : Window
         _convert = WindowParts.Answer("Convert", () => _ = ConvertAsync(), does: true);
         _convert.IsDefault = true;
         _convert.IsEnabled = !_isAdding && _groups.TrueForAll(group => group.IsReady);
-        var tools = WindowParts.Row(4, SettingsButton(OpenSettings), Parts.IconButton('\uE710', "Add files", ChooseFiles, showText: true), Parts.IconButton('\uE8F4', "Add folder", ChooseFolder));
+        var tools = WindowParts.Row(4, SettingsButton(OpenSettings), Parts.IconButton('\uE710', "Add files", ChooseFiles, showText: true), Parts.IconButton('\uE8F4', "Add folder", ChooseFolder), CopyButton());
         tools.HorizontalAlignment = HorizontalAlignment.Left;
         return Bottom(tools, WindowParts.Row(8, place, _convert));
+    }
+
+    /// <summary>What was chosen here, as a command for a script.</summary>
+    private Button CopyButton()
+    {
+        Button button = null!;
+        return button = Parts.IconButton('\uE756', "Copy as command", async () =>
+        {
+            string text = string.Join(Environment.NewLine, _groups.Where(group => group.IsReady).Select(group => CommandLine.Write([.. group.Items.Select(item => item.Source)], group.Target, group.Options(), Preferences.Current)));
+            if (!await Copier.TryCopyAsync(text))
+                return;
+            button.Content = Parts.Glyph('\uE73E');
+            button.ToolTip = Parts.T("Copied");
+            AutomationProperties.SetName(button, Parts.T("Copied"));
+            await Task.Delay(1500);
+            button.Content = Parts.Glyph('\uE756');
+            button.ToolTip = Parts.T("Copy as command");
+            AutomationProperties.SetName(button, Parts.T("Copy as command"));
+        });
     }
 
     private Border RunningBottom()

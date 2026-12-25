@@ -19,16 +19,14 @@ internal static class PdfWriter
         }
 
         CheckSize(file.Path, options);
-        return ([file.Keep(Path.GetFileNameWithoutExtension(source.Path), ".pdf", options.KeepDates ? source : null, stop)], Images.Moves(source) ? Images.OnlyFirst : null);
+        return ([file.Keep(source, options, ".pdf", stop)], Images.Moves(source) ? Images.OnlyFirst : null);
     }
 
     /// <summary>One PDF of all of them, in their order. A picture that can't be read is left out, and said so.</summary>
     public static void Join(IReadOnlyList<Job> jobs, Action<Job> start, Action<Job, Exception> failed, Action<Job, string[], Message?> done, CancellationToken stop)
     {
-        var (first, options) = (jobs[0].Source, jobs[0].Options);
-        bool isFolder = first.Root is not null && jobs.All(job => job.Source.Root == first.Root);
-        string folder = options.Folder ?? (isFolder ? first.Root! : Path.GetDirectoryName(first.Path)!);
-        string name = isFolder ? new DirectoryInfo(first.Root!).Name : Path.GetFileNameWithoutExtension(first.Path);
+        var options = jobs[0].Options;
+        var (folder, name) = PlaceFor(jobs);
         using var file = new SafeFile(folder, ".pdf");
         var pages = new List<(Job Job, int Page)>();
         using (var pdf = new Pdf(file.Path))
@@ -56,9 +54,17 @@ internal static class PdfWriter
         }
 
         CheckSize(file.Path, options);
-        string kept = file.Keep(name, ".pdf", stop: stop);
+        string kept = file.Keep(name, ".pdf", stop: stop, replace: options.Replace);
         foreach (var (job, page) in pages)
             done(job, [kept], jobs.Count == 1 ? null : new Message("Page {0}", page));
+    }
+
+    /// <summary>Where the PDF of all of them goes, and what it is called: like their folder, or like the first.</summary>
+    internal static (string Folder, string Name) PlaceFor(IReadOnlyList<Job> jobs)
+    {
+        var (first, options) = (jobs[0].Source, jobs[0].Options);
+        bool isFolder = first.Root is not null && jobs.All(job => job.Source.Root == first.Root);
+        return (options.Folder ?? (isFolder ? first.Root! : Path.GetDirectoryName(first.Path)!), options.FileName is null && isFolder ? new DirectoryInfo(first.Root!).Name : options.NameFor(first));
     }
 
     private static void CheckSize(string path, Options options)

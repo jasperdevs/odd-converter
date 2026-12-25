@@ -101,6 +101,45 @@ public class ServiceTests
         });
     }
 
+    [Theory]
+    [InlineData("/bin/zsh", ".zshrc")]
+    [InlineData("/usr/bin/fish", ".config/fish/conf.d/oddconverter.fish")]
+    [InlineData("/bin/sh", ".profile")]
+    public void The_command_for_terminals_comes_and_goes(string shell, string read)
+    {
+        string? before = Environment.GetEnvironmentVariable("SHELL");
+        In("terminal-" + Path.GetFileName(shell), folder =>
+        {
+            TerminalCommand.Root = folder;
+            Environment.SetEnvironmentVariable("SHELL", shell);
+            try
+            {
+                string own = Path.Combine(folder, read);
+                Directory.CreateDirectory(Path.GetDirectoryName(own)!);
+                File.WriteAllText(own, "alias ll='ls -l'"); // without a line end, as some have it
+                Assert.False(TerminalCommand.IsOn);
+                Assert.True(TerminalCommand.TrySet(true));
+                Assert.True(TerminalCommand.TrySet(true));
+                Assert.True(TerminalCommand.IsOn);
+                Assert.Equal(2, File.ReadAllLines(own).Length);
+                Assert.Contains("--cli", File.ReadAllText(TerminalCommand.Script), StringComparison.Ordinal);
+                Assert.True(TerminalCommand.TrySet(false));
+                Assert.False(TerminalCommand.IsOn);
+                Assert.Equal("alias ll='ls -l'", File.ReadAllText(own).TrimEnd());
+                // Something else with this name stays as it is.
+                File.WriteAllText(TerminalCommand.Script, "mine");
+                Assert.False(TerminalCommand.TrySet(true));
+                Assert.True(TerminalCommand.TrySet(false));
+                Assert.Equal("mine", File.ReadAllText(TerminalCommand.Script));
+            }
+            finally
+            {
+                TerminalCommand.Root = null;
+                Environment.SetEnvironmentVariable("SHELL", before);
+            }
+        });
+    }
+
     /// <summary>The first choice is what someone gets who only presses Convert.</summary>
     [Fact]
     public void Every_target_has_choices_that_make_sense()

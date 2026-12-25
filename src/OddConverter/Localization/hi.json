@@ -203,5 +203,10 @@
   "Help": "सहायता",
   "Links": "लिंक",
   "Support": "समर्थन",
-  "OddConverter Settings": "OddConverter सेटिंग्स"
+  "OddConverter Settings": "OddConverter सेटिंग्स",
+  "Copy as command": "कमांड के रूप में कॉपी करें",
+  "Command line": "कमांड लाइन",
+  "Use OddConverter in a terminal": "टर्मिनल में OddConverter इस्तेमाल करें",
+  "Every new terminal knows the command oddconverter then.": "फिर हर नया टर्मिनल oddconverter कमांड को पहचानता है।",
+  "Copied": "कॉपी किया गया"
 }

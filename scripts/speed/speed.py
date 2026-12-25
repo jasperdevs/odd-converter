@@ -131,30 +131,30 @@ def tasks():
 
     def folder(name, to, quality):
         return {
-            "OddConverter": ours and [ours, FILES / name, "--to", to, "--out", OUT],
+            "OddConverter": ours and [ours, FILES / name, "--to", to, "-o", OUT],
             "ImageMagick": magick and [magick, "mogrify", "-path", OUT, "-format", to, "-quality", str(quality), *sorted((FILES / name).iterdir())],
         }
 
     yield "start", "Start, and say the version", {"OddConverter": ours and [ours, "--version"], "ImageMagick": magick and [magick, "-version"], "FFmpeg": ffmpeg and [ffmpeg, "-version"]}
     yield "one-heic", "One 12 MP HEIC photo to JPG", {
-        "OddConverter": ours and [ours, FILES / "heic/000.heic", "--to", "jpg", "--out", OUT],
+        "OddConverter": ours and [ours, FILES / "heic/000.heic", "--to", "jpg", "-o", OUT],
         "ImageMagick": magick and [magick, FILES / "heic/000.heic", "-quality", "90", OUT / "0.jpg"]}
     yield "heic", f"{given.photos} HEIC photos to JPG", folder("heic", "jpg", 90)
     yield "webp", f"{given.photos} JPG photos to WebP", folder("jpg", "webp", 86)
     yield "png", f"{given.photos} PNG pictures to JPG", folder("png", "jpg", 90)
     yield "video", "40 s of 1080p video to H.264, on the processor", {
-        "OddConverter": ours and [ours, video, "--to", "mp4", "--codec", "h264", "--quality", "good", "--size", "1080", "--fps", "30", "--graphics", "never", "--out", OUT],
+        "OddConverter": ours and [ours, video, "--to", "mp4", "--codec", "h264", "--quality", "good", "--size", "1080", "--fps", "30", "--graphics", "never", "-o", OUT],
         "HandBrake": handbrake and [handbrake, "--preset", "Fast 1080p30", "-i", video, "-o", OUT / "v.mp4"],
         "FFmpeg": ffmpeg and [ffmpeg, "-i", video, "-c:v", "libx264", OUT / "v.mp4"]}
     yield "copy", "MKV to MP4, as the app does it by itself", {
-        "OddConverter": ours and [ours, video, "--to", "mp4", "--out", OUT],
+        "OddConverter": ours and [ours, video, "--to", "mp4", "-o", OUT],
         "HandBrake": handbrake and [handbrake, "--preset", "Fast 1080p30", "-i", video, "-o", OUT / "v.mp4"],
         "FFmpeg": ffmpeg and [ffmpeg, "-i", video, "-c", "copy", OUT / "v.mp4"]}
     yield "sound", "10 minutes of WAV to MP3", {
-        "OddConverter": ours and [ours, sound, "--to", "mp3", "--out", OUT],
+        "OddConverter": ours and [ours, sound, "--to", "mp3", "-o", OUT],
         "FFmpeg": ffmpeg and [ffmpeg, "-i", sound, "-b:a", "192k", OUT / "s.mp3"]}
     yield "table", "A CSV of 200,000 rows to Excel", {
-        "OddConverter": ours and [ours, table, "--to", "xlsx", "--out", OUT],
+        "OddConverter": ours and [ours, table, "--to", "xlsx", "-o", OUT],
         "LibreOffice": office and [office, "--headless", "--convert-to", "xlsx", "--outdir", OUT, table]}
 
 

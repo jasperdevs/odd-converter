@@ -84,7 +84,7 @@ internal static class PdfReader
 
     private static (string[], Message?) ToPictures(nint document, int count, Source source, Format target, Options options, Action<double> progress, CancellationToken stop)
     {
-        string name = Path.GetFileNameWithoutExtension(source.Path), folder = Conversion.FolderOf(source, options);
+        string name = options.NameFor(source), folder = Conversion.FolderOf(source, options);
         if (count == 1)
         {
             using var picture = Draw(document, 0, options);
@@ -101,7 +101,7 @@ internal static class PdfReader
             progress((i + 1.0) / count);
         }
 
-        string kept = all.Keep(name, "", options.KeepDates ? source : null, stop);
+        string kept = all.Keep(source, options, "", stop);
         return ([.. Directory.GetFiles(kept).Order(StringComparer.Ordinal)], new("{0} pages, in a folder.", count));
     }
 

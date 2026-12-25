@@ -203,5 +203,10 @@
   "Help": "도움말",
   "Links": "링크",
   "Support": "후원",
-  "OddConverter Settings": "OddConverter 설정"
+  "OddConverter Settings": "OddConverter 설정",
+  "Copy as command": "명령으로 복사",
+  "Command line": "명령줄",
+  "Use OddConverter in a terminal": "터미널에서 OddConverter 사용",
+  "Every new terminal knows the command oddconverter then.": "그러면 새로 여는 터미널에서 oddconverter 명령을 쓸 수 있습니다.",
+  "Copied": "복사됨"
 }

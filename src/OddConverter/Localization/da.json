@@ -203,5 +203,10 @@
   "Help": "Hjælp",
   "Links": "Links",
   "Support": "Støt projektet",
-  "OddConverter Settings": "OddConverter-indstillinger"
+  "OddConverter Settings": "OddConverter-indstillinger",
+  "Copy as command": "Kopiér som kommando",
+  "Command line": "Kommandolinje",
+  "Use OddConverter in a terminal": "Brug OddConverter i en terminal",
+  "Every new terminal knows the command oddconverter then.": "Så kender hver ny terminal kommandoen oddconverter.",
+  "Copied": "Kopieret"
 }

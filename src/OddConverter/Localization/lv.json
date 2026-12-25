@@ -203,5 +203,10 @@
   "Help": "Palīdzība",
   "Links": "Saites",
   "Support": "Atbalsts",
-  "OddConverter Settings": "OddConverter iestatījumi"
+  "OddConverter Settings": "OddConverter iestatījumi",
+  "Copy as command": "Kopēt kā komandu",
+  "Command line": "Komandrinda",
+  "Use OddConverter in a terminal": "Lietot OddConverter terminālī",
+  "Every new terminal knows the command oddconverter then.": "Tad katrs jauns terminālis pazīst komandu oddconverter.",
+  "Copied": "Nokopēts"
 }

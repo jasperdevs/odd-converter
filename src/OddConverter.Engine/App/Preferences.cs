@@ -36,8 +36,22 @@ internal sealed class Preferences
     /// <summary>Someone changed something. Windows that show it follow.</summary>
     public static event Action? Changed;
 
+    private static DateTime _read;
+
+    /// <summary>The command line may have changed something meanwhile.</summary>
+    /// <returns>Whether it did.</returns>
+    public static bool ReadAgain()
+    {
+        if (File.GetLastWriteTimeUtc(AppPaths.SettingsFile) == _read)
+            return false;
+        Load();
+        Changed?.Invoke();
+        return true;
+    }
+
     public static void Load()
     {
+        _read = File.GetLastWriteTimeUtc(AppPaths.SettingsFile);
         try
         {
             if (File.Exists(AppPaths.SettingsFile))
@@ -56,14 +70,17 @@ internal sealed class Preferences
         }
     }
 
-    public static void Change(Action<Preferences> change)
+    /// <returns>Whether it is saved too.</returns>
+    public static bool Change(Action<Preferences> change)
     {
+        ReadAgain();
         change(Current);
-        Save();
+        bool saved = Save();
         Changed?.Invoke();
+        return saved;
     }
 
-    private static void Save()
+    private static bool Save()
     {
         try
         {
@@ -71,10 +88,13 @@ internal sealed class Preferences
             string partial = AppPaths.SettingsFile + ".new";
             File.WriteAllText(partial, JsonSerializer.Serialize(Current, PreferencesJson.Default.Preferences));
             File.Move(partial, AppPaths.SettingsFile, overwrite: true);
+            _read = File.GetLastWriteTimeUtc(AppPaths.SettingsFile);
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Log.Error("settings.save", ex);
+            return false;
         }
     }
 }

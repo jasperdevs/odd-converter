@@ -41,6 +41,24 @@ internal static class Updates
         }
     }
 
+    /// <summary>Only looks whether there is a newer version, and says which.</summary>
+    public static async Task<string?> FindAsync()
+    {
+        try
+        {
+            if (CanUpdate && await _manager!.CheckForUpdatesAsync().ConfigureAwait(false) is { } found)
+                return found.TargetFullRelease.Version.ToString();
+            Set("You have the newest version.");
+        }
+        catch (Exception ex)
+        {
+            Log.Error("updates", ex);
+            Set("The update did not work. Check your connection and try again.");
+        }
+
+        return null;
+    }
+
     /// <summary>Looks for a newer version and downloads it.</summary>
     public static async Task CheckAsync()
     {
@@ -85,7 +103,8 @@ internal static class Updates
     {
         try
         {
-            if (Ready is not null && _found is not null)
+            // Putting it in place ends everything that runs from this folder, and that may be a script that converts files.
+            if (Ready is not null && _found is not null && !Unfinished.IsAnyoneBusy(AppPaths.Data))
                 _manager?.WaitExitThenApplyUpdates(_found, silent: true, restart: false);
         }
         catch (Exception ex)

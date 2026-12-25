@@ -203,5 +203,10 @@
   "Help": "Ajutor",
   "Links": "Linkuri",
   "Support": "Suport",
-  "OddConverter Settings": "Setări OddConverter"
+  "OddConverter Settings": "Setări OddConverter",
+  "Copy as command": "Copiază ca o comandă",
+  "Command line": "Linia de comandă",
+  "Use OddConverter in a terminal": "Folosește OddConverter într-un terminal",
+  "Every new terminal knows the command oddconverter then.": "Atunci fiecare terminal nou cunoaște comanda oddconverter.",
+  "Copied": "Copiat"
 }

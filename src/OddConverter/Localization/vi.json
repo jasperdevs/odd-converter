@@ -203,5 +203,10 @@
   "Help": "Trợ giúp",
   "Links": "Liên kết",
   "Support": "Hỗ trợ",
-  "OddConverter Settings": "Cài đặt OddConverter"
+  "OddConverter Settings": "Cài đặt OddConverter",
+  "Copy as command": "Sao chép dưới dạng lệnh",
+  "Command line": "Dòng lệnh",
+  "Use OddConverter in a terminal": "Dùng OddConverter trong terminal",
+  "Every new terminal knows the command oddconverter then.": "Khi đó mọi terminal mới đều biết lệnh oddconverter.",
+  "Copied": "Đã sao chép"
 }

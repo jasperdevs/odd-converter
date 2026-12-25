@@ -37,16 +37,17 @@ with wave.open(sys.argv[1] + "/tone.wav", "wb") as tone:
 PY
 cp assets/oddconverter-square.png "$work/picture.png"
 printf 'a,b\n1,2\n' > "$work/table.csv"
-"$program" convert "$work/tone.wav" --to mp3
-"$program" convert "$work/picture.png" --to webp
-"$program" convert "$work/table.csv" --to xlsx
+"$program" --cli "$work/tone.wav" --to mp3
+"$program" --cli "$work/picture.png" --to webp
+"$program" --cli "$work/table.csv" --to xlsx
 "$(find "$data/parts" -name ffmpeg -type f)" -v error -f lavfi -i testsrc2=s=1280x720:r=30:d=6 -c:v mpeg4 -q:v 3 "$work/video.avi" < /dev/null
-"$program" convert "$work/video.avi" --fit 500KB
+"$program" --cli "$work/video.avi" --fit 500KB
 check "converts sound" test -s "$work/tone.mp3"
 check "converts pictures" test -s "$work/picture.webp"
 check "converts tables" test -s "$work/table.xlsx"
 check "converts videos to a size" test "$(wc -c < "$work/video.mp4")" -le 500000
-check "says no with an exit code" bash -c "! '$program' convert '$work/nothing.png'"
+check "says no with an exit code" bash -c "! '$program' --cli '$work/nothing.png'"
+check "needs no screen" env -u DISPLAY -u WAYLAND_DISPLAY "$program" --cli formats "$work/picture.png"
 
 # The app.
 for n in 1 2 3; do
@@ -62,8 +63,26 @@ echo "memory: $(ps -axo rss=,comm= | awk '/OddConverter$/ { print int($1 / 1024)
 look 2-files 4
 stop
 
+# The first start made the command. Asked for like a person does, in a new terminal.
+if [ "$(uname)" = Darwin ]; then new=(-lic); else new=(-ic); fi
+terminal() { "${SHELL:-/bin/bash}" "${new[@]}" "cd '$work' && $1"; }
+check "every new terminal knows oddconverter" terminal 'oddconverter --version'
+check "takes wildcards" terminal 'oddconverter "*.png" --to jpg && test -s picture.jpg'
+check "reads and writes pipes" terminal 'cat picture.png | oddconverter - --to jpg > piped.jpg && cmp piped.jpg picture.jpg'
+check "answers in JSON" terminal 'oddconverter picture.png --to bmp --json | python3 -c "import json, sys; assert json.load(sys.stdin)[\"converted\"] == 1"'
+check "a pipe that closes is no problem" terminal 'oddconverter formats | head -1'
+check "knows settings" terminal 'oddconverter settings remove-location on && test "$(oddconverter settings remove-location)" = on && oddconverter settings remove-location off'
+check "says where help is" terminal 'oddconverter about | grep -q discord.gg'
+for shell in bash zsh fish; do check "completions for $shell" terminal "oddconverter completions $shell | grep -q remove-location"; done
+check "stops cleanly" terminal 'cp video.avi long.avi; oddconverter long.avi --to webm --codec av1 & sleep 3; kill -INT $! 2> /dev/null; wait $!; test $? = 130 && ! ls -A | grep -q "^\.oddconverter-\|long.webm"'
+"$program" --cli open "$work/picture.png"
+look 3-from-terminal 8
+check "opens the window from a terminal" running
+stop
+
 # The right-click menu.
-"$program" --file-menu on
+"$program" --cli settings file-menu on
+check "the menu is on" test "$("$program" --cli settings file-menu)" = on
 if [ "$(uname)" = Darwin ]; then
     flow="$HOME/Library/Services/Convert with OddConverter.workflow"
     check "Quick Action is well made" plutil -lint "$flow/Contents/Info.plist" "$flow/Contents/document.wflow"
@@ -77,13 +96,31 @@ else
     check "menu for the others is well made" desktop-file-validate "$HOME/.local/share/applications/oddconverter-files.desktop"
 fi
 stop
-"$program" --file-menu off
+"$program" --cli settings file-menu off
 check "the menu is gone again" bash -c "! ls ~/Library/Services/*OddConverter* ~/.local/share/nautilus/scripts/*OddConverter* ~/.local/share/kio/servicemenus/oddconverter* 2> /dev/null | grep ."
 
 # An update, from a server on this machine.
 (cd "$updates" && python3 -m http.server 8765 > /dev/null 2>&1) &
 server=$!
 sleep 2
+# A copy is updated from the terminal, and the app updates itself.
+if [ "$(uname)" = Darwin ]; then
+    cp -R "$(dirname "$program")/../.." "$work/Copy.app"
+    copy=$work/Copy.app/Contents/MacOS/OddConverter
+else
+    cp "$program" "$work/Copy.AppImage"
+    copy=$work/Copy.AppImage
+fi
+before=$(cksum < "$copy")
+ODDCONVERTER_UPDATES=http://127.0.0.1:8765 "$copy" --cli update --dry-run | grep -q 99.0.0 && echo "ok    finds the update from a terminal" || failed=1
+ODDCONVERTER_UPDATES=http://127.0.0.1:8765 "$copy" --cli update || failed=1
+for _ in $(seq 60); do pgrep -f 'UpdateMac|UpdateNix|squashfs-root/usr/bin/Update' > /dev/null || break; sleep 1; done
+sleep 3
+if [ "$(uname)" = Darwin ]; then
+    check "updates from a terminal" grep -q 99.0.0 "$work/Copy.app/Contents/Info.plist"
+else
+    check "updates from a terminal" test "$before" != "$(cksum < "$copy")"
+fi
 before=$(cksum < "$program")
 ODDCONVERTER_UPDATES=http://127.0.0.1:8765 "$program" --quit-when-updated >> "$out/app.log" 2>&1 || failed=1
 for _ in $(seq 60); do pgrep -f 'UpdateMac|UpdateNix|squashfs-root/usr/bin/Update' > /dev/null || break; sleep 1; done
@@ -102,6 +139,9 @@ fi
 look 4-updated 8
 check "runs after the update" running
 stop
+
+"$program" --cli settings terminal off
+check "the command is gone again" bash -c "! test -e ~/.local/bin/oddconverter && ! grep -qs '# OddConverter' ~/.bashrc ~/.zshrc ~/.bash_profile"
 
 cp -R "$data/logs" "$out/logs" 2> /dev/null || true
 cat "$data"/logs/*.log 2> /dev/null | grep -E 'ERROR|WARN' || true

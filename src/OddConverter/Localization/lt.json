@@ -203,5 +203,10 @@
   "Help": "Pagalba",
   "Links": "Nuorodos",
   "Support": "Parama",
-  "OddConverter Settings": "OddConverter nustatymai"
+  "OddConverter Settings": "OddConverter nustatymai",
+  "Copy as command": "Kopijuoti kaip komandą",
+  "Command line": "Komandų eilutė",
+  "Use OddConverter in a terminal": "Naudoti OddConverter terminale",
+  "Every new terminal knows the command oddconverter then.": "Tada kiekvienas naujas terminalas žino komandą oddconverter.",
+  "Copied": "Nukopijuota"
 }

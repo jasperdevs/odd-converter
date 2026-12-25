@@ -203,5 +203,10 @@
   "Help": "Довідка",
   "Links": "Посилання",
   "Support": "Підтримка",
-  "OddConverter Settings": "Налаштування OddConverter"
+  "OddConverter Settings": "Налаштування OddConverter",
+  "Copy as command": "Копіювати як команду",
+  "Command line": "Командний рядок",
+  "Use OddConverter in a terminal": "Використовувати OddConverter у терміналі",
+  "Every new terminal knows the command oddconverter then.": "Тоді кожен новий термінал знає команду oddconverter.",
+  "Copied": "Скопійовано"
 }

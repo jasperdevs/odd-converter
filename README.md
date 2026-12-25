@@ -71,39 +71,18 @@ Word, PowerPoint, and e-books are left out, because the results would be bad wit
   <img src="site/public/assets/site/commands.webp" alt="A folder and a video are converted in a terminal" width="100%" />
 </p>
 
-On Windows it is `oddconvert.exe` beside the app. On Mac and Linux it is the app itself, with the word `convert` after it.
+Everything the window can do, `oddconverter` can do too. It is in every download, and needs no administrator.
 
 ```bash
-oddconvert photo.heic --to jpg
-oddconvert holiday --to webp --size 1920 --out small
-oddconvert clip.mov --fit 10MB
+oddconverter photo.heic --to jpg
+oddconverter *.heic --to jpg
+oddconverter holiday --to webp --size 1920 -o small
+oddconverter clip.mov --fit 10MB
+oddconverter *.jpg -o album.pdf
+oddconverter - --to jpg < photo.heic > photo.jpg
 ```
 
-<details>
-<summary>All options</summary>
-
-```
---to FORMAT          What it becomes, such as jpg, mp4 or mp3. Without it, the most likely one.
---fit SIZE           Not larger than this, such as 10MB or 500KB.
---quality LEVEL      small, good or best, or a number from 1 to 100.
---size PIXELS        The longest side of pictures, or the height of videos, such as 1080.
---out FOLDER         Where results go. Without it, beside the originals.
---remove-location    Takes out where a photo or video was taken.
---remove-details     Takes out camera, date, author and location.
---separate-pdfs      A PDF for each picture, instead of one for all.
---as-is              Copies picture and sound without changing them, if the format can hold them.
---codec NAME         h264, h265, av1 or vp9.
---graphics WHEN      auto, never or always: whether the graphics card may help.
---fps NUMBER         Pictures per second.
---no-sound           Leaves out the sound.
---sound-bitrate N    In kbit/s, such as 192.
---formats            Shows everything that can be converted.
---quiet              Only says what went wrong.
-```
-
-It ends with 0 when all went well, and with 1 when a file could not be converted. 2 means that it did not understand.
-
-</details>
+It works with pipes, gives answers as JSON for scripts, and never overwrites a file unless you say `--yes`. `oddconverter --help` shows the rest. [All commands, side by side with the window](docs/COMMAND-LINE.md).
 
 ## Build from source
 

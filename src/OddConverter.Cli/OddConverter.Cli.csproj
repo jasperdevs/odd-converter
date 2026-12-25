@@ -1,19 +1,28 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The command line for Windows, beside the app. On macOS and Linux the app itself does this. -->
+  <!-- The command oddconverter for Windows. On macOS and Linux the app itself does this. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <AssemblyName>oddconvert</AssemblyName>
+    <!-- Not "oddconverter", because Windows takes that for the same name as the app. -->
+    <AssemblyName>oddconverter-cli</AssemblyName>
     <RootNamespace>OddConverter.Cli</RootNamespace>
     <TargetFramework>net9.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RollForward>Major</RollForward>
+    <ApplicationIcon>..\OddConverter\Assets\oddconverter.ico</ApplicationIcon>
     <RuntimeIdentifiers>win-x64;win-arm64;linux-x64;linux-arm64;osx-x64;osx-arm64</RuntimeIdentifiers>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\OddConverter.Engine\OddConverter.Engine.csproj" />
   </ItemGroup>
+
+  <!-- What people start is cli\oddconverter.exe, in a folder of its own for PATH. It uses the files above it. -->
+  <Target Name="MakeCommand" AfterTargets="Publish" Condition="$(RuntimeIdentifier.StartsWith('win-'))">
+    <MakeDir Directories="$(PublishDir)cli" />
+    <CreateAppHost AppHostSourcePath="$(AppHostSourcePath)" AppHostDestinationPath="$([System.IO.Path]::GetFullPath('$(PublishDir)cli\oddconverter.exe'))" AppBinaryName="..\oddconverter-cli.dll" IntermediateAssembly="@(IntermediateAssembly->'%(FullPath)')" WindowsGraphicalUserInterface="false" />
+    <Delete Files="$(PublishDir)oddconverter-cli.exe" />
+  </Target>
 
 </Project>

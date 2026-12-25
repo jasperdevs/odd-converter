@@ -18,7 +18,7 @@ WORDS = {"Animations", "Pictures", "Videos", "Sound", "Subtitles", "Tables", "Pa
 NAMES = {"Discord"}
 # These have spaces, but only programs read them, or they are what FFmpeg says.
 NOT_SEEN = re.compile(r"^(No space left|Disk full|Permission denied|Invalid data found|Error opening input|Segoe |OddConverter( Data)?$|OddConverter $|--|-//|[a-z]|Input #0|24 bit|Duration|\d|[,(\]{)/\\^<]|Nothing arrived for|This needs FFmpeg\.|\.)(?!\d+\} )|FFmpeg does not come|Convert with OddConverter\.workflow|\\n|<\?xml")
-SKIP = ("CommandLine.cs", "MediaInfo.cs", "PdfWriter.cs.x")
+SKIP = ("AppCommands.cs", "MediaInfo.cs", "PdfWriter.cs.x")
 
 
 def texts():

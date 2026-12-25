@@ -260,7 +260,7 @@ def menu():
 
 
 def commands():
-    """A terminal, with what oddconvert really says."""
+    """A terminal, with what oddconverter really says."""
     film = Film("commands")
     lines = []
 
@@ -295,8 +295,8 @@ def commands():
 
 
 COMMANDS = [
-    ("oddconvert Summer --to jpg", json.loads((FOLDER / "commands.json").read_text())[0] if (FOLDER / "commands.json").exists() else []),
-    ('oddconvert "Birthday party.mov" --fit 10MB', json.loads((FOLDER / "commands.json").read_text())[1] if (FOLDER / "commands.json").exists() else []),
+    ("oddconverter Summer --to jpg", json.loads((FOLDER / "commands.json").read_text())[0] if (FOLDER / "commands.json").exists() else []),
+    ('oddconverter "Birthday party.mov" --fit 10MB', json.loads((FOLDER / "commands.json").read_text())[1] if (FOLDER / "commands.json").exists() else []),
 ]
 
 if __name__ == "__main__":

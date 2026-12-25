@@ -29,4 +29,36 @@ public class FileMenuTests
             FileMenu.Root = null;
         }
     }
+
+    /// <summary>The PATH of people is long, and has things like %USERPROFILE% in it that must stay as they are.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData(@"%USERPROFILE%\bin;C:\Tools;")]
+    [InlineData(@"C:\Tools;%LOCALAPPDATA%\Programs")]
+    public void The_command_for_terminals_comes_and_goes(string? path)
+    {
+        Assert.SkipUnless(Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true", "Only on Actions.");
+        TerminalCommand.Root = @"Software\OddConverter test path";
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(TerminalCommand.Root);
+            string? Read() => (string?)key.GetValue("Path", null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+            if (path is not null)
+                key.SetValue("Path", path, RegistryValueKind.ExpandString);
+            Assert.False(TerminalCommand.IsOn);
+            Assert.True(TerminalCommand.TrySet(true));
+            Assert.True(TerminalCommand.TrySet(true));
+            Assert.True(TerminalCommand.IsOn);
+            Assert.Equal((path is null ? "" : path.TrimEnd(';') + ";") + TerminalCommand.Folder, Read());
+            Assert.Equal(RegistryValueKind.ExpandString, key.GetValueKind("Path"));
+            Assert.True(TerminalCommand.TrySet(false));
+            Assert.False(TerminalCommand.IsOn);
+            Assert.Equal(path?.TrimEnd(';'), Read());
+        }
+        finally
+        {
+            Registry.CurrentUser.DeleteSubKeyTree(TerminalCommand.Root, throwOnMissingSubKey: false);
+            TerminalCommand.Root = null;
+        }
+    }
 }

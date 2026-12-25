@@ -203,5 +203,10 @@
   "Help": "Abi",
   "Links": "Lingid",
   "Support": "Toetus",
-  "OddConverter Settings": "OddConverteri seaded"
+  "OddConverter Settings": "OddConverteri seaded",
+  "Copy as command": "Kopeeri käsuna",
+  "Command line": "Käsurida",
+  "Use OddConverter in a terminal": "Kasuta OddConverterit terminalis",
+  "Every new terminal knows the command oddconverter then.": "Siis tunneb iga uus terminal käsku oddconverter.",
+  "Copied": "Kopeeritud"
 }

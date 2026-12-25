@@ -203,5 +203,10 @@
   "Help": "Súgó",
   "Links": "Hivatkozások",
   "Support": "Támogatás",
-  "OddConverter Settings": "OddConverter Beállítások"
+  "OddConverter Settings": "OddConverter Beállítások",
+  "Copy as command": "Másolás parancsként",
+  "Command line": "Parancssor",
+  "Use OddConverter in a terminal": "Az OddConverter használata terminálban",
+  "Every new terminal knows the command oddconverter then.": "Ezután minden új terminál ismeri az oddconverter parancsot.",
+  "Copied": "Másolva"
 }

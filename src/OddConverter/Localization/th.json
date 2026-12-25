@@ -203,5 +203,10 @@
   "Help": "วิธีใช้",
   "Links": "ลิงก์",
   "Support": "สนับสนุน",
-  "OddConverter Settings": "การตั้งค่า OddConverter"
+  "OddConverter Settings": "การตั้งค่า OddConverter",
+  "Copy as command": "คัดลอกเป็นคำสั่ง",
+  "Command line": "บรรทัดคำสั่ง",
+  "Use OddConverter in a terminal": "ใช้ OddConverter ในเทอร์มินัล",
+  "Every new terminal knows the command oddconverter then.": "จากนั้นเทอร์มินัลใหม่ทุกหน้าต่างจะรู้จักคำสั่ง oddconverter",
+  "Copied": "คัดลอกแล้ว"
 }

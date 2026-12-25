@@ -203,5 +203,10 @@
   "Help": "Βοήθεια",
   "Links": "Σύνδεσμοι",
   "Support": "Υποστήριξη",
-  "OddConverter Settings": "Ρυθμίσεις OddConverter"
+  "OddConverter Settings": "Ρυθμίσεις OddConverter",
+  "Copy as command": "Αντιγραφή ως εντολή",
+  "Command line": "Γραμμή εντολών",
+  "Use OddConverter in a terminal": "Χρήση του OddConverter σε τερματικό",
+  "Every new terminal knows the command oddconverter then.": "Τότε κάθε νέο τερματικό γνωρίζει την εντολή oddconverter.",
+  "Copied": "Αντιγράφηκε"
 }

@@ -203,5 +203,10 @@
   "Help": "Ajuda",
   "Links": "Enllaços",
   "Support": "Suport",
-  "OddConverter Settings": "Configuració d'OddConverter"
+  "OddConverter Settings": "Configuració d'OddConverter",
+  "Copy as command": "Copia com a ordre",
+  "Command line": "Línia d'ordres",
+  "Use OddConverter in a terminal": "Fes servir OddConverter en un terminal",
+  "Every new terminal knows the command oddconverter then.": "Llavors cada terminal nou coneix l'ordre oddconverter.",
+  "Copied": "Copiat"
 }

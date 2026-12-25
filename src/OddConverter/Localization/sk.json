@@ -203,5 +203,10 @@
   "Help": "Pomocník",
   "Links": "Odkazy",
   "Support": "Podpora",
-  "OddConverter Settings": "Nastavenia OddConverter"
+  "OddConverter Settings": "Nastavenia OddConverter",
+  "Copy as command": "Kopírovať ako príkaz",
+  "Command line": "Príkazový riadok",
+  "Use OddConverter in a terminal": "Používať OddConverter v termináli",
+  "Every new terminal knows the command oddconverter then.": "Každý nový terminál potom pozná príkaz oddconverter.",
+  "Copied": "Skopírované"
 }

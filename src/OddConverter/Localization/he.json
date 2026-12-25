@@ -203,5 +203,10 @@
   "Help": "עזרה",
   "Links": "קישורים",
   "Support": "תמיכה",
-  "OddConverter Settings": "הגדרות OddConverter"
+  "OddConverter Settings": "הגדרות OddConverter",
+  "Copy as command": "העתקה כפקודה",
+  "Command line": "שורת הפקודה",
+  "Use OddConverter in a terminal": "שימוש ב־OddConverter במסוף",
+  "Every new terminal knows the command oddconverter then.": "לאחר מכן כל מסוף חדש מכיר את הפקודה oddconverter.",
+  "Copied": "הועתק"
 }

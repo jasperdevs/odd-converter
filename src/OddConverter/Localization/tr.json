@@ -203,5 +203,10 @@
   "Help": "Yardım",
   "Links": "Bağlantılar",
   "Support": "Destek",
-  "OddConverter Settings": "OddConverter Ayarları"
+  "OddConverter Settings": "OddConverter Ayarları",
+  "Copy as command": "Komut olarak kopyala",
+  "Command line": "Komut satırı",
+  "Use OddConverter in a terminal": "OddConverter'ı terminalde kullan",
+  "Every new terminal knows the command oddconverter then.": "Böylece her yeni terminal oddconverter komutunu tanır.",
+  "Copied": "Kopyalandı"
 }

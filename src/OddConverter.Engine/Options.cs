@@ -60,5 +60,26 @@ public sealed record Options
     /// <summary>Where results go. Without one, beside the originals.</summary>
     public string? Folder { get; init; }
 
+    /// <summary>What the result is called, with its extension. Without one, like the original.</summary>
+    public string? FileName { get; init; }
+
+    /// <summary>Files that have the name of a result are replaced. Without it, the result gets a number.</summary>
+    public Replacing? Replace { get; init; }
+
+    internal string NameFor(Source source) => Path.GetFileNameWithoutExtension(FileName ?? source.Path);
+
     internal int Pick(int small, int good, int best) => Quality switch { Quality.Small => small, Quality.Best => best, _ => good };
+}
+
+/// <summary>Which files may be replaced: never an original, and never what was made in the same run.</summary>
+public sealed class Replacing(IEnumerable<string> originals)
+{
+    private readonly HashSet<string> _taken = new(originals.Select(Path.GetFullPath), OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Whether a result may have this name. From then on nothing else gets it.</summary>
+    internal bool Claim(string path)
+    {
+        lock (_taken)
+            return _taken.Add(Path.GetFullPath(path));
+    }
 }

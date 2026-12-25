@@ -126,7 +126,7 @@ internal static class Media
         note = Check(file.Path, info, stop) ?? (isWhole ? note : Problems.PartsDamaged);
         if (video.IsHdr && !copies && codecToUse is VideoCodec.H264 or VideoCodec.Vp9)
             note ??= "It was HDR. Its colors are adjusted, so it looks right everywhere.";
-        return ([file.Keep(Path.GetFileNameWithoutExtension(source.Path), target.Extension, options.KeepDates ? source : null, stop)], note);
+        return ([file.Keep(source, options, target.Extension, stop)], note);
 
         // MKV and WebM only say how much everything takes together.
         int VideoKbps() => video.Kbps > 0 ? video.Kbps : Math.Max(0, info.Kbps - info.Sounds.Sum(sound => sound.Kbps));
@@ -410,7 +410,7 @@ internal static class Media
                 throw new ConversionException(VideoTooLong);
         }
 
-        return ([file.Keep(Path.GetFileNameWithoutExtension(source.Path), Formats.Gif.Extension, options.KeepDates ? source : null, stop)], isWhole ? null : Problems.PartsDamaged);
+        return ([file.Keep(source, options, Formats.Gif.Extension, stop)], isWhole ? null : Problems.PartsDamaged);
     }
 
     /// <summary>A GIF, WebP or PNG that moves becomes a video, or a PNG another kind of moving picture.</summary>
@@ -472,7 +472,7 @@ internal static class Media
                     throw new ConversionException(Problems.TooSmall);
             }
 
-            return ([file.Keep(Path.GetFileNameWithoutExtension(source.Path), target.Extension, options.KeepDates ? source : null, stop)], null);
+            return ([file.Keep(source, options, target.Extension, stop)], null);
         }
         catch (FfmpegException ex)
         {
@@ -562,7 +562,7 @@ internal static class Media
         if (again && options is { RemoveDetails: false, RemoveLocation: false } && new FileInfo(file.Path).Length >= source.Size)
             throw new NothingToDoException(NothingToDoException.AsSmallAsItGets);
         var note = Check(file.Path, info, stop) ?? (isWhole ? null : Problems.PartsDamaged);
-        return ([file.Keep(Path.GetFileNameWithoutExtension(source.Path), target.Extension, options.KeepDates ? source : null, stop)], note);
+        return ([file.Keep(source, options, target.Extension, stop)], note);
     }
 
     /// <summary>Vorbis takes a bitrate only at some sample rates, but a quality from -1 to 10 always. In stereo, this is about the same.</summary>
@@ -596,7 +596,7 @@ internal static class Media
         if (new FileInfo(file.Path).Length < 12)
             throw new ConversionException(Problems.Damaged);
         Images.CheckSize(new FileInfo(file.Path).Length, options);
-        return ([file.Keep(Path.GetFileNameWithoutExtension(source.Path), target.Extension, options.KeepDates ? source : null, stop)], note);
+        return ([file.Keep(source, options, target.Extension, stop)], note);
     }
 }
 

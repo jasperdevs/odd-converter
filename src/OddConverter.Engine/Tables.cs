@@ -25,7 +25,7 @@ internal static partial class Tables
 
     public static (string[] Files, Message? Note) Convert(Source source, Format target, Options options, CancellationToken stop)
     {
-        string name = Path.GetFileNameWithoutExtension(source.Path);
+        string name = options.NameFor(source);
         Message? note = null;
         if (source.Format.Kind == Kind.Data && target.Kind == Kind.Data)
             return ([Images.Save(ToText(ReadData(source, out note), target, ref note), source, target, options, stop)], note);
@@ -72,7 +72,7 @@ internal static partial class Tables
             File.WriteAllBytes(Path.Combine(all.Path, unique + target.Extension), bytes);
         }
 
-        string kept = all.Keep(name, "", options.KeepDates ? source : null, stop);
+        string kept = all.Keep(source, options, "", stop);
         return ([.. Directory.GetFiles(kept).Order(StringComparer.Ordinal)], new("{0} sheets, in a folder.", sheets.Count));
     }
 

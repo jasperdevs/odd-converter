@@ -17,6 +17,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="OddConverter.Tests" />
     <InternalsVisibleTo Include="OddConverter" />
+    <InternalsVisibleTo Include="oddconverter-cli" />
     <InternalsVisibleTo Include="OddConverter.Windows.Tests" />
     <InternalsVisibleTo Include="OddConverter.Desktop.Tests" />
   </ItemGroup>

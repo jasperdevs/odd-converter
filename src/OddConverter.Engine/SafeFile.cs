@@ -36,9 +36,14 @@ internal sealed class SafeFile : IDisposable
         }
     }
 
+    /// <summary>Gives the complete file the name it should have.</summary>
+    /// <param name="extension">With its dot, or empty for a folder.</param>
+    public string Keep(Source source, Options options, string extension, CancellationToken stop) =>
+        Keep(options.NameFor(source), extension.Length > 0 && options.FileName is { } own ? System.IO.Path.GetExtension(own) : extension, options.KeepDates ? source : null, stop, options.Replace);
+
     /// <summary>Gives the complete file its name, with a number if that is taken.</summary>
     /// <returns>Where it is now.</returns>
-    public string Keep(string name, string extension, Source? datesOf = null, CancellationToken stop = default)
+    public string Keep(string name, string extension, Source? datesOf = null, CancellationToken stop = default, Replacing? replace = null)
     {
         bool isFolder = Directory.Exists(Path);
         if (datesOf is not null)
@@ -46,7 +51,8 @@ internal sealed class SafeFile : IDisposable
         for (int number = 1; ; number++)
         {
             string target = System.IO.Path.Combine(_folder, number == 1 ? name + extension : $"{name} ({number}){extension}");
-            if (File.Exists(target) || Directory.Exists(target))
+            // A folder may have more in it than what is made now, so it is never replaced.
+            if (Directory.Exists(target) || File.Exists(target) && (isFolder || replace is null) || replace?.Claim(target) == false)
                 continue;
             try
             {
@@ -55,7 +61,7 @@ internal sealed class SafeFile : IDisposable
                     if (isFolder)
                         Directory.Move(Path, target);
                     else
-                        File.Move(Path, target, overwrite: false);
+                        File.Move(Path, target, overwrite: replace is not null);
                 }, stop);
                 return target;
             }
@@ -164,6 +170,19 @@ public static class Unfinished
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         lock (Gate)
             _file = System.IO.Path.Combine(folder, $"{Environment.ProcessId}.unfinished");
+    }
+
+    /// <summary>Whether another OddConverter is writing files right now.</summary>
+    public static bool IsAnyoneBusy(string folder)
+    {
+        try
+        {
+            return Directory.Exists(folder) && Directory.GetFiles(folder, "*.unfinished").Any(list => int.TryParse(System.IO.Path.GetFileNameWithoutExtension(list), out int id) && id != Environment.ProcessId && IsRunning(id));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     /// <summary>What a run that was ended by force left in the folder for temporary files.</summary>

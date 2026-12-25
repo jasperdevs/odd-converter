@@ -203,5 +203,10 @@
   "Help": "ヘルプ",
   "Links": "リンク",
   "Support": "支援",
-  "OddConverter Settings": "OddConverter 設定"
+  "OddConverter Settings": "OddConverter 設定",
+  "Copy as command": "コマンドとしてコピー",
+  "Command line": "コマンドライン",
+  "Use OddConverter in a terminal": "ターミナルで OddConverter を使う",
+  "Every new terminal knows the command oddconverter then.": "新しく開いたターミナルで oddconverter コマンドが使えるようになります。",
+  "Copied": "コピーしました"
 }

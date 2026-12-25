@@ -203,5 +203,10 @@
   "Help": "Guida",
   "Links": "Link",
   "Support": "Sostieni il progetto",
-  "OddConverter Settings": "Impostazioni di OddConverter"
+  "OddConverter Settings": "Impostazioni di OddConverter",
+  "Copy as command": "Copia come comando",
+  "Command line": "Riga di comando",
+  "Use OddConverter in a terminal": "Usa OddConverter in un terminale",
+  "Every new terminal knows the command oddconverter then.": "Ogni nuovo terminale conosce poi il comando oddconverter.",
+  "Copied": "Copiato"
 }

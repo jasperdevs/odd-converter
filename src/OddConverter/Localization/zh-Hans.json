@@ -203,5 +203,10 @@
   "Help": "帮助",
   "Links": "相关链接",
   "Support": "支持",
-  "OddConverter Settings": "OddConverter 设置"
+  "OddConverter Settings": "OddConverter 设置",
+  "Copy as command": "复制为命令",
+  "Command line": "命令行",
+  "Use OddConverter in a terminal": "在终端中使用 OddConverter",
+  "Every new terminal knows the command oddconverter then.": "之后每个新打开的终端都能使用 oddconverter 命令。",
+  "Copied": "已复制"
 }

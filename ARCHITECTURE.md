@@ -3,7 +3,7 @@
 ```
 OddConverter.sln
 ├── src/OddConverter.Engine         everything that converts, without any window
-├── src/OddConverter.Cli            oddconvert, the command line for Windows
+├── src/OddConverter.Cli            the command oddconverter for Windows; elsewhere the app is it
 ├── src/OddConverter                the app: WPF on Windows, and the source of the other two
 ├── src/OddConverter.Desktop        the app for Linux and macOS: compiles src/OddConverter again
 ├── src/OddConverter.Toolkit        OddSnap's stand-in for WPF on those two, compiled from the submodule
