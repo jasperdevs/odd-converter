@@ -45,7 +45,7 @@ public partial class App : Application
 #endif
             .SetAutoApplyOnStartup(args is not ["--command", ..] && !Unfinished.IsAnyoneBusy(AppPaths.Data)) // it would end what a script converts
             .Run();
-        Ffmpeg.Folder = AppPaths.Parts;
+        Part.Folder = AppPaths.Parts;
 
         // command\oddconverter.exe asks for something that only the app can do.
         if (args is ["--command", ..])

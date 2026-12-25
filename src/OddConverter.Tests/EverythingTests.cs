@@ -31,7 +31,7 @@ public sealed class EverythingTests(Samples samples, ITestOutputHelper output)
             var source = Source.Open(samples[name]);
             var targets = Formats.TargetsOf(source);
             Assert.NotEmpty(targets);
-            jobs.AddRange(targets.Select(target => new Job(source, target, new Options { Folder = samples.Empty(), OnePdf = false })));
+            jobs.AddRange(targets.Select(target => new Job(source, target, new Options { Folder = samples.Empty(), OnePdf = false })).Where(job => !job.NeedsPandoc || DocumentTests.HasPandoc));
         }
 
         Conversion.RunAsync(jobs).GetAwaiter().GetResult();

@@ -5,9 +5,9 @@ name: Core
 on:
   push:
     branches: [main]
-    paths: ['core/**', '.github/workflows/core.yml']
+    paths: ['core/**', 'licenses/rust.txt', 'scripts/licenses.py', '.github/workflows/core.yml']
   pull_request:
-    paths: ['core/**', '.github/workflows/core.yml']
+    paths: ['core/**', 'licenses/rust.txt', 'scripts/licenses.py', '.github/workflows/core.yml']
   schedule:
     - cron: '20 5 * * 1' # New holes in libraries are found without a change here.
   workflow_dispatch:
@@ -43,6 +43,8 @@ jobs:
           get EmbarkStudios/cargo-deny/releases/download/0.18.9/cargo-deny-0.18.9-x86_64-unknown-linux-musl.tar.gz
           "$RUNNER_TEMP/cargo-audit" audit --deny warnings
           "$RUNNER_TEMP/cargo-deny" check licenses sources
+      - name: Their texts in licenses/rust.txt
+        run: python3 ../scripts/licenses.py --check
       # Miri runs the tests of the border in a slow machine that notices every wrong use of memory.
       - name: Memory at the border
         run: cargo +nightly miri test -p odd-border

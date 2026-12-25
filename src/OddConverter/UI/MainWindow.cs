@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Windows;
@@ -38,8 +39,14 @@ internal sealed partial class MainWindow : Window
 
     private bool _isAdding, _wasConverted;
     private CancellationTokenSource? _running;
+    private Pause? _pause;
+    private readonly Stopwatch _worked = new();
+    private TimeLeft _left = new();
     private List<FileItem> _batch = [];
-    private double? _gettingFfmpeg;
+
+    /// <summary>Files that came while others were converted. They are next.</summary>
+    private readonly List<FileItem> _late = [];
+    private (Part Part, double Done)? _gettingPart;
     private ProgressBar? _progress;
     private TextBlock? _status;
     private Button? _convert;
@@ -86,6 +93,7 @@ internal sealed partial class MainWindow : Window
             Preferences.Changed -= PreferencesChanged;
             Theme.Changed -= LookChanged;
             _refresh.Stop();
+            _groups.ForEach(group => group.Close());
             _closing.Cancel();
         };
 
@@ -175,7 +183,7 @@ internal sealed partial class MainWindow : Window
         title.FontWeight = FontWeights.SemiBold;
         title.TextAlignment = TextAlignment.Center;
         AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level1);
-        var about = Parts.Words(Parts.T("Pictures, videos, sound, PDFs, tables, and subtitles."), quiet: true);
+        var about = Parts.Words(Parts.T("Pictures, videos, sound, documents, tables, and subtitles."), quiet: true);
         about.TextAlignment = TextAlignment.Center;
         about.Margin = new Thickness(0, 8, 0, 20);
         var files = WindowParts.Answer("Choose files", ChooseFiles, does: true);
@@ -334,7 +342,7 @@ internal sealed partial class MainWindow : Window
         Button button = null!;
         return button = Parts.IconButton('\uE8C8', "Copy as command", async () =>
         {
-            string text = string.Join(Environment.NewLine, _groups.Where(group => group.IsReady).Select(group => Commands.Write([.. group.Items.Select(item => item.Source)], group.Target, group.Options(), Preferences.Current)));
+            string text = string.Join(Environment.NewLine, _groups.Where(group => group.IsReady).SelectMany(group => group.AsCommands()));
             if (!await Copier.TryCopyAsync(text))
                 return;
             button.Content = Parts.Glyph('\uE73E');
@@ -353,10 +361,28 @@ internal sealed partial class MainWindow : Window
         _status.Margin = new Thickness(0, 6, 0, 0);
         _progress = new ProgressBar { Height = 4, Maximum = 1 };
         AutomationProperties.SetName(_progress, Parts.T("Progress"));
-        var cancel = WindowParts.Answer("Cancel", () => { _running?.Cancel(); });
-        cancel.Margin = new Thickness(16, 0, 0, 0);
+        var cancel = WindowParts.Answer("Cancel", () =>
+        {
+            _pause?.Set(false);
+            _running?.Cancel();
+        });
+        Button pause = null!;
+        pause = WindowParts.Answer("Pause", () =>
+        {
+            if (_pause is null)
+                return;
+            _pause.Set(!_pause.IsOn);
+            if (_pause.IsOn)
+                _worked.Stop();
+            else
+                _worked.Start();
+            pause.Content = Parts.T(_pause.IsOn ? "Resume" : "Pause");
+            ShowProgress();
+        });
         _next = cancel;
-        return Bottom(new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { _progress, _status } }, cancel);
+        var answers = WindowParts.Row(8, pause, cancel);
+        answers.Margin = new Thickness(16, 0, 0, 0);
+        return Bottom(new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { _progress, _status } }, answers);
     }
 
     private Border DoneBottom()
@@ -438,9 +464,16 @@ internal sealed partial class MainWindow : Window
                             group.Add(items.Skip(1));
                         group.Changed += GroupChanged;
                         group.Emptied += GroupEmptied;
-                        if (IsRunning)
-                            group.Lock(true);
                         _groups.Add(group);
+                    }
+
+                    // What is dropped onto a list that is being converted belongs to it.
+                    if (IsRunning && group.IsLocked && !group.BecomesOne)
+                    {
+                        foreach (var item in items)
+                            item.Job = group.JobFor(item, group.Items.IndexOf(item) + 1);
+                        _late.AddRange(items);
+                        _batch.AddRange(items);
                     }
 
                     added = group;
@@ -483,6 +516,7 @@ internal sealed partial class MainWindow : Window
 
     private void GroupEmptied(FileGroup group)
     {
+        group.Close();
         _groups.Remove(group);
         Show(null);
     }
@@ -558,12 +592,18 @@ internal sealed partial class MainWindow : Window
         if (IsRunning || _isAdding || _groups.Count == 0 || !_groups.TrueForAll(group => group.IsReady))
             return;
         _batch = [];
+        _late.Clear();
+        int number = 0;
         foreach (var group in _groups)
         {
-            var options = group.Options();
-            foreach (var item in group.Items.Where(item => item.State is State.Waiting or State.Stopped))
+            // One file of all of them is made again with all of them.
+            bool isAgain = group.BecomesOne && group.Items.Exists(item => item.State is State.Waiting or State.Stopped);
+            foreach (var item in group.Items)
             {
-                item.Job = new Job(item.Source, group.Target, options);
+                number++;
+                if (!isAgain && item.State is not (State.Waiting or State.Stopped))
+                    continue;
+                item.Job = group.JobFor(item, number);
                 _batch.Add(item);
             }
         }
@@ -573,26 +613,35 @@ internal sealed partial class MainWindow : Window
         foreach (var group in _groups)
             group.Lock(true);
         using var running = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
-        _running = running;
-        _gettingFfmpeg = null;
+        using var pause = new Pause();
+        (_running, _pause, _gettingPart, _left) = (running, pause, null, new TimeLeft());
+        _worked.Restart();
         ShowBottom();
         _refresh.Start();
         ShowProgress();
         using (StayAwake.While())
         {
             var jobs = _batch.Select(item => item.Job!).ToList();
-            try
+            while (jobs.Count > 0)
             {
-                await (_work = Task.Run(() => Conversion.RunAsync(jobs, null, done => _gettingFfmpeg = done, running.Token)));
-            }
-            catch (Exception ex)
-            {
-                Log.Error("convert", ex);
+                try
+                {
+                    var now = jobs;
+                    await (_work = Task.Run(() => Conversion.RunAsync(now, null, (part, done) => _gettingPart = (part, done), running.Token, pause)));
+                }
+                catch (Exception ex)
+                {
+                    Log.Error("convert", ex);
+                }
+
+                jobs = running.IsCancellationRequested ? [] : [.. _late.Select(item => item.Job!)];
+                _late.Clear();
             }
         }
 
         _refresh.Stop();
-        _running = null;
+        _worked.Stop();
+        (_running, _pause) = (null, null);
         ShowOnTaskbarButton(null);
         foreach (var job in _batch.Select(item => item.Job!).Where(job => job.Problem is not null))
             Log.Warning("convert", $"{job.Source.Format} to {job.Target}: {job.Message}", job.Problem);
@@ -623,21 +672,26 @@ internal sealed partial class MainWindow : Window
 
     private void ShowProgress()
     {
+        double seconds = _worked.Elapsed.TotalSeconds;
         foreach (var group in _groups)
-            group.Update();
+            group.Update(seconds);
         if (_progress is null || _status is null || _batch.Count == 0)
             return;
-        if (_gettingFfmpeg is < 1 and var got && !Ffmpeg.IsReady)
+        if (_gettingPart is ({ } part, < 1 and var got))
         {
+            _worked.Restart(); // it says nothing about how fast files are converted
             _progress.Value = got;
-            _status.Text = Parts.T("Getting the part for video and sound, only this once: {0} of {1} MB", (int)(got * Ffmpeg.DownloadMegabytes), Ffmpeg.DownloadMegabytes);
+            _status.Text = Parts.T(part == Ffmpeg.Part ? "Getting the part for video and sound, only this once: {0} of {1} MB" : "Getting the part for documents, only this once: {0} of {1} MB", (int)(got * part.Megabytes), part.Megabytes);
             return;
         }
 
-        double done = _batch.Average(item => item.State is State.Waiting ? 0 : item.State is State.Working ? item.Job!.Progress : 1);
+        // By how much work each is: one long video takes longer than a hundred photos.
+        double done = _batch.Sum(item => item.Job!.Weight * (item.State is State.Waiting ? 0 : item.State is State.Working ? item.Job.Progress : 1)) / _batch.Sum(item => item.Job!.Weight);
         int finished = _batch.Count(item => item.State is not (State.Waiting or State.Working));
         _progress.Value = done;
-        _status.Text = _running is { IsCancellationRequested: true } ? Parts.T("Stopping...") : Parts.T("{0} of {1}", finished, _batch.Count);
+        var left = _left.Add(seconds, done);
+        string count = Parts.T("{0} of {1}", finished, _batch.Count);
+        _status.Text = _running is { IsCancellationRequested: true } ? Parts.T("Stopping...") : _pause is { IsOn: true } ? $"{count} · {Parts.T("Paused")}" : left is { } time ? $"{count} · {Parts.T(TimeLeft.Say(time))}" : count;
         ShowOnTaskbarButton(done);
     }
 
@@ -650,6 +704,7 @@ internal sealed partial class MainWindow : Window
 
     private void StartOver()
     {
+        _groups.ForEach(group => group.Close());
         _groups.Clear();
         ForgetLeftOut();
         Show(null);

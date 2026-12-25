@@ -1,0 +1,593 @@
+using System.Globalization;
+using System.IO;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using OddConverter.Engine;
+using OddConverter.Services;
+using OddSnap.Services;
+using OddSnap.UI;
+using Button = Wpf.Ui.Controls.Button;
+using HorizontalAlignment = System.Windows.HorizontalAlignment;
+using TextBlock = System.Windows.Controls.TextBlock;
+using TextBox = Wpf.Ui.Controls.TextBox;
+
+namespace OddConverter.UI;
+
+/// <summary>
+/// One file by itself: what it looks like, what it becomes and how large that will be, and what to change about it before.
+/// </summary>
+internal sealed class EditWindow : Window
+{
+    private const int Pixels = 1600;
+    private static readonly (string Name, string? Shape)[] Shapes = [("Whole picture", null), ("Free", "free"), ("1:1", "1:1"), ("4:3", "4:3"), ("3:2", "3:2"), ("16:9", "16:9"), ("9:16", "9:16"), ("4:5", "4:5")];
+
+    private readonly Source _source;
+    private readonly Func<Format, Options> _optionsFor;
+    private readonly IReadOnlyList<Format> _targets;
+    private readonly Format _usual;
+    private readonly PictureView _view = new() { Margin = new Thickness(Sizes.WindowEdge, 8, Sizes.WindowEdge, 0) };
+    private readonly TextBlock _message = Parts.Words("", quiet: true), _size = Parts.Words("", quiet: true, wraps: false), _length = Parts.Words("", quiet: true, wraps: false), _where = Parts.Words("", quiet: true, wraps: false);
+    private readonly CancellationTokenSource _closing = new();
+    private readonly DispatcherTimer _soon = new() { Interval = TimeSpan.FromMilliseconds(350) };
+    private readonly System.Windows.Controls.ComboBox? _shapes;
+    private readonly Button? _compare;
+    private readonly Button _done;
+    private readonly TextBox? _start, _end, _pages;
+    private readonly StackPanel _strip = new() { Margin = new Thickness(Sizes.WindowEdge, 12, Sizes.WindowEdge, 0), Visibility = Visibility.Collapsed };
+    private TimelineBar? _bar;
+    private Preview.About? _about;
+    private CancellationTokenSource _guessing = new();
+    private byte[]? _original;
+    private int _shownPictures;
+    private bool _isComparing, _isTyping, _isDrawing, _drawAgain, _shapeIsFree;
+    private int _page, _pageCount = 1;
+    private Format? _own;
+
+    /// <param name="usual">What the other files in the list become.</param>
+    /// <param name="optionsFor">What was chosen for the list, for one of its formats.</param>
+    public EditWindow(FileItem item, IReadOnlyList<Format> targets, Format usual, Func<Format, Options> optionsFor)
+    {
+        (_source, _targets, _usual, _optionsFor) = (item.Source, targets, usual, optionsFor);
+        (Edit, Pages, _own) = (item.Edit, item.Pages, item.Target);
+        Title = _source.Name;
+        Width = 820;
+        Height = 660;
+        MinWidth = 640;
+        MinHeight = 480;
+        ResizeMode = ResizeMode.CanResize;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+
+        bool hasPicture = _source.Format.Kind is Kind.Picture or Kind.Video, hasTime = _source.Format.Kind is Kind.Video or Kind.Sound, isPdf = _source.Format == Formats.Pdf;
+        var tools = new WrapPanel { Margin = new Thickness(Sizes.WindowEdge, 12, Sizes.WindowEdge, 0) };
+        void Tool(FrameworkElement control, double gap = 4)
+        {
+            control.Margin = new Thickness(0, 0, gap, 4);
+            tools.Children.Add(control);
+        }
+
+        if (hasPicture || isPdf)
+        {
+            var left = Parts.IconButton('\uE7AD', "Turn left", () => Turn(270));
+            ((TextBlock)left.Content).RenderTransformOrigin = new System.Windows.Point(0.5, 0.5);
+            ((TextBlock)left.Content).RenderTransform = new ScaleTransform(-1, 1);
+            Tool(left);
+            Tool(Parts.IconButton('\uE7AD', "Turn right", () => Turn(90)));
+        }
+
+        if (hasPicture)
+        {
+            Tool(Parts.IconButton('\uE8AB', "Mirror", Mirror), 12);
+            _shapeIsFree = Edit.Crop is { Shape: null };
+            string? shape = _shapeIsFree ? "free" : Edit.Crop?.ToString();
+            _shapes = Parts.Choice("Crop", Shapes.Select(one => (one.Shape is null or "free" ? Parts.T(one.Name) : one.Name, one.Shape, (string?)null)), shape, ChooseShape, 144);
+            _shapes.ToolTip = Parts.T("Crop");
+            Tool(_shapes, 12);
+        }
+
+        if (isPdf)
+        {
+            Tool(new Border { Width = 8 });
+            Tool(Leaving("‹", "Previous page", -1));
+            Tool(_where);
+            Tool(Leaving("›", "Next page", 1), 12);
+            _pages = Typed("Pages", Pages ?? "", Parts.T("All pages"), 160, "Such as 1-3, 7. All of them if this is empty.", _ => Changed());
+            Tool(WindowParts.Row(8, Parts.Words(Parts.T("Pages"), wraps: false), _pages), 12);
+        }
+
+        if (hasTime)
+        {
+            _start = Typed("Start", Edit.Start > TimeSpan.Zero ? Edit.Time(Edit.Start) : "", "0:00", 96, "Such as 1:23 or 0:05.5.", _ => TimeTyped());
+            _end = Typed("End", Edit.End is { } end ? Edit.Time(end) : "", "", 96, "Such as 1:23 or 0:05.5.", _ => TimeTyped());
+            Tool(WindowParts.Row(8, Parts.Words(Parts.T("Start"), wraps: false), _start), 12);
+            Tool(WindowParts.Row(8, Parts.Words(Parts.T("End"), wraps: false), _end), 12);
+            Tool(_length, 16);
+        }
+
+        var about = WindowParts.Row(12);
+        if (_targets.Count > 1)
+        {
+            var target = Parts.Choice("Convert to", _targets.Select(format => (format.Name, format, (string?)null)), Target, format =>
+            {
+                _own = format == _usual ? null : format;
+                Changed();
+            }, 112);
+            target.ToolTip = Parts.T("Convert to");
+            target.Margin = new Thickness(0, 0, 12, 0);
+            about.Children.Add(target);
+        }
+
+        if (_source.Format.Kind == Kind.Picture && !_source.IsAnimated)
+        {
+            _compare = Parts.IconButton('\uE890', "Compare", ToggleCompare, showText: true, quiet: false);
+            _compare.ToolTip = Parts.T("The original on the left, the new file on the right.");
+            Tool(_compare, 12);
+        }
+
+        about.Children.Add(_size);
+        Tool(Parts.IconButton('\uE777', "Reset", Reset, showText: true), 0);
+
+        _message.TextAlignment = TextAlignment.Center;
+        _message.HorizontalAlignment = HorizontalAlignment.Center;
+        _message.MaxWidth = 480;
+        Parts.Announce(_size);
+        Parts.KeepOrder(_size);
+        AutomationProperties.SetName(_view, _source.Name);
+        _view.Cut += () => { SetCrop(_view.Kept); ChangedSoon(); };
+        _done = WindowParts.Answer("Done", Finish, does: true);
+        _done.IsDefault = true;
+        var footer = WindowParts.Footer(about, WindowParts.Answer("Cancel", Close, cancels: true), _done);
+
+        var layout = new Grid();
+        bool isSound = _source.Format.Kind == Kind.Sound;
+        if (isSound)
+        {
+            // There is nothing to see but the strip.
+            Height = MinHeight = 340;
+            _view.Visibility = Visibility.Collapsed;
+            _strip.VerticalAlignment = VerticalAlignment.Center;
+        }
+
+        foreach (var height in (GridLength[])[isSound ? GridLength.Auto : new(1, GridUnitType.Star), isSound ? new(1, GridUnitType.Star) : GridLength.Auto, GridLength.Auto, GridLength.Auto])
+            layout.RowDefinitions.Add(new RowDefinition { Height = height });
+        UIElement[] rows = [_view, _strip, tools, footer];
+        for (int row = 0; row < rows.Length; row++)
+        {
+            Grid.SetRow(rows[row], row);
+            layout.Children.Add(rows[row]);
+        }
+
+        Grid.SetRowSpan(_message, 2);
+        layout.Children.Add(_message);
+        Content = layout;
+        _soon.Tick += (_, _) => { _soon.Stop(); _ = GuessAsync(); };
+        Closed += (_, _) =>
+        {
+            _soon.Stop();
+            _closing.Cancel();
+            _guessing.Cancel();
+        };
+        Loaded += (_, _) => _ = OpenAsync();
+        Parts.Dress(this, layout);
+    }
+
+    /// <summary>What was changed.</summary>
+    public Edit Edit { get; private set; }
+
+    /// <summary>The pages that were chosen, or null for all.</summary>
+    public string? Pages { get; private set; }
+
+    /// <summary>What this one becomes, if it is not what the others do.</summary>
+    public Format? OwnTarget => _own;
+
+    /// <summary>Whether it was left with Done.</summary>
+    public bool IsDone { get; private set; }
+
+    internal Task Opened { get; private set; } = Task.CompletedTask;
+
+    private Format Target => _own ?? _usual;
+
+    // Showing it
+
+    private Task OpenAsync() => Opened = OpenOnceAsync();
+
+    private async Task OpenOnceAsync()
+    {
+        try
+        {
+            if (_source.Format.Kind is Kind.Video or Kind.Sound)
+            {
+                if (!Ffmpeg.IsReady)
+                {
+                    int megabytes = Ffmpeg.Part.Megabytes;
+                    var progress = new Progress<double>(done => _message.Text = done >= 1 ? "" : Parts.T("Getting the part for video and sound, only this once: {0} of {1} MB", (int)(done * megabytes), megabytes));
+                    await Task.Run(() => Ffmpeg.Part.GetAsync(((IProgress<double>)progress).Report, _closing.Token));
+                }
+
+                _about = await Preview.AboutAsync(_source, _closing.Token);
+                ShowStrip(_about);
+            }
+            else if (_source.Format == Formats.Pdf)
+            {
+                _pageCount = await Task.Run(() => PdfReader.Count(_source));
+                ShowPlace();
+            }
+
+            _message.Text = "";
+            await DrawAsync();
+            await GuessAsync();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            Log.Warning("edit", _source.Format.Id, ex);
+            _message.Text = Parts.T(Problems.Explain(ex));
+        }
+    }
+
+    /// <summary>The picture as it is turned now. While one is made, only the newest wish counts.</summary>
+    private async Task DrawAsync()
+    {
+        if (_source.Format.Kind == Kind.Sound)
+            return;
+        if (_isDrawing)
+        {
+            _drawAgain = true;
+            return;
+        }
+
+        _isDrawing = true;
+        try
+        {
+            do
+            {
+                _drawAgain = false;
+                bool isVideo = _source.Format.Kind == Kind.Video;
+                if (_original is null || isVideo || _source.Format == Formats.Pdf)
+                    _original = (await Preview.PictureAsync(_source, Pixels, _bar?.Position ?? Edit.Start, _page, _closing.Token)).Png;
+                var turned = Edit with { Crop = null };
+                byte[] shown = _original;
+                if (turned.Turn != 0 || turned.Mirror)
+                    shown = await Preview.TurnAsync(_original, turned, _closing.Token);
+                _view.Picture = Open(shown);
+                ShowCrop();
+            }
+            while (_drawAgain);
+        }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            _isDrawing = false;
+        }
+    }
+
+    internal static BitmapSource Open(byte[] png)
+    {
+        var picture = new BitmapImage();
+        picture.BeginInit();
+        picture.CacheOption = BitmapCacheOption.OnLoad;
+        picture.StreamSource = new MemoryStream(png);
+        picture.EndInit();
+        picture.Freeze();
+        return picture;
+    }
+
+    private void ShowStrip(Preview.About about)
+    {
+        if (about.Length <= TimeSpan.FromSeconds(0.2))
+            return;
+        var timeline = RecordingTimeline.Whole(about.Length);
+        if (Edit.End is { } end)
+            timeline = timeline.WithEnd(end);
+        timeline = timeline.WithStart(Edit.Start);
+        _bar = new TimelineBar(timeline) { Height = 74 };
+        AutomationProperties.SetName(_bar, Parts.T("Drag the ends to cut it."));
+        _bar.Changing += (next, _) =>
+        {
+            _bar.Timeline = next;
+            Edit = Edit with { Start = next.Start, End = next.End < next.Duration ? next.End : null };
+            _isTyping = true;
+            _start!.Text = Edit.Start > TimeSpan.Zero ? Edit.Time(Rounded(Edit.Start)) : "";
+            _end!.Text = Edit.End is { } last ? Edit.Time(Rounded(last)) : "";
+            _isTyping = false;
+            ShowLength();
+            ChangedSoon();
+        };
+        _bar.PositionChanged += at => _ = DrawAsync();
+        _bar.MoveTo(Edit.Start);
+        _strip.Children.Add(_bar);
+        _strip.Visibility = Visibility.Visible;
+        _end!.PlaceholderText = Edit.Time(Rounded(about.Length));
+        ShowLength();
+        _ = FillStripAsync(_bar, about);
+    }
+
+    private static TimeSpan Rounded(TimeSpan time) => TimeSpan.FromMilliseconds(Math.Round(time.TotalMilliseconds / 10) * 10);
+
+    private async Task FillStripAsync(TimelineBar bar, Preview.About about)
+    {
+        const int Count = 12;
+        _shownPictures++;
+        try
+        {
+            if (about.Size.Width > 0)
+            {
+                await Preview.MomentsAsync(_source, about.Length, Count, 56, (index, png) => Dispatcher.BeginInvoke(() => bar.AddPicture(index, Count, Open(png))), _closing.Token);
+                return;
+            }
+
+            // A sound has no picture, so the strip is large and shows where it is loud.
+            bar.Height = 160;
+            var wave = await Preview.WaveAsync(_source, Count, 1200, 142, _closing.Token);
+            for (int i = 0; i < Count; i++)
+                bar.AddPicture(i, Count, Open(wave[i]));
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Log.Warning("edit.strip", _source.Format.Id, ex); // it can be cut without them
+        }
+        finally
+        {
+            _shownPictures--;
+        }
+    }
+
+    private void ShowLength()
+    {
+        if (_about is null)
+            return;
+        var length = (Edit.End ?? _about.Length) - Edit.Start;
+        _length.Text = Parts.T("{0} long", Edit.Time(Rounded(length)));
+    }
+
+    // Changing it
+
+    private void Turn(int degrees)
+    {
+        // Turned after it was mirrored is the other way around for the file, which is turned first.
+        Edit = Edit with { Turn = (Edit.Turn + (Edit.Mirror ? 360 - degrees : degrees)) % 360, Crop = Edit.Crop is null ? null : TurnedCrop(Edit.Crop, degrees) };
+        Changed(draw: true);
+    }
+
+    private static Crop TurnedCrop(Crop crop, int degrees) => crop switch
+    {
+        { Shape: { } } => crop,
+        _ when degrees == 90 => Crop.Part(1 - crop.Top - crop.Height, crop.Left, crop.Height, crop.Width),
+        _ => Crop.Part(crop.Top, 1 - crop.Left - crop.Width, crop.Height, crop.Width),
+    };
+
+    private void Mirror()
+    {
+        Edit = Edit with { Mirror = !Edit.Mirror, Crop = Edit.Crop is { Shape: null } crop ? Crop.Part(1 - crop.Left - crop.Width, crop.Top, crop.Width, crop.Height) : Edit.Crop };
+        Changed(draw: true);
+    }
+
+    private void ChooseShape(string? shape)
+    {
+        StopComparing();
+        _shapeIsFree = shape == "free";
+        Edit = Edit with { Crop = shape is null ? null : shape == "free" ? Edit.Crop is null ? Crop.Part(0.1, 0.1, 0.8, 0.8) : SharesOf(_view.Kept) : Crop.Parse(shape) };
+        ShowCrop();
+        Changed();
+    }
+
+    private void ShowCrop()
+    {
+        if (Edit.Crop is not { } crop)
+        {
+            _view.Shape = null;
+            _view.Kept = null;
+        }
+        else if (crop.Shape is { } shape)
+        {
+            _view.Shape = shape;
+        }
+        else
+        {
+            // Moved by hand, a frame keeps the shape that was chosen.
+            _view.Shape = null;
+            _view.Kept = new Rect(crop.Left, crop.Top, crop.Width, crop.Height);
+            _view.KeepShape(_shapeIsFree ? null : ShapeChosen);
+        }
+    }
+
+    private double? ShapeChosen => _shapes?.SelectedItem is ComboBoxItem { Tag: string text } ? Crop.Parse(text)?.Shape : null;
+
+    private void SetCrop(Rect? kept) => Edit = Edit with { Crop = SharesOf(kept) };
+
+    private static Crop? SharesOf(Rect? kept) => kept is { } part ? Crop.Part(Math.Round(part.X, 4), Math.Round(part.Y, 4), Math.Round(part.Width, 4), Math.Round(part.Height, 4)) : null;
+
+    private Button Leaving(string arrow, string name, int by)
+    {
+        var button = Parts.IconButton(' ', name, () => Leaf(by));
+        button.Content = Parts.Words(arrow, 20, wraps: false);
+        return button;
+    }
+
+    private void Leaf(int by)
+    {
+        int next = Math.Clamp(_page + by, 0, _pageCount - 1);
+        if (next == _page)
+            return;
+        _page = next;
+        ShowPlace();
+        _ = DrawAsync();
+    }
+
+    private void ShowPlace() => _where.Text = Parts.T("{0} of {1}", _page + 1, _pageCount);
+
+    private void TimeTyped()
+    {
+        if (_isTyping)
+            return;
+        var (start, end) = (_start!.Text.Trim(), _end!.Text.Trim());
+        TimeSpan? from = start.Length == 0 ? TimeSpan.Zero : Edit.ParseTime(start), to = end.Length == 0 ? null : Edit.ParseTime(end);
+        bool fromIsRight = from is not null && (_about is null || from < _about.Length), toIsRight = end.Length == 0 || to is not null && to > (from ?? TimeSpan.Zero);
+        MarkWrong(_start, !fromIsRight);
+        MarkWrong(_end, !toIsRight);
+        _done.IsEnabled = fromIsRight && toIsRight;
+        if (!_done.IsEnabled)
+            return;
+        Edit = Edit with { Start = from!.Value, End = _about is not null && to >= _about.Length ? null : to };
+        if (_bar is not null && _about is not null)
+        {
+            var whole = RecordingTimeline.Whole(_about.Length);
+            _bar.Timeline = whole.WithEnd(Edit.End ?? _about.Length).WithStart(Edit.Start);
+            _bar.MoveTo(Edit.Start);
+        }
+
+        ShowLength();
+        _ = DrawAsync();
+        ChangedSoon();
+    }
+
+    private static void MarkWrong(TextBox box, bool wrong)
+    {
+        if (wrong)
+            box.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "SystemFillColorCriticalBrush");
+        else
+            box.ClearValue(System.Windows.Controls.Control.ForegroundProperty);
+    }
+
+    private static TextBox Typed(string name, string text, string hint, double width, string help, Action<string> changed)
+    {
+        var box = new TextBox { Text = text, PlaceholderText = hint, Width = width, Height = Sizes.ControlHeight, Padding = new Thickness(10, 4, 10, 4), ClearButtonEnabled = false, MaxLength = 60, FontSize = Sizes.Text, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = Parts.T(help) };
+        AutomationProperties.SetName(box, Parts.T(name));
+        AutomationProperties.SetHelpText(box, Parts.T(help));
+        box.TextChanged += (_, _) => changed(box.Text);
+        return box;
+    }
+
+    private void Reset()
+    {
+        (Edit, Pages) = (Edit.None, null);
+        _isTyping = true;
+        if (_pages is not null)
+            _pages.Text = "";
+        if (_start is not null && _end is not null)
+        {
+            _start.Text = _end.Text = "";
+            MarkWrong(_start, false);
+            MarkWrong(_end, false);
+        }
+
+        _isTyping = false;
+        _done.IsEnabled = true;
+        if (_shapes is not null)
+            _shapes.SelectedIndex = 0;
+        if (_bar is not null && _about is not null)
+            _bar.Timeline = RecordingTimeline.Whole(_about.Length);
+        ShowLength();
+        ShowCrop();
+        Changed(draw: true);
+    }
+
+    private void Changed(bool draw = false)
+    {
+        if (_pages is not null)
+        {
+            string text = _pages.Text.Trim();
+            bool isRight = text.Length == 0;
+            try { isRight |= PdfReader.Pages(text, _pageCount).Length > 0; }
+            catch (ConversionException) { }
+            MarkWrong(_pages, !isRight);
+            _done.IsEnabled = isRight;
+            if (isRight)
+                Pages = text.Length == 0 ? null : text;
+        }
+
+        if (draw)
+            _ = DrawAsync();
+        ChangedSoon();
+    }
+
+    // What it becomes
+
+    private Options Options() => _optionsFor(Target) with { Edit = Edit, Pages = Pages };
+
+    private void ChangedSoon()
+    {
+        _guessing.Cancel();
+        _soon.Stop();
+        _soon.Start();
+    }
+
+    private async Task GuessAsync()
+    {
+        _guessing.Cancel();
+        var guessing = _guessing = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
+        string before = ByteSize.Show(_source.Size);
+        _size.Text = $"{before} → …";
+        try
+        {
+            if (_isComparing && Target.Kind is Kind.Picture or Kind.Document)
+            {
+                var (png, size, _) = await Preview.ResultAsync(_source, Target, Options(), Pixels, guessing.Token);
+                guessing.Token.ThrowIfCancellationRequested();
+                _view.Names = ($"{Parts.T("Before")}  {before}", $"{Parts.T("After")}  {ByteSize.Show(size.Bytes)}");
+                _view.Result = Open(png);
+                _size.Text = $"{before} → {ByteSize.Show(size.Bytes)}";
+                return;
+            }
+
+            var guess = await Preview.SizeAsync(_source, Target, Options(), guessing.Token);
+            guessing.Token.ThrowIfCancellationRequested();
+            _size.Text = guess is not { } found ? before : found.IsExact ? $"{before} → {ByteSize.Show(found.Bytes)}" : Parts.T("{0} → about {1}", before, ByteSize.Show(found.Bytes));
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            StopComparing();
+            _size.Text = Parts.T(Problems.Explain(ex));
+        }
+    }
+
+    private void ToggleCompare()
+    {
+        if (_isComparing)
+        {
+            StopComparing();
+            return;
+        }
+
+        _isComparing = true;
+        MarkCompare();
+        _ = GuessAsync();
+    }
+
+    private void StopComparing()
+    {
+        _isComparing = false;
+        _view.Result = null;
+        MarkCompare();
+    }
+
+    private void MarkCompare()
+    {
+        if (_compare is null)
+            return;
+        _compare.Appearance = _isComparing ? Wpf.Ui.Controls.ControlAppearance.Primary : Wpf.Ui.Controls.ControlAppearance.Secondary;
+        foreach (var part in ((StackPanel)_compare.Content).Children.OfType<TextBlock>())
+            part.SetResourceReference(TextBlock.ForegroundProperty, _isComparing ? "TextOnAccentFillColorPrimaryBrush" : "TextFillColorPrimaryBrush");
+    }
+
+    private void Finish()
+    {
+        IsDone = true;
+        Close();
+    }
+
+    // For tests and pictures
+
+    internal void CompareForTest() => ToggleCompare();
+
+    /// <summary>Whether it shows everything that it is going to show.</summary>
+    internal bool IsReadyForTest => IsLoaded && Opened.IsCompleted && !_isDrawing && !_soon.IsEnabled && _size.Text.Length > 0 && !_size.Text.EndsWith('…') && _shownPictures <= 0;
+
+    internal PictureView ViewForTest => _view;
+    internal string SizeForTest => _size.Text;
+}

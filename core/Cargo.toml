@@ -22,3 +22,8 @@ panic = "unwind"
 lto = "fat"
 codegen-units = 1
 strip = true
+
+# A very large library, which takes ten minutes to build otherwise and is quick enough this way.
+[profile.release.package.docxide-pdf]
+opt-level = 1
+codegen-units = 16

@@ -16,8 +16,8 @@ public sealed class Samples : IDisposable
     {
         if (!Ffmpeg.IsReady)
         {
-            Ffmpeg.Folder = Path.Combine(Path.GetTempPath(), "oddconverter-tests-ffmpeg");
-            Ffmpeg.GetAsync(null, CancellationToken.None).GetAwaiter().GetResult(); // checks its SHA-256 too
+            Part.Folder = Path.Combine(Path.GetTempPath(), "oddconverter-tests-ffmpeg");
+            Ffmpeg.Part.GetAsync(null, CancellationToken.None).GetAwaiter().GetResult(); // checks its SHA-256 too
         }
 
         Pictures();

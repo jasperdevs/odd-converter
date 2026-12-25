@@ -23,7 +23,7 @@ SKIP = ("AppCommands.cs", "MediaInfo.cs", "PdfWriter.cs.x")
 
 def texts():
     found = {}
-    files = [*(SRC / "OddConverter").rglob("*.cs"), *(SRC / "OddConverter.Desktop").glob("*.cs"), *(SRC / "OddConverter.Engine").glob("*.cs")]
+    files = [*(SRC / "OddConverter").rglob("*.cs"), *(SRC / "OddConverter.Desktop").glob("*.cs"), *(SRC / "OddConverter.Engine").glob("*.cs"), *(SRC / "OddConverter.Engine/App").glob("*.cs")]
     for file in sorted(files):
         if {"obj", "bin"} & set(file.parts) or file.name in SKIP:
             continue

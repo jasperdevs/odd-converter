@@ -1,0 +1,299 @@
+using ImageMagick;
+using OddConverter.Engine;
+
+namespace OddConverter.Tests;
+
+/// <summary>Cutting, turning, joining, names, and everything around it.</summary>
+public sealed class EditTests(Samples samples)
+{
+    private static CancellationToken Stop => TestContext.Current.CancellationToken;
+
+    private Job Make(string name, Format target, Options options)
+    {
+        var job = samples.Convert(name, target, options);
+        Assert.True(job.State == State.Done, $"{name}: {job.Message} {job.Problem}");
+        return job;
+    }
+
+    private async Task<List<Job>> Together(string[] names, Format target, Func<int, Options, Options>? change = null)
+    {
+        var options = new Options { Folder = samples.Empty(), Join = true };
+        var jobs = names.Select((name, i) => new Job(Source.Open(samples[name]), target, change?.Invoke(i, options) ?? options)).ToList();
+        await Conversion.RunAsync(jobs, stop: Stop);
+        return jobs;
+    }
+
+    private static double Seconds(string path) => Ffmpeg.Measure(path, default).TotalSeconds;
+
+    [Theory]
+    [InlineData("83", 83), InlineData("83.5s", 83.5), InlineData("1:23", 83), InlineData("1:02:03.25", 3723.25), InlineData("0:05,5", 5.5)]
+    public void Times_are_read_as_people_write_them(string text, double seconds)
+    {
+        Assert.Equal(seconds, Edit.ParseTime(text)!.Value.TotalSeconds, 0.0001);
+        Assert.Equal(seconds, Edit.ParseTime(Edit.Time(TimeSpan.FromSeconds(seconds)))!.Value.TotalSeconds, 0.0001);
+    }
+
+    [Theory]
+    [InlineData(""), InlineData("a"), InlineData("1:75"), InlineData("-3"), InlineData("1:2:3:4"), InlineData("1.5:20")]
+    public void Nonsense_is_no_time(string text) => Assert.Null(Edit.ParseTime(text));
+
+    [Fact]
+    public void Round_times_are_written_whole() => Assert.Equal(["0:00", "0:10", "1:00", "10:00", "1:00:00", "0:00.5"], new[] { 0, 10, 60, 600, 3600, 0.5 }.Select(seconds => Edit.Time(TimeSpan.FromSeconds(seconds))));
+
+    [Fact]
+    public void Crops_mean_what_they_say()
+    {
+        Assert.Equal((0, 15, 160, 90), Crop.Parse("16:9")!.Of(160, 120));
+        Assert.Equal((20, 0, 120, 120), Crop.Parse("1:1")!.Of(160, 120));
+        Assert.Equal((100, 50, 60, 70), Crop.Parse("800x600+100+50")!.Of(160, 120));
+        Assert.Equal((40, 0, 80, 60), Crop.Parse("50%x50%+25%+0%")!.Of(160, 120));
+        foreach (string text in new[] { "16:9", "800x600+100+50", "50%x50%+25%+0%" })
+            Assert.Equal(Crop.Parse(text), Crop.Parse(Crop.Parse(text)!.ToString()));
+        foreach (string text in new[] { "", "0:1", "x", "0x5", "200%x50%", "1:1000" })
+            Assert.Null(Crop.Parse(text));
+        Assert.Throws<ConversionException>(() => Crop.Parse("10x10+500+0")!.Of(160, 120));
+    }
+
+    [Fact]
+    public void Subtitles_can_become_part_of_the_picture()
+    {
+        Ffmpeg.Run(["-f", "lavfi", "-i", "color=black:size=320x180:rate=10:duration=6", "-pix_fmt", "yuv420p", samples["dark.mp4"]], null, default);
+        Assert.NotNull(samples.Convert("dark.mp4", Formats.Mp4, new Options { DrawSubtitles = true }).Problem);
+        File.WriteAllText(samples["dark.srt"], "1\n00:00:03,000 --> 00:00:05,000\nHello, Grüße\n");
+        // The words come after three seconds. In a part that begins after two, that is after one.
+        foreach (var (options, dark, bright) in new[] { (new Options { DrawSubtitles = true }, 1.0, 4.0), (new Options { DrawSubtitles = true, Edit = new Edit { Start = TimeSpan.FromSeconds(2) } }, 0.5, 2.0) })
+        {
+            var job = samples.Convert("dark.mp4", Formats.Mp4, options);
+            Assert.True(job.State == State.Done, job.Problem?.ToString());
+            Assert.True(Light(job.Files[0], dark) < 0.02);
+            Assert.True(Light(job.Files[0], bright) > 0.5);
+        }
+
+        double Light(string video, double at)
+        {
+            string picture = samples[$"light-{Guid.NewGuid():N}.png"];
+            Ffmpeg.Run(["-ss", Ffmpeg.Number(at), "-i", video, "-frames:v", "1", picture], null, default);
+            using var seen = new MagickImage(picture);
+            seen.ColorSpace = ColorSpace.Gray;
+            return seen.Statistics().Composite().Maximum / Quantum.Max;
+        }
+    }
+
+    /// <summary>The photo is red in its upper left corner and green in the lower right one.</summary>
+    [Theory]
+    [InlineData(90, false, 120, 160, "right top"), InlineData(180, false, 160, 120, "right bottom"), InlineData(270, false, 120, 160, "left bottom"), InlineData(0, true, 160, 120, "right top"), InlineData(90, true, 120, 160, "left top")]
+    public void Pictures_and_videos_turn_the_same_way(int turn, bool mirror, int width, int height, string red)
+    {
+        var options = new Options { Edit = new Edit { Turn = turn, Mirror = mirror } };
+        using var picture = new MagickImage(Make("photo.jpg", Formats.Png, options).Files[0]);
+        Check(picture);
+
+        string film = samples[$"corner-{turn}-{mirror}.mp4"];
+        Ffmpeg.Run(["-loop", "1", "-i", samples["photo.jpg"], "-t", "1", "-r", "10", "-c:v", "libx264", "-pix_fmt", "yuv420p", film], null, default);
+        string still = film + ".png";
+        Ffmpeg.Run(["-i", samples.Convert(Path.GetFileName(film), Formats.Mp4, options).Files[0], "-frames:v", "1", still], null, default);
+        using var frame = new MagickImage(still);
+        Check(frame);
+
+        void Check(MagickImage image)
+        {
+            Assert.Equal((width, height), ((int)image.Width, (int)image.Height));
+            using var pixels = image.GetPixels();
+            int x = red.StartsWith("left", StringComparison.Ordinal) ? 8 : width - 8, y = red.EndsWith("top", StringComparison.Ordinal) ? 8 : height - 8;
+            var color = pixels.GetPixel(x, y).ToColor()!;
+            Assert.True(color.R > 180 && color.G < 90, $"{color} at {x}, {y}");
+        }
+    }
+
+    [Fact]
+    public void Edges_are_cut_from_pictures_videos_and_animations()
+    {
+        var options = new Options { Edit = new Edit { Crop = Crop.Parse("1:1") } };
+        using (var picture = new MagickImage(Make("turned.jpg", Formats.Jpg, options).Files[0]))
+            Assert.Equal((120u, 120u), (picture.Width, picture.Height));
+        var film = MediaInfo.Read(Make("film.mp4", Formats.Mp4, options).Files[0], Stop).Video!;
+        Assert.Equal((180, 180), (film.Width, film.Height));
+        foreach (var target in new[] { Formats.WebP, Formats.Mp4, Formats.Gif })
+        {
+            string file = Make("moving.gif", target, options).Files[0];
+            if (target == Formats.Mp4)
+                Assert.Equal(80, MediaInfo.Read(file, Stop).Video!.Width);
+            else
+                Assert.All(new MagickImageCollection(file), frame => Assert.True(frame.Page.Width == 80 || frame.Width <= 80));
+        }
+
+        using var moving = new MagickImage(Make("moving.png", Formats.WebP, options).Files[0]);
+        Assert.Equal(80u, moving.Width);
+    }
+
+    [Theory]
+    [InlineData("film.mp4", "mp4"), InlineData("film.mp4", "webm"), InlineData("film.mp4", "gif"), InlineData("film.mp4", "mp3"), InlineData("film.webm", "mp4"), InlineData("song.mp3", "mp3"), InlineData("song.wav", "flac"), InlineData("song.flac", "m4a"), InlineData("large.mkv", "mov")]
+    public void Only_the_wanted_part_is_left(string name, string target)
+    {
+        var options = new Options { Edit = new Edit { Start = TimeSpan.FromSeconds(0.5), End = TimeSpan.FromSeconds(1.3) } };
+        string file = Make(name, Formats.Find(target)!, options).Files[0];
+        Assert.Equal(0.8, target == "gif" ? new MagickImageCollection(file).Sum(frame => frame.AnimationDelay) / 100.0 : Seconds(file), 0.12);
+    }
+
+    [Fact]
+    public void A_part_begins_with_the_right_picture()
+    {
+        // Every second has a color of its own.
+        string film = samples["colors.mp4"];
+        Ffmpeg.Run(["-f", "lavfi", "-i", "color=red:s=64x64:d=1:r=30", "-f", "lavfi", "-i", "color=lime:s=64x64:d=1:r=30", "-f", "lavfi", "-i", "color=blue:s=64x64:d=1:r=30", "-filter_complex", "[0][1][2]concat=n=3", "-c:v", "libx264", "-g", "300", "-pix_fmt", "yuv420p", film], null, default);
+        string part = Make("colors.mp4", Formats.Mp4, new Options { Edit = new Edit { Start = TimeSpan.FromSeconds(1.2), End = TimeSpan.FromSeconds(1.9) } }).Files[0], still = part + ".png";
+        Ffmpeg.Run(["-i", part, "-frames:v", "1", still], null, default);
+        using var frame = new MagickImage(still);
+        var color = frame.GetPixels().GetPixel(32, 32).ToColor()!;
+        Assert.True(color.G > 200 && color.R < 60 && color.B < 60, color.ToString());
+    }
+
+    [Fact]
+    public void A_part_behind_the_end_is_said()
+    {
+        var job = samples.Convert("film.mp4", Formats.Mp4, new Options { Edit = new Edit { Start = TimeSpan.FromMinutes(5) } });
+        Assert.Equal(State.Failed, job.State);
+        Assert.Contains("only 0:02", job.Message!.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Alike_videos_are_joined_without_loss()
+    {
+        var jobs = await Together(["film.mp4", "film.mp4", "film.mp4"], Formats.Mp4);
+        Assert.All(jobs, job => Assert.True(job.State == State.Done, job.Message?.ToString() + job.Problem));
+        string file = Assert.Single(jobs.SelectMany(job => job.Files).Distinct());
+        Assert.Equal(6, Seconds(file), 0.2);
+        Assert.Single(Directory.GetFileSystemEntries(jobs[0].Options.Folder!));
+    }
+
+    [Fact]
+    public async Task Different_videos_are_joined_and_parts_of_them_too()
+    {
+        Ffmpeg.Run(["-f", "lavfi", "-i", "testsrc=s=100x200:d=1:r=25", samples["silent.mp4"]], null, default);
+        var jobs = await Together(["film.webm", "silent.mp4", "film.avi"], Formats.Mp4, (i, options) => i == 2 ? options with { Edit = new Edit { End = TimeSpan.FromSeconds(1) } } : options);
+        Assert.All(jobs, job => Assert.True(job.State == State.Done, job.Message?.ToString() + job.Problem));
+        var info = MediaInfo.Read(jobs[0].Files[0], Stop);
+        Assert.Equal((320, 180), (info.Video!.Width, info.Video.Height));
+        Assert.NotNull(info.Sound);
+        Assert.Equal(4, Seconds(jobs[0].Files[0]), 0.2);
+    }
+
+    [Fact]
+    public async Task Sounds_are_joined()
+    {
+        var jobs = await Together(["song.mp3", "song.wav", "song.opus"], Formats.Mp3);
+        Assert.All(jobs, job => Assert.True(job.State == State.Done, job.Message?.ToString() + job.Problem));
+        Assert.Equal(6, Seconds(jobs[0].Files[0]), 0.25);
+    }
+
+    [Fact]
+    public async Task A_damaged_one_does_not_keep_the_others_from_being_joined()
+    {
+        File.WriteAllText(samples["broken.mp4"], "nothing");
+        var jobs = await Together(["film.mp4", "broken.mp4", "film.mp4"], Formats.Mp4);
+        Assert.Equal([State.Done, State.Failed, State.Done], jobs.Select(job => job.State));
+        Assert.Equal(4, Seconds(jobs[0].Files[0]), 0.2);
+    }
+
+    [Fact]
+    public async Task Two_lists_are_two_files()
+    {
+        var jobs = await Together(["song.mp3", "song.wav", "song.mp3", "song.flac"], Formats.Mp3, (i, options) => options with { Group = i < 2 ? "a" : "b" });
+        Assert.Equal(2, jobs.SelectMany(job => job.Files).Distinct().Count());
+    }
+
+    [Fact]
+    public void Quiet_sound_becomes_as_loud_as_usual()
+    {
+        Ffmpeg.Run(["-i", samples["song.wav"], "-af", "volume=-30dB", samples["quiet.wav"]], null, default);
+        double Loud(string path)
+        {
+            var (_, errors) = Ffmpeg.Start(["-hide_banner", "-nostdin", "-i", path, "-af", "volumedetect", "-f", "null", "-"], null, null, null, Stop);
+            return double.Parse(System.Text.RegularExpressions.Regex.Match(errors, @"mean_volume: (-?[\d.]+)").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        Assert.True(Loud(Make("quiet.wav", Formats.Wav, new Options { EvenVolume = true }).Files[0]) > Loud(samples["quiet.wav"]) + 10);
+    }
+
+    [Fact]
+    public async Task A_pause_holds_everything_and_then_it_goes_on()
+    {
+        using var pause = new Pause();
+        pause.Set(true);
+        var jobs = new[] { "photo.jpg", "clear.png" }.Select(name => new Job(Source.Open(samples[name]), Formats.WebP, new Options { Folder = samples.Empty() })).ToList();
+        jobs.Add(new Job(Source.Open(samples["film.webm"]), Formats.Mp4, new Options { Folder = samples.Empty() }));
+        var work = Conversion.RunAsync(jobs, stop: Stop, pause: pause);
+        await Task.Delay(700, Stop);
+        Assert.All(jobs, job => Assert.NotEqual(State.Done, job.State));
+        pause.Set(false);
+        await work;
+        Assert.All(jobs, job => Assert.Equal(State.Done, job.State));
+    }
+
+    [Fact]
+    public async Task A_pause_in_the_middle_holds_ffmpeg()
+    {
+        using var pause = new Pause();
+        var job = new Job(Source.Open(samples["long.mp4"] is var path && File.Exists(path) ? path : Long(path)), Formats.WebM, new Options { Folder = samples.Empty(), Quality = Quality.Best });
+        var work = Conversion.RunAsync([job], stop: Stop, pause: pause);
+        for (int i = 0; i < 600 && job.Progress < 0.02 && !work.IsCompleted; i++)
+            await Task.Delay(20, Stop);
+        Assert.False(work.IsCompleted);
+        pause.Set(true);
+        await Task.Delay(400, Stop);
+        double held = job.Progress;
+        await Task.Delay(1200, Stop);
+        Assert.Equal(held, job.Progress);
+        Assert.False(work.IsCompleted);
+        pause.Set(false);
+        await work;
+        Assert.Equal(State.Done, job.State);
+
+        static string Long(string path)
+        {
+            Ffmpeg.Run(["-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=12", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", path], null, default);
+            return path;
+        }
+    }
+
+    [Fact]
+    public async Task One_can_be_stopped_alone()
+    {
+        using var pause = new Pause();
+        pause.Set(true);
+        var jobs = new[] { "photo.jpg", "clear.png" }.Select(name => new Job(Source.Open(samples[name]), Formats.WebP, new Options { Folder = samples.Empty() })).ToList();
+        var work = Conversion.RunAsync(jobs, stop: Stop, pause: pause);
+        jobs[0].Stop();
+        pause.Set(false);
+        await work;
+        Assert.Equal([State.Stopped, State.Done], jobs.Select(job => job.State));
+    }
+
+    [Fact]
+    public void Time_left_is_about_right_and_does_not_jump()
+    {
+        var left = new TimeLeft();
+        TimeSpan? said = null, before = null;
+        for (double at = 0; at < 60; at += 0.1)
+        {
+            said = left.Add(at, at / 100);
+            Assert.True(said is null || before is null || Math.Abs((said.Value - before.Value).TotalSeconds) < 3, $"{before} {said}");
+            before = said;
+        }
+
+        Assert.Equal(40, said!.Value.TotalSeconds, 3.0);
+        Assert.Equal(["5 s left", "45 s left", "2 min left", "1 h 5 min left"], new[] { 1, 41, 61, 3900 }.Select(seconds => TimeLeft.Say(TimeSpan.FromSeconds(seconds)).ToString()));
+    }
+
+    [Fact]
+    public async Task Names_follow_a_pattern()
+    {
+        Assert.Null(Names.Check("{name}-{date} {number}"));
+        Assert.Contains("{year}", Names.Check("{year}")!.ToString(), StringComparison.Ordinal);
+        Assert.NotNull(Names.Check("a/b"));
+        string folder = samples.Empty();
+        var jobs = new[] { "clear.png", "photo.jpg" }.Select((name, i) => new Job(Source.Open(samples[name]), Formats.WebP, new Options { Folder = folder, NamePattern = "{number} {name}-small", Number = i + 1 })).ToList();
+        await Conversion.RunAsync(jobs, stop: Stop);
+        Assert.Equal(["001 clear-small.webp", "002 photo-small.webp"], Directory.GetFiles(folder).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+    }
+}

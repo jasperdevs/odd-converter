@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using OddConverter.Engine;
 using OddConverter.Services;
 using OddSnap.Services;
@@ -20,6 +21,35 @@ internal sealed class FileItem(Source source)
     public Job? Job { get; set; }
 
     public State State => Job?.State ?? State.Waiting;
+
+    /// <summary>What someone changed about it.</summary>
+    public Edit Edit { get; set; } = Edit.None;
+
+    /// <summary>The pages of a PDF that are wanted. Null is all.</summary>
+    public string? Pages { get; set; }
+
+    /// <summary>What this one becomes, if it is not what the others do.</summary>
+    public Format? Target { get; set; }
+
+    /// <summary>What was changed, in a few words, or nothing.</summary>
+    public string Changes
+    {
+        get
+        {
+            var words = new List<string>();
+            if (Edit.Start > TimeSpan.Zero || Edit.End is not null)
+                words.Add($"{Edit.Time(Edit.Start)} – {(Edit.End is { } end ? Edit.Time(end) : Parts.T("End"))}");
+            if (Edit.Turn != 0)
+                words.Add($"{(Edit.Turn == 270 ? -90 : Edit.Turn)}°");
+            if (Edit.Mirror)
+                words.Add(Parts.T("Mirrored"));
+            if (Edit.Crop is { } crop)
+                words.Add(crop.Shape is null ? Parts.T("Cropped") : $"{Parts.T("Cropped")} {crop}");
+            if (Pages is not null)
+                words.Add($"{Parts.T("Pages")} {Pages}");
+            return string.Join(" · ", words);
+        }
+    }
 }
 
 /// <summary>
@@ -37,17 +67,11 @@ internal sealed class FileGroup
     private readonly Button _moreButton;
     private readonly Dictionary<FileItem, FileRow> _shown = [];
     private int _room = RowsAtOnce;
-    private bool _targetWasChosen, _isLocked;
-    private Preset? _preset;
-    private string? _chosenPreset;
-    private string _size = "10 MB";
-
-    // More options. Null is what OddConverter thinks is best.
-    private int? _pixels, _quality, _bitrate;
-    private double? _fps;
-    private VideoCodec _codec;
-    private bool _noSound, _removeDetails, _onePdf = true;
-    private bool? _removeLocation;
+    private bool _targetWasChosen, _isLocked, _isGuessing;
+    private Choices _chosen = new();
+    private readonly TextBlock _guess = Parts.Words("", Sizes.SmallText, quiet: true, wraps: false);
+    private readonly DispatcherTimer _soon = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private CancellationTokenSource _guessing = new();
 
     public FileGroup(FileItem first)
     {
@@ -62,7 +86,9 @@ internal sealed class FileGroup
         icon.Margin = new Thickness(0, 0, 12, 0);
         DockPanel.SetDock(icon, Dock.Left);
         DockPanel.SetDock(_choices, Dock.Right);
-        var head = new DockPanel { MinHeight = 48, Children = { icon, _choices, _title } };
+        Parts.KeepOrder(_guess);
+        var head = new DockPanel { MinHeight = 48, Children = { icon, _choices, new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0), Children = { _title, _guess } } } };
+        _soon.Tick += (_, _) => { _soon.Stop(); _ = GuessAsync(); };
         View = Parts.Card(new StackPanel { Children = { head, _more, _rows } }, new Thickness(16, 4, 8, 4));
         View.Margin = new Thickness(0, 0, 0, 12);
         Add([first]);
@@ -73,6 +99,7 @@ internal sealed class FileGroup
     public Border View { get; }
     public List<FileItem> Items { get; } = [];
     public Format Target { get; private set; } = null!;
+    public Choices Chosen => _chosen;
 
     /// <summary>Something was chosen or taken out, so what is done may have to be done again.</summary>
     public event Action? Changed;
@@ -139,17 +166,25 @@ internal sealed class FileGroup
         // As the last time, but nobody drops a folder of JPGs to get JPGs unless they say so.
         var last = Preferences.Current.LastTargets.TryGetValue(Key, out var id) ? targets.FirstOrDefault(format => format.Id == id) : null;
         Target = last is not null && !Items.TrueForAll(item => item.Source.Format == last) ? last : targets[0];
-        ChoosePreset();
+        Fit();
     }
 
-    private IReadOnlyList<Preset> Presets()
+    /// <summary>What was chosen, for the format that is chosen now.</summary>
+    private void Fit() => _chosen = _chosen with { For = Key, To = Target.Id, Way = Ways().Any(way => way.Name == _chosen.Way) ? _chosen.Way : Ways().FirstOrDefault()?.Name };
+
+    /// <summary>The ways to make this format, the best for most people first.</summary>
+    private IReadOnlyList<Preset> Ways()
     {
-        var presets = Preset.For(Kind, Target);
+        var ways = Preset.For(Kind, Target);
         // The same format again is for getting smaller files.
-        return IsAgain && presets.Count > 1 ? [.. presets.OrderBy(preset => preset.Name == "Smaller file" ? 0 : 1)] : presets;
+        return IsAgain && ways.Count > 1 && !BecomesOne ? [.. ways.OrderBy(way => way.Name == Preset.Small.Name ? 0 : 1)] : ways;
     }
 
-    private void ChoosePreset() => _preset = Presets().FirstOrDefault(preset => preset.Name == _chosenPreset) ?? Presets().FirstOrDefault();
+    /// <summary>Whether all of them become one file. PDFs do, because that is what most people have several of them for.</summary>
+    public bool BecomesOne => Items.Count > 1 && (Choices.CanJoin(Kind, Target) ? _chosen.Together ?? Kind == Kind.Document : Kind == Kind.Picture && Target == Formats.Pdf && _chosen.Together != false);
+
+    /// <summary>Presets of their own that fit these files.</summary>
+    private IEnumerable<Choices> Own() => Preferences.Current.Presets.Where(own => own.Target is { } target && Targets().Contains(target));
 
     private void ShowChoices() => Parts.KeepFocus(_choices, MakeChoices);
 
@@ -158,31 +193,31 @@ internal sealed class FileGroup
         _wrong.Clear(); // the fields are made anew, or are gone
         _title.Text = $"{Parts.T(Title)} ({Items.Count.ToString("N0", CultureInfo.CurrentCulture)})";
         _choices.Children.Clear();
-        var target = Parts.Choice("Convert to", Targets().Select(format => (IsAllOf(format) ? Parts.T("Smaller {0}", format.Name) : format.Name, format, (string?)null)), Target, format =>
+        var target = Parts.Choice("Convert to", Targets().Select(format => (IsAllOf(format) ? format == Formats.Pdf && Items.Count > 1 ? Parts.T("One {0}", format.Name) : Parts.T("Smaller {0}", format.Name) : format.Name, format, (string?)null)), Target, format =>
         {
             Target = format;
             _targetWasChosen = true;
-            ChoosePreset();
+            Fit();
             Preferences.Change(preferences => preferences.LastTargets[Key] = format.Id);
             Again();
         }, 112);
         _choices.Children.Add(target);
 
-        if (Presets() is { Count: > 0 } presets)
+        if (Ways() is { Count: > 0 } ways)
         {
-            var preset = Parts.Choice("Quality and size", presets.Select(preset => (Parts.T(preset.Name), preset.Name, (string?)Parts.T(preset.Note))), _preset!.Name, name =>
-            {
-                _preset = presets.First(preset => preset.Name == name);
-                _chosenPreset = name;
-                Again();
-            }, 168);
-            preset.Margin = new Thickness(8, 0, 0, 0);
-            _choices.Children.Add(preset);
+            var own = Own().ToList();
+            List<(string, string, string?)> items = [.. ways.Select(way => (Parts.T(way.Name), way.Name, (string?)Parts.T(way.Note))), .. own.Select(preset => (preset.Name!, "=" + preset.Name, (string?)Parts.T("Your own preset, for {0}.", preset.Target!.Name)))];
+            items.Add((Parts.T("Save as preset..."), "+", null));
+            string now = own.Find(preset => (preset with { For = Key }) == (_chosen with { For = Key })) is { } same ? "=" + same.Name : _chosen.Way!;
+            var way = Parts.Choice("Quality and size", items, now, ChooseWay, 168);
+            way.MaxWidth = 240;
+            way.Margin = new Thickness(8, 0, 0, 0);
+            _choices.Children.Add(way);
         }
 
-        if (_preset is { AsksSize: true })
+        if (AsksSize)
         {
-            var size = Field("Largest size", _size, "10 MB", 80, text => (_size = text, IsRight: ByteSize.Parse(text) is not null).IsRight, Parts.T("For example 10 MB or 500 KB."));
+            var size = Field("Largest size", _chosen.Size, "10 MB", 80, text => (_chosen = _chosen with { Size = text }, IsRight: ByteSize.Parse(text) is not null).IsRight, Parts.T("For example 10 MB or 500 KB."));
             size.Margin = new Thickness(8, 0, 0, 0);
             _choices.Children.Add(size);
         }
@@ -201,6 +236,46 @@ internal sealed class FileGroup
 
         bool IsAllOf(Format format) => Items.TrueForAll(item => item.Source.Format == format);
     }
+
+    private Preset? Way => Ways().FirstOrDefault(way => way.Name == _chosen.Way);
+    private bool AsksSize => Way is { AsksSize: true };
+
+    private void ChooseWay(string name)
+    {
+        if (name == "+")
+        {
+            if (NameWindow.Ask(Window.GetWindow(View), SuggestedName()) is { Length: > 0 } title)
+            {
+                var kept = _chosen with { Name = title };
+                Preferences.Change(preferences =>
+                {
+                    preferences.Presets.RemoveAll(other => title.Equals(other.Name, StringComparison.OrdinalIgnoreCase));
+                    preferences.Presets.Add(kept);
+                });
+                _chosen = kept;
+            }
+
+            View.Dispatcher.BeginInvoke(ShowChoices); // the list still shows "Save as preset..."
+            return;
+        }
+
+        if (name.StartsWith('=') && Own().FirstOrDefault(own => own.Name == name[1..]) is { } preset)
+        {
+            _chosen = preset with { For = Key };
+            Target = preset.Target!;
+            _targetWasChosen = true;
+            Fit();
+        }
+        else
+        {
+            // Another way instead of a preset begins without what the preset had.
+            _chosen = (_chosen.Name is null ? _chosen : new Choices { To = _chosen.To, For = Key }) with { Way = name, Name = null };
+        }
+
+        Again();
+    }
+
+    private string SuggestedName() => $"{Target.Name}, {(_chosen.Side is { } side ? side.EndsWith('%') ? side : side + " px" : AsksSize ? _chosen.Size : Parts.T(_chosen.Way ?? ""))}";
 
     /// <summary>The same in another language.</summary>
     public void Rebuild()
@@ -226,6 +301,7 @@ internal sealed class FileGroup
             item.Job = null;
         foreach (var row in _shown.Values)
             row.Update();
+        GuessSoon();
         Changed?.Invoke();
     }
 
@@ -249,24 +325,29 @@ internal sealed class FileGroup
     private StackPanel? MoreOptions()
     {
         WrapPanel fields = new(), ticks = new();
-        bool hasLimit = _preset is { AsksSize: true } || _preset?.Name == "Small enough for Discord";
-        bool copies = _preset?.Name == "Keep as it is";
-        bool picture = Target.Kind == Kind.Picture || Target == Formats.Pdf;
+        bool hasLimit = AsksSize || _chosen.Way == Preset.Discord.Name;
+        bool copies = _chosen.Way == Preset.AsIs.Name;
+        bool picture = Target.Kind == Kind.Picture || Target == Formats.Pdf && Kind == Kind.Picture;
+        if (Items.Count > 1 && (Kind == Kind.Picture && Target == Formats.Pdf || Choices.CanJoin(Kind, Target)))
+            Labelled("Files", Parts.Choice("Files", [(Parts.T("One for each"), false, null), (Parts.T("All in one"), true, (string?)null)], BecomesOne, value => SetAndShow(_chosen with { Together = value })));
         if (picture && Kind != Kind.Video && Key != "animation" && Target != Formats.Ico)
         {
-            Labelled("Longest side, in pixels", Number("Longest side, in pixels", _pixels, "As it is", 16, 30_000, value => _pixels = value));
+            Labelled("Longest side", Side("Longest side"));
             if (!hasLimit && (Target == Formats.Jpg || Target == Formats.WebP || Target == Formats.Avif || Target == Formats.Jxl))
-                Labelled("Quality, 1 to 100", Number("Quality, 1 to 100", _quality, "Automatic", 1, 100, value => _quality = value));
-            if (Kind == Kind.Picture && Target == Formats.Pdf && Items.Count > 1)
-                Labelled("Pages", Parts.Choice("Pages", [(Parts.T("All in one PDF"), true, null), (Parts.T("A PDF for each"), false, (string?)null)], _onePdf, value => Set(() => _onePdf = value)));
+                Labelled("Quality, 1 to 100", Number("Quality, 1 to 100", _chosen.Quality, "Automatic", 1, 100, value => _chosen = _chosen with { Quality = value }));
+        }
+
+        if ((Target.Kind == Kind.Video || Kind == Kind.Video && Target.Kind == Kind.Picture || Key == "animation" && Target != Formats.Jpg && Target != Formats.Png) && !copies)
+        {
+            string[] heights = ["2160", "1440", "1080", "720", "480", "360", "50%"];
+            string? own = _chosen.Side is { } side && !heights.Contains(side) ? side : null;
+            Labelled("Picture height", Parts.Choice("Picture height", [(Parts.T("As it is"), (string?)null, null), .. heights.Append(own).OfType<string>().Select(height => (height.EndsWith('%') ? height : height + "p", (string?)height, (string?)null))], _chosen.Side, value => Set(_chosen with { Side = value }), 120));
         }
 
         if ((Target.Kind == Kind.Video || Kind == Kind.Video && Target == Formats.Gif || Key == "animation" && Target != Formats.Jpg && Target != Formats.Png) && !copies)
         {
-            int[] heights = [2160, 1440, 1080, 720, 480, 360];
-            Labelled("Picture height", Parts.Choice("Picture height", [(Parts.T("As it is"), (int?)null, null), .. heights.Select(height => ($"{height}p", (int?)height, (string?)null))], _pixels, value => Set(() => _pixels = value), 120));
             double[] rates = Target == Formats.Gif ? [30, 20, 15, 10] : [60, 50, 30, 25, 24, 15];
-            Labelled("Frames per second", Parts.Choice("Frames per second", [(Parts.T("As it is"), (double?)null, null), .. rates.Select(rate => (rate.ToString(CultureInfo.CurrentCulture), (double?)rate, (string?)null))], _fps, value => Set(() => _fps = value), 120));
+            Labelled("Frames per second", Parts.Choice("Frames per second", [(Parts.T("As it is"), (double?)null, null), .. rates.Select(rate => (rate.ToString(CultureInfo.CurrentCulture), (double?)rate, (string?)null))], _chosen.Fps, value => Set(_chosen with { Fps = value }), 120));
         }
 
         if (Target.Kind == Kind.Video && !copies)
@@ -274,21 +355,25 @@ internal sealed class FileGroup
             (string, VideoCodec, string?)[] codecs = Target == Formats.WebM
                 ? [(Parts.T("Automatic"), VideoCodec.Auto, null), ("VP9", VideoCodec.Vp9, null), ("AV1", VideoCodec.Av1, Parts.T("Smaller files, but takes much longer."))]
                 : [(Parts.T("Automatic"), VideoCodec.Auto, null), ("H.264", VideoCodec.H264, Parts.T("Plays everywhere.")), ("H.265", VideoCodec.H265, Parts.T("Smaller files, but some apps and older devices can't play it.")), ("AV1", VideoCodec.Av1, Parts.T("Smaller files, but takes much longer."))];
-            Labelled("Video codec", Parts.Choice("Video codec", codecs.Where(codec => Media.CanHold(Target, codec.Item2)), Media.CanHold(Target, _codec) ? _codec : VideoCodec.Auto, value => Set(() => _codec = value), 120));
+            Labelled("Video codec", Parts.Choice("Video codec", codecs.Where(codec => Media.CanHold(Target, codec.Item2)), Media.CanHold(Target, _chosen.Codec) ? _chosen.Codec : VideoCodec.Auto, value => Set(_chosen with { Codec = value }), 120));
         }
 
         if ((Target == Formats.Mp3 || Target == Formats.M4a || Target == Formats.Ogg || Target == Formats.Opus) && !hasLimit)
         {
             int[] rates = Target == Formats.Opus ? [32, 64, 96, 128, 192, 256] : [64, 96, 128, 160, 192, 256, 320];
-            Labelled("Bitrate", Parts.Choice("Bitrate", [(Parts.T("Automatic"), (int?)null, null), .. rates.Select(rate => ($"{rate} kbit/s", (int?)rate, (string?)null))], _bitrate, value => Set(() => _bitrate = value), 136));
+            Labelled("Bitrate", Parts.Choice("Bitrate", [(Parts.T("Automatic"), (int?)null, null), .. rates.Select(rate => ($"{rate} kbit/s", (int?)rate, (string?)null))], _chosen.Bitrate, value => Set(_chosen with { Bitrate = value }), 136));
         }
 
         if (Kind == Kind.Video && Target.Kind == Kind.Video)
-            Tick("Remove the sound", _noSound, value => _noSound = value);
+            Tick("Remove the sound", _chosen.NoSound, value => _chosen with { NoSound = value });
+        if (Kind == Kind.Video && Target.Kind == Kind.Video && !copies)
+            Tick("Draw the subtitles in", _chosen.DrawSubtitles, value => _chosen with { DrawSubtitles = value }, "They become part of the picture. They can also come from a file beside the video that has its name.");
+        if (Kind is Kind.Video or Kind.Sound && Target.Kind is Kind.Video or Kind.Sound && !copies)
+            Tick("Even out the volume", _chosen.EvenVolume, value => _chosen with { EvenVolume = value }, "As loud as music and films on the internet.");
         if ((Kind == Kind.Picture && Key != "animation" && picture && Target != Formats.Pdf) || (Kind == Kind.Video && Target.Kind == Kind.Video))
-            Tick("Remove the location", _removeLocation ?? Preferences.Current.RemoveLocation, value => _removeLocation = value, "Where it was taken.");
+            Tick("Remove the location", _chosen.RemoveLocation ?? Preferences.Current.RemoveLocation, value => _chosen with { RemoveLocation = value }, "Where it was taken.");
         if ((Kind == Kind.Picture && Key != "animation" && picture && Target != Formats.Pdf) || Kind is Kind.Video or Kind.Sound && Target.Kind is Kind.Video or Kind.Sound)
-            Tick("Remove all details", _removeDetails, value => _removeDetails = value, Kind == Kind.Sound ? "Title, artist, cover, and everything else that is written into the file." : "Camera, date, location, author, and everything else that is written into the file.");
+            Tick("Remove all details", _chosen.RemoveDetails, value => _chosen with { RemoveDetails = value }, Kind == Kind.Sound ? "Title, artist, cover, and everything else that is written into the file." : "Camera, date, location, author, and everything else that is written into the file.");
         var all = new StackPanel();
         foreach (var line in (WrapPanel[])[fields, ticks])
             if (line.Children.Count > 0)
@@ -302,22 +387,29 @@ internal sealed class FileGroup
             fields.Children.Add(new StackPanel { Margin = new Thickness(0, 0, 16, 8), Children = { text, control } });
         }
 
-        void Tick(string label, bool on, Action<bool> changed, string? tip = null)
+        void Tick(string label, bool on, Func<bool, Choices> changed, string? tip = null)
         {
             var box = new System.Windows.Controls.CheckBox { Content = Parts.T(label), IsChecked = on, FontSize = Sizes.Text, Margin = new Thickness(0, 0, 16, 4), VerticalAlignment = VerticalAlignment.Center, ToolTip = tip is null ? null : Parts.T(tip) };
 #if WINDOWS
             box.Margin = new Thickness(-11, 0, 4, 4); // it has that much room around it already
 #endif
-            box.Checked += (_, _) => Set(() => changed(true));
-            box.Unchecked += (_, _) => Set(() => changed(false));
+            box.Checked += (_, _) => Set(changed(true));
+            box.Unchecked += (_, _) => Set(changed(false));
             ticks.Children.Add(box);
         }
     }
 
-    private void Set(Action change)
+    private void Set(Choices chosen)
     {
-        change();
+        _chosen = chosen with { Name = null };
         AgainQuietly();
+    }
+
+    /// <summary>This changes what else there is to choose.</summary>
+    private void SetAndShow(Choices chosen)
+    {
+        _chosen = chosen with { Name = null };
+        View.Dispatcher.BeginInvoke(Again);
     }
 
     private Wpf.Ui.Controls.TextBox Field(string name, string text, string hint, double width, Func<string, bool> changed, string help)
@@ -326,16 +418,29 @@ internal sealed class FileGroup
         AutomationProperties.SetName(box, Parts.T(name));
         AutomationProperties.SetHelpText(box, help);
         box.ToolTip = help;
-        box.TextChanged += (_, _) => Set(() =>
+        box.TextChanged += (_, _) =>
         {
             // Until it makes sense, nothing can be converted, so it has to be easy to see where that comes from.
             if (changed(box.Text))
                 box.ClearValue(System.Windows.Controls.Control.ForegroundProperty);
             else
                 box.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "SystemFillColorCriticalBrush");
-        });
+            Set(_chosen);
+        };
         return box;
     }
+
+    private Wpf.Ui.Controls.TextBox Side(string name) => Field(name, _chosen.Side is { } side ? side.EndsWith('%') ? side : side + " px" : "", Parts.T("As it is"), 136, text =>
+    {
+        text = text.Replace("px", "", StringComparison.OrdinalIgnoreCase).Trim();
+        bool isRight = text.Length == 0 || Choices.TryReadSide(text, out _, out _);
+        if (isRight)
+            _wrong.Remove(name);
+        else
+            _wrong.Add(name);
+        _chosen = _chosen with { Side = text.Length == 0 || !isRight ? null : text };
+        return isRight;
+    }, Parts.T("In pixels, or a share such as 50%."));
 
     private readonly HashSet<string> _wrong = [];
 
@@ -354,39 +459,126 @@ internal sealed class FileGroup
     }
 
     /// <summary>Whether everything that was typed makes sense.</summary>
-    public bool IsReady => _wrong.Count == 0 && (_preset is not { AsksSize: true } || ByteSize.Parse(_size) is not null);
+    public bool IsReady => _wrong.Count == 0 && _chosen.IsRight;
 
     /// <summary>What was chosen, for the engine.</summary>
-    public Options Options()
+    public Options Options() => OptionsFor(Target) with { OnePdf = BecomesOne, Join = BecomesOne && Choices.CanJoin(Kind, Target), Group = Key };
+
+    private Options OptionsFor(Format target) => (target == Target ? _chosen : _chosen with { To = target.Id }).ToOptions(Preferences.Current, Kind, IsAgain);
+
+    /// <summary>What this file becomes, and how.</summary>
+    /// <param name="number">Which one of all files it is.</param>
+    public Job JobFor(FileItem item, int number)
     {
-        var preferences = Preferences.Current;
-        var options = new Options
+        var target = item.Target ?? Target;
+        var options = target == Target ? Options() : OptionsFor(target) with { OnePdf = false, Join = false };
+        return new Job(item.Source, target, options with { Edit = item.Edit, Pages = item.Pages, Number = number });
+    }
+
+    /// <summary>The same as commands for a script: one for all of them, and one for each that someone changed.</summary>
+    public IEnumerable<string> AsCommands()
+    {
+        var own = Items.Where(item => item.Edit != Edit.None || item.Pages is not null || item.Target is not null && item.Target != Target).ToList();
+        if (BecomesOne && own.Count > 0)
         {
-            Folder = preferences.Folder,
-            GraphicsCard = preferences.UseGraphicsCard ? GraphicsCard.Auto : GraphicsCard.Never,
-            RemoveLocation = _removeLocation ?? preferences.RemoveLocation,
-            RemoveDetails = _removeDetails,
-            MaxPixels = _pixels,
-            Fps = _fps,
-            OnePdf = _onePdf,
-            LeaveSame = !IsAgain,
-        };
-        if (Target.Kind == Kind.Video)
-            options = options with { Codec = Media.CanHold(Target, _codec) && (_codec != VideoCodec.Vp9 || Target == Formats.WebM) ? _codec : VideoCodec.Auto, RemoveSound = _noSound };
-        if (Target.Kind == Kind.Sound)
-            options = options with { SoundBitrate = _bitrate };
-        if (Target.Kind == Kind.Picture)
-            options = options with { ExactQuality = _quality };
-        options = _preset?.Apply(options) ?? options;
-        if (_preset is { AsksSize: true })
-            options = options with { MaxBytes = ByteSize.Parse(_size) };
-        // Keeping it as it is and making it smaller can't both be.
-        return options.Goal == VideoGoal.KeepAsIs ? options with { MaxPixels = null, Fps = null, Codec = VideoCodec.Auto } : options;
+            yield return "# Changes of single files are not in here, because this command has the same for all of them.";
+            own.Clear();
+        }
+
+        if (own.Count < Items.Count)
+            yield return Commands.Write([.. Items.Except(own).Select(item => item.Source)], Target, Options(), Preferences.Current);
+        foreach (var item in own)
+        {
+            var job = JobFor(item, 1);
+            yield return Commands.Write([item.Source], job.Target, job.Options with { OnePdf = true, Join = false }, Preferences.Current);
+        }
+    }
+
+    private static bool CanEdit(FileItem item) => item.Source.Format.Kind is Kind.Picture or Kind.Video or Kind.Sound || item.Source.Format == Formats.Pdf;
+
+    private void Open(FileItem item)
+    {
+        var window = new EditWindow(item, Formats.TargetsOf(item.Source), item.Target is null || Formats.TargetsOf(item.Source).Contains(Target) ? Target : item.Target, OptionsFor) { Owner = Window.GetWindow(View) };
+        window.ShowDialog();
+        if (!window.IsDone)
+            return;
+        (item.Edit, item.Pages, item.Target, item.Job) = (window.Edit, window.Pages, window.OwnTarget, null);
+        ShowRows();
+        Changed?.Invoke();
+    }
+
+    private void ChooseTarget(FileItem item, Format target)
+    {
+        item.Target = target == Target ? null : target;
+        item.Job = null;
+        if (_shown.TryGetValue(item, out var row))
+            row.Update();
+        GuessSoon();
+        Changed?.Invoke();
+    }
+
+    // How large it will be
+
+    /// <summary>Begins to find out how large all of them will be together, once nothing has changed for a moment.</summary>
+    private void GuessSoon()
+    {
+        _guessing.Cancel();
+        _soon.Stop();
+        _guess.Text = ByteSize.Show(Items.Sum(item => item.Source.Size));
+        if (!_isLocked && IsReady)
+            _soon.Start();
+    }
+
+    /// <summary>A few of them are converted for it, and thrown away.</summary>
+    private async Task GuessAsync()
+    {
+        var guessing = _guessing = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        _isGuessing = true;
+        long all = Items.Sum(item => item.Source.Size);
+        int most = Kind == Kind.Video ? 2 : 5;
+        var some = Items.Count <= most ? [.. Items] : Enumerable.Range(0, most).Select(i => Items[i * (Items.Count - 1) / (most - 1)]).ToList();
+        try
+        {
+            long before = 0, after = 0;
+            bool isExact = some.Count == Items.Count;
+            foreach (var job in some.Select(item => JobFor(item, 1)).ToList())
+            {
+                if (await Preview.SizeAsync(job.Source, job.Target, job.Options, guessing.Token) is not { } guess)
+                    continue;
+                isExact &= guess.IsExact && !job.IsPart;
+                (before, after) = (before + job.Source.Size, after + guess.Bytes);
+            }
+
+            guessing.Token.ThrowIfCancellationRequested();
+            if (before == 0)
+                return;
+            string then = ByteSize.Show((long)((double)after / before * all));
+            _guess.Text = isExact && before == all ? $"{ByteSize.Show(all)} → {then}" : Parts.T("{0} → about {1}", ByteSize.Show(all), then);
+        }
+        catch (OperationCanceledException) { } // something else was chosen, or it takes too long to be worth it
+        finally
+        {
+            _isGuessing &= guessing != _guessing;
+        }
+    }
+
+    /// <summary>For tests: whether the size that is shown is not the last one.</summary>
+    internal bool IsGuessing => _soon.IsEnabled || _isGuessing;
+
+    /// <summary>It is not shown anymore.</summary>
+    public void Close()
+    {
+        _soon.Stop();
+        _guessing.Cancel();
     }
 
     // The list
 
-    private void ShowRows() => Parts.KeepFocus(_rows, MakeRows);
+    private void ShowRows()
+    {
+        Parts.KeepFocus(_rows, MakeRows);
+        GuessSoon();
+    }
 
     private void MakeRows()
     {
@@ -394,7 +586,7 @@ internal sealed class FileGroup
         _shown.Clear();
         foreach (var item in Items.Take(_room))
         {
-            var row = new FileRow(item, Remove) { IsLocked = _isLocked };
+            var row = new FileRow(item, new RowActions(Remove, CanEdit(item) ? Open : null, Items.Count > 1 ? Formats.TargetsOf(item.Source) : [], () => Target, ChooseTarget)) { IsLocked = _isLocked };
             _shown.Add(item, row);
             _rows.Children.Add(row.View);
         }
@@ -408,16 +600,19 @@ internal sealed class FileGroup
     }
 
     /// <summary>Brings the rows up to date. Only those that changed cost anything.</summary>
-    public void Update()
+    /// <param name="seconds">How long files are being converted.</param>
+    public void Update(double seconds = 0)
     {
         foreach (var row in _shown.Values)
-            row.Update();
+            row.Update(seconds);
     }
 
     /// <summary>While they are converted, nothing can be changed.</summary>
     public void Lock(bool locked)
     {
         _isLocked = locked;
+        if (locked)
+            Close();
         _choices.IsEnabled = _more.IsEnabled = !locked;
         _moreButton.Visibility = locked ? Visibility.Hidden : Visibility.Visible;
         foreach (var row in _shown.Values)

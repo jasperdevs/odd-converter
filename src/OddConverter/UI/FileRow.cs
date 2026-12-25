@@ -1,55 +1,86 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using OddConverter.Engine;
 using OddConverter.Services;
 using OddSnap.Services;
+using OddSnap.UI;
 using Button = Wpf.Ui.Controls.Button;
 using HorizontalAlignment = System.Windows.HorizontalAlignment;
+using MenuItem = System.Windows.Controls.MenuItem;
 using ProgressBar = System.Windows.Controls.ProgressBar;
-using Message = OddConverter.Engine.Message;
 using TextBlock = System.Windows.Controls.TextBlock;
 
 namespace OddConverter.UI;
 
-/// <summary>One file in the list: its name, its size, how it is going, and what went wrong.</summary>
+/// <summary>What a row asks its list to do.</summary>
+/// <param name="Open">Shows the file by itself. Null when there is nothing to change about it.</param>
+/// <param name="Targets">What it could become by itself. Empty when it is the only one, because then the list says it.</param>
+/// <param name="Usual">What the others become.</param>
+internal sealed record RowActions(Action<FileItem> Remove, Action<FileItem>? Open, IReadOnlyList<Format> Targets, Func<Format> Usual, Action<FileItem, Format> Choose);
+
+/// <summary>One file in the list: its name, its size, what it becomes, how it is going, and what went wrong.</summary>
 internal sealed class FileRow
 {
     private readonly FileItem _item;
+    private readonly RowActions _does;
     private readonly TextBlock _mark = Parts.Glyph(' ', Sizes.TextIcon), _size = Parts.Words("", quiet: true, wraps: false), _about = Parts.Words("", Sizes.SmallText, quiet: true);
+    private readonly TextBlock _becomes = Parts.Words("", quiet: true, wraps: false);
     private readonly Button _remove, _show;
+    private readonly Button? _target, _edit;
     private readonly StackPanel _texts;
-    private ProgressBar? _progress;
+    private readonly ProgressBar _progress = new() { Height = 3, Maximum = 1, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 12, 1), Visibility = Visibility.Collapsed };
     private State? _shownState;
-    private double _shownProgress = -1;
+    private bool _isLocked;
+    private TimeLeft? _left;
+    private double _began;
 
-    public FileRow(FileItem item, Action<FileItem> remove)
+    public FileRow(FileItem item, RowActions does)
     {
-        _item = item;
+        (_item, _does) = (item, does);
         var name = Parts.Words(item.Source.Name, wraps: false);
         name.ToolTip = item.Source.Path;
         Parts.KeepOrder(name);
         Parts.KeepOrder(_size);
         _about.Margin = new Thickness(0, 2, 0, 0);
-        _texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 4, 12, 4), Children = { name } };
-        _remove = Parts.IconButton('\uE711', "Remove from the list", () => remove(item));
+        _texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 2, 12, 3), Children = { name } };
+        AutomationProperties.SetName(_progress, item.Source.Name);
+        _remove = Parts.IconButton('\uE711', "Remove from the list", RemoveOrStop);
         _show = Parts.IconButton('\uE838', "Show in folder", () => Opener.Show(item.Job!.Files[0]));
-        // With many of them, the name says which one it is.
-        AutomationProperties.SetHelpText(_remove, item.Source.Name);
-        AutomationProperties.SetHelpText(_show, item.Source.Name);
+        if (does.Open is { } open)
+            _edit = Parts.IconButton('\uE70F', "Preview and edit", () => open(item));
+        if (does.Targets.Count > 1)
+        {
+            _target = Parts.IconButton('\uE70D', "Convert to", ChooseTarget);
+            _target.Width = double.NaN;
+            _target.MinWidth = 72;
+            _target.Padding = new Thickness(8, 0, 8, 0);
+            _target.Content = WindowParts.Row(6, _becomes, Parts.Glyph('\uE70D', 10, "TextFillColorSecondaryBrush"));
+            _target.ToolTip = Parts.T("What this file becomes");
+        }
 
-        var line = new Grid { MinHeight = 40 };
-        foreach (var width in (GridLength[])[new(28), new(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto])
-            line.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
-        _mark.HorizontalAlignment = HorizontalAlignment.Left;
-        _size.Margin = new Thickness(0, 0, 8, 0);
-        var buttons = new Grid { Children = { _remove, _show } };
-        UIElement[] parts = [_mark, _texts, _size, buttons];
+        var line = new Grid { MinHeight = 44 };
+        // With many of them, the name says which one it is.
+        UIElement?[] parts = [_mark, _texts, _size, _target, _edit, new Grid { Children = { _remove, _show } }];
         for (int column = 0; column < parts.Length; column++)
         {
-            Grid.SetColumn(parts[column], column);
-            line.Children.Add(parts[column]);
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = column switch { 0 => new(28), 1 => new(1, GridUnitType.Star), _ => GridLength.Auto } });
+            if (parts[column] is not { } part)
+                continue;
+            if (part is Button button)
+                AutomationProperties.SetHelpText(button, item.Source.Name);
+            Grid.SetColumn(part, column);
+            line.Children.Add(part);
         }
+
+        AutomationProperties.SetHelpText(_remove, item.Source.Name);
+        AutomationProperties.SetHelpText(_show, item.Source.Name);
+        _mark.HorizontalAlignment = HorizontalAlignment.Left;
+        _size.Margin = new Thickness(0, 0, 8, 0);
+        // At the bottom of the row, so that nothing below it moves when it comes and goes.
+        Grid.SetColumn(_progress, 1);
+        line.Children.Add(_progress);
 
         View = new Border { Child = line, BorderThickness = new Thickness(0, 1, 0, 0) };
         View.SetResourceReference(Border.BorderBrushProperty, "CardStrokeColorDefaultBrush");
@@ -58,34 +89,53 @@ internal sealed class FileRow
 
     public Border View { get; }
 
-    /// <summary>Nothing can be taken out while files are converted.</summary>
+    /// <summary>While files are converted, none can be taken out or changed, but each can be stopped.</summary>
     public bool IsLocked
     {
-        set => _remove.Opacity = (_remove.IsEnabled = !value) ? 1 : 0;
+        set
+        {
+            _isLocked = value;
+            ShowButtons();
+        }
     }
 
-    public void Update()
+    /// <param name="seconds">How long files are being converted, for the time that is left.</param>
+    public void Update(double seconds = 0)
     {
         var job = _item.Job;
         var state = _item.State;
-        if (state == _shownState && (state != State.Working || Math.Abs(job!.Progress - _shownProgress) < 0.005))
+        if (state == State.Working)
+            ShowWorking(job!, seconds);
+        else
+            _left = null;
+        if (state == _shownState && state is not (State.Waiting or State.Working))
             return;
         bool isNew = state != _shownState;
         _shownState = state;
-        _shownProgress = job?.Progress ?? 0;
-
-        _size.Text = state switch
+        ShowTarget();
+        if (state != State.Working)
         {
-            State.Working => $"{(int)(_shownProgress * 100)}%",
-            State.Done when job!.Files.Count > 1 => Parts.T("{0} files", job.Files.Count),
-            State.Done when job is { ResultSize: > 0, IsPageOfOnePdf: false } => $"{ByteSize.Show(_item.Source.Size)} → {ByteSize.Show(job.ResultSize)}",
-            _ => ByteSize.Show(_item.Source.Size),
-        };
-        if (_progress is not null)
-            _progress.Value = _shownProgress * 100;
+            _size.Text = state switch
+            {
+                State.Done when job!.Files.Count > 1 => Parts.T("{0} files", job.Files.Count),
+                State.Done when job is { ResultSize: > 0, IsPart: false } => $"{ByteSize.Show(_item.Source.Size)} → {ByteSize.Show(job.ResultSize)}",
+                _ => ByteSize.Show(_item.Source.Size),
+            };
+        }
+
+        string about = state is State.Done or State.Failed or State.Skipped && job!.Message is { } message ? Parts.T(message) : _item.Changes;
+        if (_about.Text != about)
+            _about.Text = about;
+        if (about.Length > 0 != _texts.Children.Contains(_about))
+        {
+            if (about.Length > 0)
+                _texts.Children.Add(_about);
+            else
+                _texts.Children.Remove(_about);
+        }
+
         if (!isNew)
             return;
-
         (_mark.Text, string brush) = state switch
         {
             State.Done => ("\uE73E", "SystemFillColorSuccessBrush"),
@@ -96,29 +146,72 @@ internal sealed class FileRow
         };
         _mark.SetResourceReference(TextBlock.ForegroundProperty, brush);
         AutomationProperties.SetName(_mark, state switch { State.Done => Parts.T("Done"), State.Failed => Parts.T("Not converted"), State.Skipped => Parts.T("Left as it is"), State.Stopped => Parts.T("Stopped"), _ => "" });
+        _progress.Visibility = state == State.Working ? Visibility.Visible : Visibility.Collapsed;
+        ShowButtons();
+    }
 
-        var message = state is State.Done or State.Failed or State.Skipped ? job!.Message : null;
-        _texts.Children.Remove(_about);
-        if (message is not null)
-        {
-            _about.Text = Parts.T(message);
-            _texts.Children.Add(_about);
-        }
+    private void ShowWorking(Job job, double seconds)
+    {
+        if (_left is null)
+            (_left, _began) = (new TimeLeft(), seconds);
+        _progress.Value = job.Progress;
+        var left = _left.Add(seconds - _began, job.Progress);
+        string percent = $"{(int)(job.Progress * 100)}%";
+        _size.Text = left is { } time ? $"{percent} · {Parts.T(TimeLeft.Say(time))}" : percent;
+    }
 
-        if (state == State.Working && _progress is null)
-        {
-            _progress = new ProgressBar { Height = 4, Margin = new Thickness(0, 6, 0, 2), Value = _shownProgress * 100 };
-            AutomationProperties.SetName(_progress, _item.Source.Name);
-            _texts.Children.Add(_progress);
-        }
-        else if (state != State.Working && _progress is not null)
-        {
-            _texts.Children.Remove(_progress);
-            _progress = null;
-        }
+    private void ShowTarget()
+    {
+        if (_target is null)
+            return;
+        var usual = _does.Usual();
+        var target = _item.Target ?? usual;
+        _becomes.Text = target.Name;
+        // One that is not like the others is easy to see.
+        _becomes.SetResourceReference(TextBlock.ForegroundProperty, target == usual ? "TextFillColorSecondaryBrush" : "TextFillColorPrimaryBrush");
+        AutomationProperties.SetName(_target, $"{Parts.T("Convert to")}: {target.Name}");
+    }
 
-        bool done = state == State.Done && job!.Files.Count > 0;
+    private void ShowButtons()
+    {
+        var state = _item.State;
+        bool done = state == State.Done && _item.Job!.Files.Count > 0;
+        bool stops = _isLocked && state is State.Waiting or State.Working && _item.Job is { IsPart: false };
         _show.Visibility = done ? Visibility.Visible : Visibility.Collapsed;
         _remove.Visibility = done ? Visibility.Collapsed : Visibility.Visible;
+        Turn(_remove, !_isLocked || stops);
+        string says = Parts.T(stops ? "Stop only this one" : "Remove from the list");
+        _remove.ToolTip = says;
+        AutomationProperties.SetName(_remove, says);
+        if (_edit is not null)
+            Turn(_edit, !_isLocked);
+        if (_target is not null)
+            _target.IsHitTestVisible = _target.Focusable = !_isLocked;
+
+        // It keeps its place, so that nothing moves.
+        static void Turn(Button button, bool on) => button.Opacity = (button.IsEnabled = on) ? 1 : 0;
+    }
+
+    private void RemoveOrStop()
+    {
+        if (_isLocked)
+            _item.Job?.Stop();
+        else
+            _does.Remove(_item);
+    }
+
+    private void ChooseTarget()
+    {
+        var menu = new ContextMenu { PlacementTarget = _target, Placement = PlacementMode.Bottom };
+        var now = _item.Target ?? _does.Usual();
+        foreach (var format in _does.Targets)
+        {
+            var one = new MenuItem { Header = format.Name, IsChecked = format == now };
+            LocalizationService.SetSkipContentLocalization(one, true);
+            one.Click += (_, _) => _does.Choose(_item, format);
+            menu.Items.Add(one);
+        }
+
+        menu.IsOpen = true;
     }
 }

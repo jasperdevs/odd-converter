@@ -158,7 +158,7 @@ public class ServiceTests
                 Assert.Equal(choices.Count, choices.Select(choice => choice.Name).Distinct().Count());
                 Assert.True(choices.Count == 0 || !choices[0].AsksSize);
                 foreach (var choice in choices.Where(choice => choice.Name.Contains("Discord")))
-                    Assert.Equal(10_000_000, choice.Apply(new Options()).MaxBytes);
+                    Assert.Equal(20_000_000, choice.Apply(new Options()).MaxBytes);
             }
     }
 }

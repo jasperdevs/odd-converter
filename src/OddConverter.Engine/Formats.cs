@@ -70,7 +70,15 @@ public static class Formats
 
         // Documents, tables and data
         Pdf = new("pdf", Kind.Document, "PDF", ["pdf"], true),
-        Markdown = new("md", Kind.Document, "Markdown", ["md", "markdown"]),
+        Docx = new("docx", Kind.Document, "Word", ["docx", "docm", "dotx"], true),
+        Doc = new("doc", Kind.Document, "Word 97", ["doc"]),
+        Odt = new("odt", Kind.Document, "OpenDocument", ["odt"], true),
+        Rtf = new("rtf", Kind.Document, "RTF", ["rtf"], true),
+        Epub = new("epub", Kind.Document, "EPUB", ["epub"], true),
+        Pptx = new("pptx", Kind.Document, "PowerPoint", ["pptx", "ppsx"]),
+        Ppt = new("ppt", Kind.Document, "PowerPoint 97", ["ppt", "pps"]),
+        Odp = new("odp", Kind.Document, "OpenDocument", ["odp"]),
+        Markdown = new("md", Kind.Document, "Markdown", ["md", "markdown"], true),
         Html = new("html", Kind.Document, "HTML", ["html", "htm"], true),
         Text = new("txt", Kind.Document, "Text", ["txt"], true),
         Xlsx = new("xlsx", Kind.Table, "Excel", ["xlsx", "xlsm"], true),
@@ -86,7 +94,7 @@ public static class Formats
         Jpg, Png, WebP, Avif, Jxl, Gif, Tiff, Bmp, Ico, Heic, Svg, Psd, Tga, Jp2, Qoi, Dds, Raw,
         Mp4, Mov, Mkv, WebM, Avi, Wmv, Flv, Mpeg, Ts, ThreeGp, Ogv, Mxf,
         Mp3, M4a, Wav, Flac, Ogg, Opus, Aiff, Aac, Wma, Amr, Ac3, Ape, WavPack, Caf, Mka,
-        Srt, Vtt, Ass, Pdf, Markdown, Html, Text, Xlsx, Xls, Csv, Tsv, Json, Yaml, Toml,
+        Srt, Vtt, Ass, Pdf, Docx, Doc, Odt, Rtf, Epub, Pptx, Ppt, Odp, Markdown, Html, Text, Xlsx, Xls, Csv, Tsv, Json, Yaml, Toml,
     ];
 
     private static readonly Dictionary<string, Format> ByExtension = All
@@ -100,19 +108,27 @@ public static class Formats
     public static IReadOnlyList<Format> TargetsOf(Source source)
     {
         var from = source.Format;
+        Format[] texts = source.HasTexts ? [Srt] : [];
         Format[] targets = from.Kind switch
         {
             Kind.Picture when source.IsAnimated => [Mp4, Gif, WebP, WebM, Png, Jpg],
             Kind.Picture => PicturesFor(from),
-            Kind.Video => from == Mp4 ? [Mp3, Gif, WebM, Mov, Mkv, M4a, Wav, Flac, Ogg, Opus, Mp4] : [Mp4, Mp3, Gif, WebM, Mov, Mkv, M4a, Wav, Flac, Ogg, Opus],
+            Kind.Video => from == Mp4 ? [Mp3, Gif, WebM, Mov, Mkv, M4a, Wav, Flac, Ogg, Opus, Jpg, .. texts, Mp4] : [Mp4, Mp3, Gif, WebM, Mov, Mkv, M4a, Wav, Flac, Ogg, Opus, Jpg, .. texts],
             Kind.Sound => from == Mp3 ? [Wav, M4a, Flac, Ogg, Opus, Aiff, Mp3] : [Mp3, Wav, M4a, Flac, Ogg, Opus, Aiff],
             Kind.Subtitles => from == Srt ? [Vtt, Ass] : [Srt, Vtt, Ass],
             Kind.Table => from == Csv ? [Xlsx, Json, Tsv] : from == Tsv ? [Csv, Xlsx, Json] : [Csv, Json, Tsv, Xlsx],
             Kind.Data => from == Json ? source.IsList ? [Csv, Xlsx, Yaml, Tsv] : [Yaml, Toml] : from == Yaml ? [Json, Toml] : [Json, Yaml],
-            _ => from == Pdf ? [Jpg, Png, Text] : from == Markdown ? [Html] : [],
+            _ => from == Pdf ? [Jpg, Png, Text, Pdf]
+                : Documents.NeedsOffice(from) ? [Pdf]
+                : from == Text ? []
+                : from == Markdown ? [Html, Pdf, Docx, Epub, Odt, Rtf, Text]
+                : from == Docx ? [Pdf, Markdown, Html, Odt, Epub, Rtf, Text]
+                : [Pdf, Docx, Markdown, Html, Epub, Odt, Rtf, Text],
         };
+        if (from == Xlsx && Documents.HasOffice || from == Xls && Documents.HasOffice)
+            targets = [.. targets, Pdf];
         // Only what gains something from being made again stays its own target.
-        bool again = from.Writes && (from.Kind is Kind.Video or Kind.Sound or Kind.Picture) && from != Wav && from != Aiff && from != Flac && from != Bmp && from != Ico;
+        bool again = from.Writes && (from.Kind is Kind.Video or Kind.Sound or Kind.Picture || from == Pdf) && from != Wav && from != Aiff && from != Flac && from != Bmp && from != Ico;
         return [.. targets.Where(target => target != from), .. again ? [from] : Array.Empty<Format>()];
     }
 

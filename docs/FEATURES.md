@@ -7,24 +7,39 @@ Whatever the window can do, the command `oddconverter` can do too, with the same
 | "Choose files", "Add files", "Add folder", or drop them | `oddconverter <files or folders>` |
 | "Remove from the list" | Leave the file out, or use `--no-subfolders` |
 | "Convert to" | `--to jpg` |
+| "Convert to" beside one file | A command for this file |
 | "Convert" | Every command converts at once |
 | "Cancel" | Ctrl+C |
+| "Pause" | None. Terminals have their own way, such as Ctrl+Z |
+| "Stop only this one" | Leave the file out |
 | "Try again" | The same command again |
 | "Start over" | Another command |
 | "Where to save" | `-o folder` |
 | "Quality and size": "Good quality", "Same quality" | Without any option |
 | "Quality and size": "Smaller file", "Best quality" | `--quality small`, `--quality best` |
 | "Quality and size": "Fit into a size" | `--fit 10MB` |
-| "Quality and size": "Small enough for Discord" | `--fit 10MB` |
+| "Quality and size": "Small enough for Discord" | `--fit 20MB` |
 | "Quality and size": "Plays everywhere" | Without any option |
 | "Quality and size": "Keep as it is" | `--as-is` |
-| "Longest side, in pixels", "Picture height" | `--size 1920` |
+| "Quality and size": "Save as preset...", "Save" | `oddconverter presets --add "For the shop" --to webp --size 1200` |
+| "Quality and size": one of your own | `--preset "For the shop"` |
+| "Your presets": "Delete" | `oddconverter presets --remove "For the shop"` |
+| The size beside the files, before they are converted | `--estimate` |
+| "Longest side", "Picture height" | `--size 1920`, or `--size 50%` |
 | "Quality, 1 to 100" | `--quality 80` |
-| "Pages": all in one PDF, or a PDF for each | `-o album.pdf`, or `--separate-pdfs` |
+| "Files": "All in one", or "One for each" | `--join`, or `--separate-pdfs` for pictures |
+| "Preview and edit" | These options: |
+| "Turn left", "Turn right", "Mirror" | `--turn left`, `--turn right`, `--mirror` |
+| "Crop" | `--crop 16:9`, or `--crop 800x600+100+50` |
+| "Start", "End" | `--start 0:05 --end 1:20` |
+| "Pages" | `--pages 1-3,7` |
+| "Compare", "Previous page", "Next page", "Reset", "Done" | None. They only show something in the window |
 | "Frames per second" | `--fps 30` |
 | "Video codec" | `--codec h265` |
 | "Bitrate" | `--sound-bitrate 192` |
 | "Remove the sound" | `--no-sound` |
+| "Draw the subtitles in" | `--draw-subtitles` |
+| "Even out the volume" | `--even-volume` |
 | "Remove the location" | `--remove-location`, `--keep-location` |
 | "Remove all details" | `--remove-details` |
 | "Show in folder" | `--show` |
@@ -34,6 +49,8 @@ Whatever the window can do, the command `oddconverter` can do too, with the same
 | "UI scale" | `oddconverter settings ui-scale 120` |
 | "Convert with the right-click menu", "Convert from the right-click menu too", "Turn on", "No thanks" | `oddconverter settings file-menu on` |
 | "Use in the terminal" | `oddconverter settings terminal on` |
+| "Names" | `oddconverter settings names "{date} {name}"`, or `--name "{date} {name}"` once |
+| "Leave out what is there already" | `oddconverter settings skip-existing on`, or `--skip-existing` once |
 | "Always remove the location" | `oddconverter settings remove-location on` |
 | "Open the folder" | `oddconverter settings open-folder on` |
 | "Tell me" | `oddconverter settings message on` |

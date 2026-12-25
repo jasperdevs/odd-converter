@@ -69,6 +69,14 @@ internal static class AppThread
         }
     }
 
+    /// <summary>Waits a moment, in which timers can do their work. <see cref="Settle"/> does not get to those.</summary>
+    public static void Breathe(int milliseconds)
+    {
+        var frame = new DispatcherFrame();
+        using var end = new Timer(_ => Dispatcher.UIThread.Post(() => frame.Continue = false), null, milliseconds, Timeout.Infinite);
+        Dispatcher.UIThread.PushFrame(frame);
+    }
+
     /// <summary>Lets the windows work until something is done.</summary>
     public static void WaitFor(Func<bool> done)
     {
@@ -77,7 +85,7 @@ internal static class AppThread
             if (DateTime.UtcNow > until)
                 throw new TimeoutException("The window did not get ready.");
             Settle();
-            Thread.Sleep(10);
+            Breathe(10);
         }
 
         Settle();

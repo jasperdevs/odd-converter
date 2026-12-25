@@ -251,6 +251,10 @@ def play(folder, name):
         if shot["name"].startswith("working"):
             film.hold(0.1)
             continue
+        if shot["name"].startswith("drag"):
+            film.mouse = film.place(shot["to"]["X"], shot["to"]["Y"])
+            film.hold(0.07)
+            continue
         over = None
         if shot["list"]:
             over = film.open(Image.open(folder / shot["list"]["file"]), shot["list"]["X"], shot["list"]["Y"], zoom, shot["list"]["glass"])

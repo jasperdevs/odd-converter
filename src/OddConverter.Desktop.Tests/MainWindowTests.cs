@@ -90,9 +90,10 @@ public class MainWindowTests
     {
         var group = window.Groups.First(group => group.Kind == Kind.Picture);
         ComboBox Preset() => Choice(group, "Quality and size");
-        string other = Preset().Items.OfType<ComboBoxItem>().Last().Tag as string ?? "";
+        ComboBoxItem Last() => Preset().Items.OfType<ComboBoxItem>().Last(item => item.Tag as string != "+");
+        string other = Last().Tag as string ?? "";
         Assert.NotEqual(other, (Preset().SelectedItem as ComboBoxItem)!.Tag);
-        Preset().SelectedItem = Preset().Items.OfType<ComboBoxItem>().Last();
+        Preset().SelectedItem = Last();
         string more = Path.Combine(Services.AppPaths.Data, "files", "One more.png");
         File.Copy(Path.Combine(Services.AppPaths.Data, "files", "Recipe.png"), more, overwrite: true);
         window.Add([more]);
@@ -113,6 +114,86 @@ public class MainWindowTests
         var after = Choice(group, "Convert to");
         Assert.NotSame(before, after);
         Assert.True(after.IsKeyboardFocusWithin);
+    });
+
+    [Fact]
+    public void One_file_can_become_something_else_than_the_others() => With("Files", window =>
+    {
+        var group = window.Groups.First(group => group.Kind == Kind.Picture);
+        var (first, second) = (group.Items[0], group.Items[1]);
+        first.Target = Formats.WebP;
+        second.Edit = new Edit { Turn = 90, Crop = Crop.Parse("1:1") };
+        Assert.Equal("90° · Cropped 1:1", second.Changes);
+        Assert.Equal((Formats.WebP, group.Target, second.Edit), (group.JobFor(first, 1).Target, group.JobFor(second, 2).Target, group.JobFor(second, 2).Options.Edit));
+        // The command for a script says the same.
+        var commands = group.AsCommands().ToList();
+        Assert.Equal(3, commands.Count);
+        Assert.Contains(commands, command => command.Contains("--to webp", StringComparison.Ordinal) && command.Contains(first.Source.Name, StringComparison.Ordinal));
+        Assert.Contains(commands, command => command.Contains("--turn right --crop 1:1", StringComparison.Ordinal) && command.Contains(second.Source.Name, StringComparison.Ordinal));
+    });
+
+    [Fact]
+    public void Own_presets_are_in_the_list_and_bring_everything_back() => With("Files", window =>
+    {
+        var group = window.Groups.First(group => group.Kind == Kind.Picture);
+        try
+        {
+            Services.Preferences.Change(to => to.Presets = [new Services.Choices { Name = "For the shop", For = "picture", To = "webp", Way = "Smaller file", Side = "1200", RemoveDetails = true }]);
+            group.Rebuild();
+            var ways = Choice(group, "Quality and size");
+            ways.SelectedItem = ways.Items.OfType<ComboBoxItem>().First(item => item.Content as string == "For the shop");
+            AppThread.Settle();
+            Assert.Equal((Formats.WebP, 1200, Quality.Small, true), (group.Target, group.Options().MaxPixels, group.Options().Quality, group.Options().RemoveDetails));
+            Assert.Equal("For the shop", (Choice(group, "Quality and size").SelectedItem as ComboBoxItem)!.Content);
+            var again = Choice(group, "Quality and size");
+            again.SelectedItem = again.Items.OfType<ComboBoxItem>().First(item => item.Tag as string == "Good quality");
+            AppThread.Settle();
+            Assert.Null(group.Options().MaxPixels);
+        }
+        finally
+        {
+            Services.Preferences.Change(to => to.Presets = []);
+        }
+    });
+
+    [Fact]
+    public void Files_that_come_while_others_are_converted_are_next() => With("Files", window =>
+    {
+        foreach (var group in window.Groups.Where(group => group.Kind != Kind.Picture).ToList())
+            foreach (var item in group.Items.ToList())
+                group.Remove(item);
+        var running = window.ConvertForTest();
+        string more = Path.Combine(Services.AppPaths.Data, "files", "Late.png");
+        File.Copy(Path.Combine(Services.AppPaths.Data, "files", "Holiday 02.jpg"), more, overwrite: true);
+        window.Add([more]);
+        AppThread.WaitFor(() => running.IsCompleted && !window.IsBusy);
+        Assert.Contains(window.Groups[0].Items, item => item.Source.Path == more);
+        // Whether it came in time or not, it was not lost, and nobody is asked twice for what is done.
+        Assert.All(window.Groups[0].Items.Where(item => item.Source.Path != more), item => Assert.True(item.State is State.Done or State.Skipped, item.State.ToString()));
+    });
+
+    [Fact]
+    public void A_frame_on_a_picture_moves_and_keeps_its_shape() => AppThread.Run(() =>
+    {
+        AppThread.UseLook(mac: false, dark: false);
+        var window = (EditWindow)Scenes.Open("Crop", AppThread.WaitFor);
+        try
+        {
+            var before = window.ViewForTest.Kept!.Value;
+            window.ViewForTest.MoveForTest("Left", 0.1, 0);
+            var after = window.ViewForTest.Kept!.Value;
+            Assert.Equal(before.Right, after.Right, 0.001);
+            Assert.True(after.Width < before.Width);
+            Assert.Equal(before.Width / before.Height, after.Width / after.Height, 0.001);
+            window.ViewForTest.MoveForTest("All", 5, 0); // no further than the edge
+            Assert.Equal(1, window.ViewForTest.Kept!.Value.Right, 0.001);
+            Assert.Equal(window.ViewForTest.Kept!.Value.X, window.Edit.Crop!.Left, 0.001);
+        }
+        finally
+        {
+            window.Close();
+            AppThread.Settle();
+        }
     });
 
     [Fact]

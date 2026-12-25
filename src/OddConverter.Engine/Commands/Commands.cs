@@ -38,7 +38,14 @@ internal static partial class Commands
                 new("-o, --output PATH", "a folder, a file, or - for a pipe. Without it, beside the originals"),
                 new("--fit SIZE", "not larger than this, such as 10MB"),
                 new("--quality LEVEL", "small, good, best, or a number from 1 to 100"),
-                new("--size PIXELS", "the longest side of pictures, or the height of videos, such as 1080"),
+                new("--size PIXELS", "the longest side of pictures, or the height of videos, such as 1080 or 50%"),
+                new("--start TIME", "where a video or sound begins, such as 1:23"),
+                new("--end TIME", "where it ends, counted from the beginning of the original"),
+                new("--turn right|left|half", "turn pictures, videos and PDFs"),
+                new("--mirror", "change left and right around"),
+                new("--crop SHAPE", "a shape such as 16:9 or 1:1, or a part such as 800x600+100+50"),
+                new("--join", "all videos, sounds or PDFs become one file, in this order"),
+                new("--pages LIST", "only these pages of a PDF, such as \"1-3, 7\""),
                 new("--remove-location", "take out where a photo or video was taken"),
                 new("--keep-location", "keep it, even if the settings say to remove it"),
                 new("--remove-details", "take out camera, date, author, and location"),
@@ -48,12 +55,18 @@ internal static partial class Commands
                 new("--fps NUMBER", "pictures per second, for videos"),
                 new("--no-sound", "leave out the sound of a video"),
                 new("--sound-bitrate NUMBER", "in kbit/s, such as 192"),
+                new("--draw-subtitles", "make them part of the picture, also from a file with the same name"),
+                new("--even-volume", "as loud as music and films on the internet"),
                 new("--graphics auto|never|always", "whether the graphics card helps with videos"),
+                new("--preset NAME", "one of your own presets"),
+                new("--name PATTERN", "names of the new files, such as {name}-small, {number} or {date}"),
+                new("--skip-existing", "leave out files that have a result with this name already"),
                 new("--from FORMAT", "what comes through the pipe, when that can't be seen, such as csv"),
                 Option.FilesFrom,
                 new("--no-subfolders", "leave out what is in folders inside a folder"),
                 new("--show", "show the new files in their folder when it is done"),
                 Option.DryRun,
+                new("--estimate", "only say how large the results will be"),
                 new("--yes", "don't ask. Replaces files that have the name of a result, but never an original"),
                 Option.Quiet,
                 Option.Json,
@@ -65,6 +78,10 @@ internal static partial class Commands
                 "holiday --to webp --size 1920 -o small",
                 "clip.mov --fit 10MB",
                 "*.jpg -o album.pdf",
+                "talk.mp4 --start 1:20 --end 2:05",
+                "one.pdf two.pdf --join -o both.pdf",
+                "report.docx --to pdf",
+                "holiday --preset web",
                 "- --to jpg < photo.heic > photo.jpg",
             ],
         };
@@ -74,6 +91,20 @@ internal static partial class Commands
             {
                 Options = [Option.FilesFrom, Option.Json],
                 Examples = ["formats photo.heic", "formats"],
+            },
+            new Command("presets", "Shows your own presets, adds one, or removes one.", PresetsAsync)
+            {
+                Options =
+                [
+                    new("--add NAME", "keeps what the options below say"),
+                    new("--remove NAME", "forgets it"),
+                    new("--to FORMAT", "what it makes"),
+                    new("--fit SIZE", "not larger than this"),
+                    new("--quality LEVEL", "small, good, best, or a number from 1 to 100"),
+                    new("--size PIXELS", "the longest side of pictures, or the height of videos"),
+                    Option.Json,
+                ],
+                Examples = ["presets", "presets --add web --to webp --size 1920"],
             },
             new Command("settings [NAME] [VALUE]", "Shows all settings, shows one, or changes one.", run => SettingsAsync(run, app))
             {
@@ -128,6 +159,7 @@ internal static partial class Commands
         public string? Error { get; init; }
         public string? Message { get; init; }
         public bool? IsLoss { get; init; }
+        public bool? IsExact { get; init; }
     }
 
     internal sealed record KnownFormat(string Id, string Name, string Kind, string[] Extensions, bool Reads, bool Makes);

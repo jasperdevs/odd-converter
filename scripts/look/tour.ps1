@@ -40,6 +40,7 @@ function Note([string] $text) { $text; Add-Content $log $text }
 # Filming
 
 $script:camera = $null
+$script:shell = New-Object -ComObject Shell.Application
 function Start-Film([string] $name) {
     $info = [Diagnostics.ProcessStartInfo]::new($env:ODDCONVERTER_FFMPEG, "-hide_banner -loglevel error -y -f gdigrab -draw_mouse 1 -framerate 30 -i desktop -c:v libx264 -preset ultrafast -crf 12 -pix_fmt yuv444p `"$Out\$name.mkv`"")
     $info.RedirectStandardInput = $true
@@ -92,11 +93,30 @@ function Click([string] $name, [int] $after = 700) {
     Start-Sleep -Milliseconds $after
 }
 
+function Drag([double] $x1, [double] $y1, [double] $x2, [double] $y2) {
+    Move-To $x1 $y1; [Hand]::Down(); Move-To $x2 $y2; [Hand]::Up(); Start-Sleep -Milliseconds 500
+}
+
 function Press([string] $keys, [int] $after = 300) { [System.Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep -Milliseconds $after }
 
-function Open-App([string[]] $with = @()) {
-    $script:app = Start-Process $Program -ArgumentList @($with | ForEach-Object { "`"$_`"" }) -PassThru -ErrorAction Stop
+function Start-Program([string[]] $with) {
+    $info = [Diagnostics.ProcessStartInfo]::new($Program)
+    $with | Where-Object { $_ } | ForEach-Object { $info.ArgumentList.Add($_) }
+    [Diagnostics.Process]::Start($info)
 }
+
+function Open-App([string[]] $with = @()) {
+    # Nothing else may lie in front of it: a browser that shows its first page, or the window of the runner.
+    Get-Process chrome, msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    $script:shell.MinimizeAll()
+    Start-Sleep -Milliseconds 400
+    $script:app = Start-Program $with
+    $window = Find-Window
+    if ($window) { [Hand]::SetForegroundWindow([IntPtr] $window.Current.NativeWindowHandle) | Out-Null }
+}
+
+# A second start gives its files to the window that is open, and ends.
+function Add-ToApp([string[]] $with) { (Start-Program $with).WaitForExit(15000) | Out-Null }
 
 function Close-App {
     if (-not $script:app.HasExited) { $script:app.CloseMainWindow() | Out-Null }
@@ -112,6 +132,7 @@ function Scene([string] $name, [scriptblock] $do) {
     try { & $do } catch { Note "ERROR: $_" }
     Stop-Film
     try { Close-App } catch { }
+    Get-Process OddConverter -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 }
 
 . (Join-Path $PSScriptRoot 'scenes.ps1')

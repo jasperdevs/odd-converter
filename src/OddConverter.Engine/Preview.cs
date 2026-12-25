@@ -1,0 +1,171 @@
+using ImageMagick;
+
+namespace OddConverter.Engine;
+
+/// <summary>How large a result will be, before it is made.</summary>
+/// <param name="IsExact">It was made to find out. Otherwise it is from a few moments of it.</param>
+public readonly record struct Guess(long Bytes, bool IsExact);
+
+/// <summary>Shows what is in a file and what would become of it, without making anything that stays.</summary>
+public static class Preview
+{
+    /// <summary>What a video or sound is like.</summary>
+    /// <param name="Size">How large its picture is, as it is seen. Nothing for sound.</param>
+    public sealed record About(TimeSpan Length, (int Width, int Height) Size, bool HasSound);
+
+    public static async Task<About> AboutAsync(Source source, CancellationToken stop = default) => await Task.Run(() =>
+    {
+        var info = MediaInfo.Read(source.Path, stop);
+        var length = info.Length > TimeSpan.Zero ? info.Length : Ffmpeg.Measure(source.Path, stop);
+        return new About(length, info.Video?.Shown ?? default, info.Sound is not null);
+    }, stop).ConfigureAwait(false);
+
+    /// <summary>The picture itself, a page of a PDF, or a moment of a video, as a PNG that every window can show.</summary>
+    /// <param name="longest">The most pixels at its longer side.</param>
+    /// <param name="page">Of a PDF, from 0.</param>
+    /// <returns>Also how large the original is.</returns>
+    public static async Task<(byte[] Png, int Width, int Height)> PictureAsync(Source source, int longest, TimeSpan at = default, int page = 0, CancellationToken stop = default) => await Task.Run(() =>
+    {
+        if (source.Format.Kind == Kind.Video)
+            return Moment(source, at, Edit.None, longest, stop);
+        using var picture = source.Format == Formats.Pdf ? PdfReader.DrawOne(source, page, new Options { MaxPixels = longest }) : Images.Read(source, new Options(), all: false)[0];
+        int width = (int)picture.Width, height = (int)picture.Height;
+        return (ToPng(picture, longest), width, height);
+    }, stop).ConfigureAwait(false);
+
+    /// <summary>A picture from <see cref="PictureAsync"/>, turned and mirrored.</summary>
+    public static Task<byte[]> TurnAsync(byte[] png, Edit edit, CancellationToken stop) => Task.Run(() =>
+    {
+        using var picture = new MagickImage(png, MagickFormat.Png);
+        Images.Change(picture, edit);
+        picture.Quality = 10;
+        return picture.ToByteArray(MagickFormat.Png32);
+    }, stop);
+
+    /// <summary>Pictures from a video, evenly spread, for the strip that it is cut on.</summary>
+    /// <param name="found">Called on any thread with each as soon as it is there.</param>
+    public static Task MomentsAsync(Source source, TimeSpan length, int count, int height, Action<int, byte[]> found, CancellationToken stop) => Task.Run(() =>
+        Parallel.For(0, count, new ParallelOptions { MaxDegreeOfParallelism = 3, CancellationToken = stop }, i =>
+        {
+            try
+            {
+                found(i, Moment(source, length * ((i + 0.5) / count), Edit.None, height * 3, stop).Item1);
+            }
+            catch (Exception ex) when (ex is FfmpegException or ConversionException or IOException)
+            {
+                // One picture less in the strip.
+            }
+        }), stop);
+
+    /// <summary>What a sound looks like from its beginning to its end, grey on nothing, to be seen on dark and on light.</summary>
+    /// <returns>In so many pieces.</returns>
+    public static Task<byte[][]> WaveAsync(Source source, int count, int width, int height, CancellationToken stop) => Task.Run(() =>
+    {
+        using var folder = new TemporaryFolder();
+        string file = Path.Combine(folder.Path, "wave.png");
+        // A few thousand values for a second are enough to see where it is loud.
+        Ffmpeg.Run(["-i", "file:" + source.Path, "-filter_complex", $"[0:a:0]aresample=8000,aformat=channel_layouts=mono,showwavespic=s={width}x{height}:colors=#808080:scale=sqrt", "-frames:v", "1", file], null, stop);
+        using var wave = new MagickImage(file);
+        return Enumerable.Range(0, count).Select(i =>
+        {
+            using var piece = wave.CloneArea(i * width / count, 0, (uint)(width / count), (uint)height);
+            return piece.ToByteArray(MagickFormat.Png32);
+        }).ToArray();
+    }, stop);
+
+    private static (byte[], int, int) Moment(Source source, TimeSpan at, Edit edit, int longest, CancellationToken stop)
+    {
+        var video = MediaInfo.Read(source.Path, stop).Video ?? throw new ConversionException("There is only sound in this file, and no picture.");
+        using var folder = new TemporaryFolder();
+        string file = Path.Combine(folder.Path, "moment.png");
+        Media.Frame(source, video, at, edit, file, stop);
+        using var picture = new MagickImage(file);
+        int width = (int)picture.Width, height = (int)picture.Height;
+        return (ToPng(picture, longest), width, height);
+    }
+
+    private static byte[] ToPng(IMagickImage<ushort> picture, int longest)
+    {
+        if (picture.GetColorProfile() is not null)
+            picture.TransformColorSpace(ColorProfiles.SRGB);
+        if (Math.Max(picture.Width, picture.Height) > longest)
+            picture.Thumbnail((uint)longest, (uint)longest);
+        picture.Depth = 8;
+        picture.Quality = 10;
+        return picture.ToByteArray(MagickFormat.Png32);
+    }
+
+    /// <summary>What a picture would become, and how large it would be.</summary>
+    public static async Task<(byte[] Png, Guess Size, Message? Note)> ResultAsync(Source source, Format target, Options options, int longest, CancellationToken stop = default) => await Task.Run(() =>
+    {
+        using var folder = new TemporaryFolder();
+        var (files, note) = Conversion.Convert(source, target, Alone(options, folder), _ => { }, stop);
+        var made = Source.Open(files[0]);
+        long size = files.Sum(file => new FileInfo(file).Length);
+        using var picture = made.Format == Formats.Pdf ? PdfReader.DrawOne(made, 0, new Options { MaxPixels = longest }) : Images.Read(made, new Options(), all: false)[0];
+        return (ToPng(picture, longest), new Guess(size, true), note);
+    }, stop).ConfigureAwait(false);
+
+    private static Options Alone(Options options, TemporaryFolder folder) => options with { Folder = folder.Path, FileName = null, NamePattern = null, Replace = null, OnePdf = false, Join = false, KeepDates = false, LeaveSame = false };
+
+    /// <summary>How large a result will be. Pictures and documents are made to find out, and of long videos three short parts.</summary>
+    /// <returns>Null when nobody can tell without doing all the work, or it would fail.</returns>
+    public static async Task<Guess?> SizeAsync(Source source, Format target, Options options, CancellationToken stop = default) => await Task.Run(() =>
+    {
+        try
+        {
+            return Size(source, target, options, stop);
+        }
+        catch (NothingToDoException)
+        {
+            return new Guess(source.Size, true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return (Guess?)null;
+        }
+    }, stop).ConfigureAwait(false);
+
+    private static Guess? Size(Source source, Format target, Options options, CancellationToken stop)
+    {
+        using var folder = new TemporaryFolder();
+        options = Alone(options, folder);
+        if (source.Format.Kind is not (Kind.Video or Kind.Sound) || target.Kind is not (Kind.Video or Kind.Sound) && target != Formats.Gif)
+        {
+            if (source.Size > 150_000_000)
+                return null;
+            var (files, _) = Conversion.Convert(source, target, options, _ => { }, stop);
+            return new(files.Sum(file => new FileInfo(file).Length), true);
+        }
+
+        if (!Ffmpeg.IsReady)
+            return null;
+        var info = MediaInfo.Read(source.Path, stop);
+        if (info.Length <= TimeSpan.Zero)
+            return null;
+        var length = options.Edit.LengthOf(info.Length);
+        double share = length / info.Length;
+        if (target.Kind == Kind.Video && info.Video is not null && Media.IsCopied(source, info with { Length = length }, target, options))
+            return new((long)(source.Size * share), false);
+        if (length.TotalSeconds <= 8)
+            return Part(options.Edit.Start, length) is { } all ? new(Math.Min(all, options.MaxBytes ?? long.MaxValue), false) : null;
+
+        // From the beginning, the middle and the end of it. What a file takes that does not grow is counted once too often, which is little.
+        const double Each = 2;
+        double bytes = 0;
+        foreach (double at in new[] { 0.15, 0.5, 0.85 })
+        {
+            if (Part(options.Edit.Start + length * at - TimeSpan.FromSeconds(Each / 2), TimeSpan.FromSeconds(Each)) is not { } part)
+                return null;
+            bytes += part;
+        }
+
+        return new((long)Math.Min(bytes / (3 * Each) * length.TotalSeconds, options.MaxBytes ?? double.MaxValue), false);
+
+        long? Part(TimeSpan from, TimeSpan time)
+        {
+            var (files, _) = Conversion.Convert(source, target, options with { MaxBytes = null, Edit = options.Edit with { Start = from, End = from + time } }, _ => { }, stop);
+            return files.Sum(file => new FileInfo(file).Length);
+        }
+    }
+}

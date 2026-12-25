@@ -119,7 +119,7 @@ public sealed class FileTests(Samples samples)
     }
 
     [Fact]
-    public async Task Waits_for_a_virus_scanner()
+    public void Waits_for_a_virus_scanner()
     {
         if (!OperatingSystem.IsWindows())
             return;
@@ -130,9 +130,10 @@ public sealed class FileTests(Samples samples)
             string inside = extension.Length == 0 ? Path.Combine(file.Path, "page.txt") : file.Path;
             File.WriteAllText(inside, "x");
             var scanner = new FileStream(inside, FileMode.Open, FileAccess.Read, FileShare.Read);
-            var done = Task.Run(async () => { await Task.Delay(700); scanner.Dispose(); });
+            var done = new Thread(() => { Thread.Sleep(700); scanner.Dispose(); }); // a pool can be busy with other tests
+            done.Start();
             Assert.True(Path.Exists(file.Keep("result", extension)));
-            await done;
+            done.Join();
         }
 
         using var stopping = new CancellationTokenSource(300);
@@ -173,7 +174,7 @@ public sealed class FileTests(Samples samples)
         using var server = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
         server.Start();
         string address = $"http://127.0.0.1:{((System.Net.IPEndPoint)server.LocalEndpoint).Port}/";
-        await Assert.ThrowsAsync<HttpRequestException>(() => Ffmpeg.FetchAsync(address, new MemoryStream(), 1, TimeSpan.FromSeconds(0.5), null, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<HttpRequestException>(() => Part.FetchAsync(address, new MemoryStream(), 1, TimeSpan.FromSeconds(0.5), null, TestContext.Current.CancellationToken));
     }
 
     // Tables and data

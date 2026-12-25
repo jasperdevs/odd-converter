@@ -6,7 +6,7 @@ using ImageMagick;
 namespace OddConverter.Engine;
 
 /// <summary>Turns the pages of a PDF into pictures or text, with PDFium, which is what Chrome shows PDFs with.</summary>
-internal static class PdfReader
+internal static partial class PdfReader
 {
     /// <summary>PDFium does one thing at a time.</summary>
     private static readonly object Gate = new();
@@ -14,6 +14,8 @@ internal static class PdfReader
 
     public static (string[] Files, Message? Note) Convert(Source source, Format target, Options options, Action<double> progress, CancellationToken stop)
     {
+        if (target == Formats.Pdf)
+            return ToPdf(source, options, progress, stop);
         var bytes = File.ReadAllBytes(source.Path);
         var pin = GCHandle.Alloc(bytes, GCHandleType.Pinned);
         nint document = 0;
@@ -22,18 +24,17 @@ internal static class PdfReader
             int count;
             lock (Gate)
             {
-                if (!_ready)
-                    FPDF_InitLibrary();
-                _ready = true;
+                Begin();
                 document = FPDF_LoadMemDocument64(pin.AddrOfPinnedObject(), (nuint)bytes.Length, 0);
                 if (document == 0)
-                    throw new ConversionException(FPDF_GetLastError() == 4 ? "This PDF has a password." : Problems.Damaged);
+                    throw new ConversionException(FPDF_GetLastError() == 4 ? HasPassword : Problems.Damaged);
                 count = FPDF_GetPageCount(document);
             }
 
             if (count == 0)
                 throw new ConversionException(Problems.Damaged);
-            return target == Formats.Text ? ToText(document, count, source, options, progress, stop) : ToPictures(document, count, source, target, options, progress, stop);
+            int[] pages = Pages(options.Pages, count);
+            return target == Formats.Text ? ToText(document, pages, source, options, progress, stop) : ToPictures(document, pages, source, target, options, progress, stop);
         }
         finally
         {
@@ -44,15 +45,15 @@ internal static class PdfReader
         }
     }
 
-    private static (string[], Message?) ToText(nint document, int count, Source source, Options options, Action<double> progress, CancellationToken stop)
+    private static (string[], Message?) ToText(nint document, int[] pages, Source source, Options options, Action<double> progress, CancellationToken stop)
     {
         var text = new StringBuilder();
-        for (int i = 0; i < count; i++)
+        for (int i = 0; i < pages.Length; i++)
         {
             stop.ThrowIfCancellationRequested();
             lock (Gate)
             {
-                nint page = FPDF_LoadPage(document, i), words = page == 0 ? 0 : FPDFText_LoadPage(page);
+                nint page = FPDF_LoadPage(document, pages[i]), words = page == 0 ? 0 : FPDFText_LoadPage(page);
                 if (words != 0)
                 {
                     int length = FPDFText_CountChars(words);
@@ -72,7 +73,7 @@ internal static class PdfReader
             }
 
             text.Append("\n\n");
-            progress((i + 1.0) / count);
+            progress((i + 1.0) / pages.Length);
         }
 
         // PDFium marks a hyphen at the end of a line with this.
@@ -82,27 +83,42 @@ internal static class PdfReader
         return ([Images.Save(new UTF8Encoding(false).GetBytes(result + "\n"), source, Formats.Text, options, stop)], null);
     }
 
-    private static (string[], Message?) ToPictures(nint document, int count, Source source, Format target, Options options, Action<double> progress, CancellationToken stop)
+    private static (string[], Message?) ToPictures(nint document, int[] pages, Source source, Format target, Options options, Action<double> progress, CancellationToken stop)
     {
         string name = options.NameFor(source), folder = Conversion.FolderOf(source, options);
-        if (count == 1)
+        if (pages.Length == 1)
         {
-            using var picture = Draw(document, 0, options);
+            using var picture = Draw(document, pages[0], options);
             return ([Images.Save(Images.Encode(picture, target, options, stop), source, target, options, stop)], null);
         }
 
         using var all = new SafeFile(folder, "");
-        string number = new('0', count.ToString(CultureInfo.InvariantCulture).Length);
-        for (int i = 0; i < count; i++)
+        string number = new('0', (pages.Max() + 1).ToString(CultureInfo.InvariantCulture).Length);
+        for (int i = 0; i < pages.Length; i++)
         {
             stop.ThrowIfCancellationRequested();
-            using var picture = Draw(document, i, options);
-            File.WriteAllBytes(Path.Combine(all.Path, $"{name}-{(i + 1).ToString(number, CultureInfo.InvariantCulture)}{target.Extension}"), Images.Encode(picture, target, options, stop));
-            progress((i + 1.0) / count);
+            using var picture = Draw(document, pages[i], options);
+            File.WriteAllBytes(Path.Combine(all.Path, $"{name}-{(pages[i] + 1).ToString(number, CultureInfo.InvariantCulture)}{target.Extension}"), Images.Encode(picture, target, options, stop));
+            progress((i + 1.0) / pages.Length);
         }
 
         string kept = all.Keep(source, options, "", stop);
-        return ([.. Directory.GetFiles(kept).Order(StringComparer.Ordinal)], new("{0} pages, in a folder.", count));
+        return ([.. Directory.GetFiles(kept).Order(StringComparer.Ordinal)], new("{0} pages, in a folder.", pages.Length));
+    }
+
+    /// <summary>One page of a file, for looking at it.</summary>
+    /// <param name="index">From 0. The last one, if it has not so many.</param>
+    internal static MagickImage DrawOne(Source source, int index, Options options)
+    {
+        using var file = new Opened(source.Path);
+        return Draw(file.Document, Math.Clamp(index, 0, file.Count - 1), options);
+    }
+
+    /// <summary>How many pages it has.</summary>
+    public static int Count(Source source)
+    {
+        using var file = new Opened(source.Path);
+        return file.Count;
     }
 
     private static MagickImage Draw(nint document, int index, Options options)
@@ -117,7 +133,7 @@ internal static class PdfReader
             try
             {
                 double wide = FPDF_GetPageWidthF(page), high = FPDF_GetPageHeightF(page);
-                double scale = options.MaxPixels is { } side ? side / Math.Max(wide, high) : options.Pick(110, 200, 300) / 72.0;
+                double scale = options.MaxPixels is { } side ? side / Math.Max(wide, high) : options.Pick(110, 200, 300) / 72.0 * (options.Share ?? 1);
                 scale = Math.Min(scale, 12_000 / Math.Max(wide, high)); // posters
                 (width, height) = (Math.Max(1, (int)Math.Round(wide * scale)), Math.Max(1, (int)Math.Round(high * scale)));
                 pixels = new byte[width * 4 * height];
@@ -144,6 +160,7 @@ internal static class PdfReader
         picture.ReadPixels(pixels, new PixelReadSettings((uint)width, (uint)height, StorageType.Char, "BGRP"));
         picture.Alpha(AlphaAction.Off);
         picture.ColorSpace = ColorSpace.sRGB;
+        Images.Change(picture, options.Edit);
         return picture;
     }
 

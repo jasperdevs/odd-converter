@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using OddConverter.Engine;
 using OddConverter.Services;
 using OddConverter.WindowTests;
 using OddConverter.UI;
@@ -182,6 +183,55 @@ public class SiteFilms
             Convert(window);
             Shot("done");
         });
+        Film("documents", () =>
+        {
+            var window = Main();
+            Add(window, "Letter.docx", "Offer.docx", "Notes.md");
+            Shot("files", Button(window, "Convert"));
+            Convert(window);
+            Shot("done");
+        });
+        Film("cut", () =>
+        {
+            var window = Main();
+            Add(window, "Birthday party.mov");
+            Shot("files", Button(window, "Preview and edit"));
+            window.Close();
+            var edit = Edit("Birthday party.mov", Formats.Mp4);
+            var bar = Find<OddSnap.UI.TimelineBar>(edit).First();
+            var start = Find<Wpf.Ui.Controls.TextBox>(edit).First();
+            Point Handle(double at) => bar.TranslatePoint(new Point(7 + (bar.ActualWidth - 14) * at, 30), edit);
+            Shot("opened", to: Handle(0));
+            for (int i = 1; i <= 12; i++)
+            {
+                start.Text = $"0:{i * 0.4:00.0}";
+                Pump(60);
+                AppThread.WaitFor(() => edit.IsReadyForTest);
+                Shot($"drag{i:00}", to: Handle(i * 0.4 / 16));
+            }
+
+            Shot("cut", Button(edit, "Done"));
+        });
+        Film("compare", () =>
+        {
+            var window = Main();
+            Add(window, "IMG_2041.heic", "IMG_2042.heic");
+            Shot("files", Button(window, "Preview and edit"));
+            window.Close();
+            var edit = Edit("IMG_2041.heic", Formats.WebP);
+            Shot("opened", Button(edit, "Compare"));
+            edit.CompareForTest();
+            AppThread.WaitFor(() => edit.IsReadyForTest);
+            var view = edit.ViewForTest;
+            Point At(double across) => view.TranslatePoint(new Point(view.ActualWidth * across, view.ActualHeight * 0.6), edit);
+            Shot("compared", to: At(0.5));
+            for (int i = 0; i < 36; i++)
+            {
+                double across = 0.5 + 0.24 * Math.Sin(i / 35.0 * 2 * Math.PI);
+                view.DivideForTest(across);
+                Shot($"drag{i:00}", to: At(across));
+            }
+        });
         Film("three", () => // for scripts/site/pictures.py
         {
             _window = Scenes.Open("Three", AppThread.WaitFor);
@@ -226,6 +276,16 @@ public class SiteFilms
         return window;
     }
 
+    private EditWindow Edit(string name, Format target)
+    {
+        var source = Source.Open(Path.Combine(Folder!, "in", name));
+        var edit = new EditWindow(new FileItem(source), Formats.TargetsOf(source), target, _ => new Options()) { Width = 700, Height = 540 };
+        _window = edit;
+        edit.Show();
+        AppThread.WaitFor(() => edit.IsReadyForTest);
+        return edit;
+    }
+
     private static void Add(MainWindow window, params string[] names)
     {
         window.Add(names.Select(name => Path.Combine(Folder!, "in", name)));
@@ -251,7 +311,7 @@ public class SiteFilms
 
     private static List<ComboBox> Lists(MainWindow window, int group) => [.. Find<ComboBox>(window.Groups[group].View)];
 
-    private static FrameworkElement Button(MainWindow window, string name)
+    private static FrameworkElement Button(Window window, string name)
     {
         Pump(200); // it may have just been made
         return Find<ButtonBase>(window).First(button => System.Windows.Automation.AutomationProperties.GetName(button) == name || button.Content as string == name || Find<TextBlock>(button).Any(text => text.Text == name));
@@ -276,7 +336,7 @@ public class SiteFilms
             AppThread.Settle();
             if (DateTime.UtcNow >= until)
                 return;
-            Thread.Sleep(5);
+            AppThread.Breathe(5);
         }
     }
 
@@ -304,7 +364,7 @@ public class SiteFilms
     /// <param name="next">What gets clicked after this.</param>
     private void Shot(string name, FrameworkElement? next = null, object? list = null, Point? to = null)
     {
-        Pump(name.StartsWith("working", StringComparison.Ordinal) ? 1 : 200);
+        Pump(name.StartsWith("working", StringComparison.Ordinal) || name.StartsWith("drag", StringComparison.Ordinal) ? 1 : 200);
         var glass = Save(_window.Surface!, $"{_film}-{name}.png");
         to ??= next is null ? null : _window.PointFromScreen(next.PointToScreen(new Point(next.ActualWidth * 0.55, next.ActualHeight * 0.6)));
         _shots.Add(new { name, glass, list, to = to is { } point ? new { point.X, point.Y } : null });

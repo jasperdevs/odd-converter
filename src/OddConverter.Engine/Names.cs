@@ -1,0 +1,46 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace OddConverter.Engine;
+
+/// <summary>Names of results by a pattern, such as <c>{name}-small</c> or <c>{date} {number}</c>.</summary>
+public static partial class Names
+{
+    /// <summary>What can be in a pattern. What each means is said beside it in the settings and in docs/COMMANDS.md.</summary>
+    public static readonly string[] Parts = ["{name}", "{number}", "{date}"];
+
+    /// <summary>What is wrong with a pattern, or null.</summary>
+    public static Message? Check(string pattern)
+    {
+        if (Part().Matches(pattern).Select(part => part.Value.ToLowerInvariant()).FirstOrDefault(part => !Parts.Contains(part)) is { } unknown)
+            return new("There is no {0}. Use {1}.", unknown, string.Join(", ", Parts));
+        return pattern.IndexOfAny(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) >= 0 ? new Message("Names can't have {0} in them.", "/ \\ : * ? \" < > |") : null;
+    }
+
+    internal static string Fill(string pattern, Source source, int number)
+    {
+        string own = Path.GetFileNameWithoutExtension(source.Path);
+        string name = Part().Replace(pattern, part => part.Value.ToLowerInvariant() switch
+        {
+            "{name}" => own,
+            "{number}" => number.ToString("000", CultureInfo.InvariantCulture),
+            "{date}" => DateOf(source).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            var other => other,
+        }).Trim();
+        return name.Length == 0 ? own : name;
+    }
+
+    /// <summary>When a photo was taken, or else when the file was last changed.</summary>
+    private static DateTime DateOf(Source source)
+    {
+        if (source.Format.Kind == Kind.Picture)
+        {
+            if (Images.TakenOn(source) is { } taken && DateTime.TryParseExact(taken.Trim('\0', ' '), "yyyy:MM:dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+                return date;
+        }
+
+        return File.GetLastWriteTime(source.Path);
+    }
+
+    [GeneratedRegex(@"\{[^{}]*\}")] private static partial Regex Part();
+}

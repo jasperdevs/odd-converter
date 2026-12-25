@@ -115,17 +115,54 @@ public sealed partial class SettingsWindow : Window
             })));
     }
 
-    private static StackPanel Converting()
+    private StackPanel Converting()
     {
         var now = Preferences.Current;
-        return Page(
+        var page = Page(
             WindowParts.Heading("New files", first: true),
+            Parts.Setting('\uE8AC', "Names", "{name} is the name of the original, {number} counts, and {date} is when a photo was taken.", NamePattern(now)),
+            Parts.Setting('\uE73E', "Leave out what is there already", "Files that were converted before are not converted again.", Parts.Switch(now.SkipExisting, on => Preferences.Change(to => to.SkipExisting = on))),
             Parts.Setting('\uE72E', "Always remove the location", "Where a photo or video was taken is not in the new file.", Parts.Switch(now.RemoveLocation, on => Preferences.Change(to => to.RemoveLocation = on))),
             WindowParts.Heading("When it is done"),
             Parts.Setting('\uE838', "Open the folder", "Shows the new files as soon as all of them are there.", Parts.Switch(now.OpenFolderWhenDone, on => Preferences.Change(to => to.OpenFolderWhenDone = on))),
             Parts.Setting('\uE7F4', "Tell me", "A small message in the corner, when OddConverter isn't the window you are using.", Parts.Switch(now.ShowMessageWhenDone, on => Preferences.Change(to => to.ShowMessageWhenDone = on))),
             WindowParts.Heading("Speed"),
             Parts.Setting('\uE945', "Use the graphics card", "Converts long videos much faster. If it can't, the processor takes over.", Parts.Switch(now.UseGraphicsCard, on => Preferences.Change(to => to.UseGraphicsCard = on))));
+        if (now.Presets.Count == 0)
+            return page;
+        page.Children.Add(WindowParts.Heading("Your presets"));
+        foreach (var preset in now.Presets)
+        {
+            Border row = null!;
+            row = Parts.Setting('\uE9E9', preset.Name!, preset.Target!.Name, Parts.IconButton('\uE74D', "Delete", () =>
+            {
+                Preferences.Change(to => to.Presets.RemoveAll(other => other.Name == preset.Name));
+                page.Children.Remove(row);
+            }));
+            page.Children.Add(row);
+        }
+
+        return page;
+    }
+
+    private static Wpf.Ui.Controls.TextBox NamePattern(Preferences now)
+    {
+        var box = new Wpf.Ui.Controls.TextBox { Text = now.NamePattern ?? "", PlaceholderText = "{name}", Width = 200, Height = Sizes.ControlHeight, Padding = new Thickness(10, 4, 10, 4), ClearButtonEnabled = false, MaxLength = 80, FontSize = Sizes.Text, VerticalContentAlignment = VerticalAlignment.Center };
+        box.TextChanged += (_, _) =>
+        {
+            string pattern = box.Text.Trim();
+            if (Engine.Names.Check(pattern) is { } wrong)
+            {
+                box.SetResourceReference(ForegroundProperty, "SystemFillColorCriticalBrush");
+                box.ToolTip = Parts.T(wrong);
+                return;
+            }
+
+            box.ClearValue(ForegroundProperty);
+            box.ToolTip = null;
+            Preferences.Change(to => to.NamePattern = pattern.Length == 0 || pattern == "{name}" ? null : pattern);
+        };
+        return box;
     }
 
     private StackPanel About()

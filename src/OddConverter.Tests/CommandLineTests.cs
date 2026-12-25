@@ -61,7 +61,7 @@ public sealed partial class CommandLineTests : IDisposable
         Assert.Equal(1, (await Run(_samples["photo.jpg"], _samples["nothing.jpg"], "--to", "png", "-o", _folder)).Code);
         Assert.Equal(1, (await Run("", _samples["clear.png"], "--to", "jpg", "-o", _folder)).Code);
         Assert.True(File.Exists(In("clear.jpg")));
-        foreach (var wrong in (string[][])[["--to", "jpg"], [_samples["photo.jpg"], "--to", "docx"], [_samples["photo.jpg"], "--oops"], [_samples["photo.jpg"], "-to", "webp"], [_samples["photo.jpg"], "--quality"], [_samples["photo.jpg"], "--output="],
+        foreach (var wrong in (string[][])[["--to", "jpg"], [_samples["photo.jpg"], "--to", "pptx"], [_samples["photo.jpg"], "--oops"], [_samples["photo.jpg"], "-to", "webp"], [_samples["photo.jpg"], "--quality"], [_samples["photo.jpg"], "--output="],
                      [_samples["photo.jpg"], "--quality", "101"], [_samples["photo.jpg"], "--fit", "much"], [_samples["photo.jpg"], "--codec", "x"], [_samples["photo.jpg"], "--json=yes"], [_samples["photo.jpg"], "--as-is", "--size", "100"], [_samples["photo.jpg"], "-", "--to", "png"]])
         {
             var (code, text, errors) = await Run(wrong);
@@ -92,7 +92,7 @@ public sealed partial class CommandLineTests : IDisposable
         Assert.Equal(0, (await RunAsync([_samples["clear.png"], "-o", own], answers: "y\n")).Code);
         Assert.StartsWith("ÿØÿ", File.ReadAllText(own, Encoding.Latin1), StringComparison.Ordinal);
         Assert.Equal(2, (await Run(_samples["clear.png"], "-o", In("a.jpg"), "--to", "png")).Code);
-        Assert.Equal(2, (await Run(_samples["clear.png"], "-o", In("a.docx"))).Code);
+        Assert.Equal(2, (await Run(_samples["clear.png"], "-o", In("a.pptx"))).Code);
         Assert.Equal(2, (await Run(_samples["clear.png"], _samples["photo.jpg"], "-o", In("a.webp"))).Code);
         Assert.Equal(0, (await Run(_samples["clear.png"], _samples["photo.jpg"], "-o", In("both.pdf"))).Code);
         Assert.Equal(0, (await Run(_samples["clear.png"], "--to", "jpg", "-o", In("v1.png") + "/")).Code);
@@ -252,13 +252,67 @@ public sealed partial class CommandLineTests : IDisposable
         Assert.Contains("--as-is", Commands.Write([source], Formats.Mkv, new Options { Goal = VideoGoal.KeepAsIs }, new Preferences()), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Changes_one_file_as_the_window_can()
+    {
+        Assert.Equal(0, (await Run(_samples["photo.jpg"], "--to", "png", "-o", In("turned.png"), "--turn", "right", "--crop", "1:1", "--size", "50%")).Code);
+        using (var picture = new ImageMagick.MagickImage(In("turned.png")))
+            Assert.Equal((60u, 60u), (picture.Width, picture.Height));
+        Assert.Equal(0, (await Run(_samples["pages.pdf"], _samples["photo.jpg"], "-o", In("all.pdf"), "--join")).Code);
+        Assert.Equal(4, PdfReader.Count(Source.Open(In("all.pdf"))));
+        Assert.Equal(0, (await Run(_samples["pages.pdf"], "-o", In("two.pdf"), "--pages", "2-")).Code);
+        Assert.Equal(2, PdfReader.Count(Source.Open(In("two.pdf"))));
+        foreach (var wrong in (string[][])[["--turn", "up"], ["--crop", "wide"], ["--start", "1:99"], ["--start", "5", "--end", "3"], ["--pages", "x"], ["--name", "{oops}"], ["--name", "a/b"], ["--size", "150%"], ["--preset", "nothing"], ["--join", "--separate-pdfs"]])
+            Assert.Equal((2, ""), await CodeAndText([_samples["photo.jpg"], "--to", "jpg", .. wrong]));
+        async Task<(int, string)> CodeAndText(string[] typed) { var (code, text, _) = await Run(typed); return (code, text); }
+    }
+
+    [Fact]
+    public async Task Names_follow_a_pattern_and_what_is_there_can_be_left_out()
+    {
+        string[] typed = [_samples["photo.jpg"], _samples["clear.png"], "--to", "webp", "-o", _folder, "--name", "{name}-{number}"];
+        Assert.Equal([In("clear-002.webp"), In("photo-001.webp")], (await Run(typed)).Out.Split(Environment.NewLine).Order());
+        var again = await Run([.. typed, "--skip-existing", "--json"]);
+        Assert.All(Lines(again.Out), line => Assert.Equal("unchanged", line.GetProperty("state").GetString()));
+        Assert.Equal(2, Directory.GetFiles(_folder).Length);
+        Assert.Equal((0, "", ""), await Run("settings", "names", "{date} {name}"));
+        Assert.Equal("{date} {name}", (await Run("settings", "names")).Out);
+        Assert.Equal(2, (await Run("settings", "names", "{what}")).Code);
+        Assert.Equal((0, "", ""), await Run("settings", "skip-existing", "on"));
+        Preferences.Change(to => (to.NamePattern, to.SkipExisting) = (null, false));
+    }
+
+    [Fact]
+    public async Task Presets_are_kept_and_shared_with_the_window()
+    {
+        Assert.Equal((0, "", ""), await Run("presets", "--add", "For the shop", "--to", "webp", "--size", "50%", "--quality", "small"));
+        Assert.Equal("For the shop: --to webp --quality small --size 50%", (await Run("presets")).Out);
+        Assert.Equal("For the shop", Assert.Single(Preferences.Current.Presets).Name);
+        Assert.Equal(0, (await Run(_samples["photo.jpg"], "--preset", "for the shop", "-o", _folder)).Code);
+        using (var picture = new ImageMagick.MagickImage(In("photo.webp")))
+            Assert.Equal(80u, picture.Width);
+        Assert.Equal(2, (await Run("presets", "--add", "Wrong", "--to", "docy")).Code);
+        Assert.Equal((0, "", ""), await Run("presets", "--remove", "For the shop"));
+        Assert.Equal("", (await Run("presets")).Out);
+    }
+
+    [Fact]
+    public async Task Sizes_are_known_before()
+    {
+        var line = Lines((await Run(_samples["photo.jpg"], "--to", "webp", "--estimate", "--json")).Out)[0];
+        await Run(_samples["photo.jpg"], "--to", "webp", "-o", _folder);
+        Assert.Equal(("estimated", true), (line.GetProperty("state").GetString(), line.GetProperty("isExact").GetBoolean()));
+        Assert.Equal(new FileInfo(In("photo.webp")).Length, line.GetProperty("bytes").GetInt64());
+        Assert.Single(Directory.GetFiles(_folder)); // and nothing else was made
+    }
+
     // Whatever the window can do, a command can do
 
     [Fact]
     public void Everything_in_the_window_has_a_command()
     {
         string root = Root(), table = File.ReadAllText(Path.Combine(root, "docs/FEATURES.md"));
-        var labels = Directory.GetFiles(Path.Combine(root, "src/OddConverter/UI"), "*.cs").Append(Path.Combine(root, "src/OddConverter/Services/Presets.cs")).SelectMany(file => Labels().Matches(File.ReadAllText(file)).Select(match => match.Groups[1].Value)).Distinct().ToList();
+        var labels = Directory.GetFiles(Path.Combine(root, "src/OddConverter/UI"), "*.cs").Append(Path.Combine(root, "src/OddConverter.Engine/App/Presets.cs")).SelectMany(file => Labels().Matches(File.ReadAllText(file)).Select(match => match.Groups[1].Value)).Distinct().ToList();
         Assert.True(labels.Count > 50, $"Only {labels.Count} were found.");
         Assert.DoesNotContain(labels, label => !table.Contains($"\"{label}\"", StringComparison.Ordinal));
         // And the table names nothing that is not there.
@@ -272,11 +326,11 @@ public sealed partial class CommandLineTests : IDisposable
     [Fact]
     public void Every_setting_and_option_has_a_command()
     {
-        // These are no choices, only what the app remembers.
-        string[] remembered = [nameof(Preferences.LastFolder), nameof(Preferences.LastNewsSeen), nameof(Preferences.AskedAboutFileMenu), nameof(Preferences.AskedAboutTerminal), nameof(Preferences.LastTargets)];
+        // These are no choices, only what the app remembers. Presets have a command of their own.
+        string[] remembered = [nameof(Preferences.LastFolder), nameof(Preferences.LastNewsSeen), nameof(Preferences.AskedAboutFileMenu), nameof(Preferences.AskedAboutTerminal), nameof(Preferences.LastTargets), nameof(Preferences.Presets)];
         Assert.Equal(typeof(Preferences).GetProperties(BindingFlags.Instance | BindingFlags.Public).Select(property => property.Name).Except(remembered).Order(), Setting.All.Select(setting => setting.Property).OfType<string>().Order());
         // A new option of the engine needs one here, and in OptionsOf.
-        Assert.Equal(18, typeof(Options).GetProperties().Length);
+        Assert.Equal(28, typeof(Options).GetProperties().Length);
     }
 
     [GeneratedRegex("(?:Answer\\(|Choice\\(|Tick\\(|Labelled\\(|(?:IconButton|Setting|Opens)\\('[^']+', |= new\\()\"([^\"]+)\"")]

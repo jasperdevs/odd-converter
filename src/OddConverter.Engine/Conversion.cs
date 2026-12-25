@@ -34,10 +34,29 @@ public sealed class Job(Source source, Format target, Options options)
     /// <summary>For pictures of the window: as if it was this far.</summary>
     internal void Pretend(double progress) => (Progress, State) = (progress, progress >= 1 ? State.Done : progress > 0 ? State.Working : State.Waiting);
 
-    public bool IsPageOfOnePdf => Source.Format.Kind == Kind.Picture && Target == Formats.Pdf && Options.OnePdf;
+    public bool IsPageOfOnePdf => Target == Formats.Pdf && (Source.Format.Kind == Kind.Picture ? Options.OnePdf : Source.Format == Formats.Pdf && Options.Join);
+
+    /// <summary>Whether its result is one file together with others.</summary>
+    public bool IsPart => IsPageOfOnePdf || Options.Join && Source.Format.Kind is Kind.Video or Kind.Sound && Target.Kind is Kind.Video or Kind.Sound;
+
+    private readonly CancellationTokenSource _stopped = new();
+    internal CancellationToken Stopped => _stopped.Token;
+
+    /// <summary>Stops only this one. What is part of something with others can't be left out anymore.</summary>
+    public void Stop()
+    {
+        if (!IsPart)
+            _stopped.Cancel();
+    }
+
+    /// <summary>How much work it is, in comparison to others.</summary>
+    internal double Weight => Math.Max(50_000, Source.Size) * (Source.Format.Kind == Kind.Video && Target.Kind == Kind.Sound ? 0.05 : 1);
 
     /// <summary>Whether FFmpeg does this one.</summary>
     public bool NeedsFfmpeg => Source.Format.Kind is Kind.Video or Kind.Sound or Kind.Subtitles || Target.Kind is Kind.Video || Source is { IsAnimated: true, Format.Id: "png" } && Target.Kind == Kind.Picture && Target != Formats.Png && Target != Formats.Jpg;
+
+    /// <summary>Whether Pandoc does this one.</summary>
+    public bool NeedsPandoc => Documents.NeedsPandoc(Source.Format, Target);
 
     /// <summary>Uses the whole processor by itself, so only one of them runs at a time.</summary>
     internal bool IsHeavy => Target.Kind == Kind.Video || Target == Formats.Gif && Source.Format.Kind == Kind.Video;
@@ -47,16 +66,25 @@ public sealed class Job(Source source, Format target, Options options)
 public static class Conversion
 {
     /// <param name="changed">Called on any thread whenever something about a job is new.</param>
-    /// <param name="ffmpegProgress">From 0 to 1, while FFmpeg is downloaded the first time.</param>
-    public static async Task RunAsync(IReadOnlyList<Job> jobs, Action<Job>? changed = null, Action<double>? ffmpegProgress = null, CancellationToken stop = default)
+    /// <param name="gettingPart">Which part is downloaded the first time, and how far that is, from 0 to 1.</param>
+    public static async Task RunAsync(IReadOnlyList<Job> jobs, Action<Job>? changed = null, Action<Part, double>? gettingPart = null, CancellationToken stop = default, Pause? pause = null)
     {
-        Message? noFfmpeg = null;
-        Exception? noFfmpegProblem = null;
-        if (jobs.Any(job => job.NeedsFfmpeg) && !Ffmpeg.IsReady)
+        Pause.Current = pause;
+        var all = stop;
+        // Which part is not there, and why.
+        var missing = new Dictionary<Part, (Message, Exception)>();
+        Part? PartFor(Job job) => job.NeedsFfmpeg && !Ffmpeg.IsReady ? Ffmpeg.Part : job.NeedsPandoc && !Documents.IsReady ? Documents.Pandoc : null;
+        void Check(Job job)
+        {
+            if (PartFor(job) is { } part && missing.TryGetValue(part, out var why))
+                throw new ConversionException(why.Item1, why.Item2);
+        }
+
+        foreach (var part in jobs.Select(PartFor).OfType<Part>().Distinct().ToList())
         {
             try
             {
-                await Ffmpeg.GetAsync(ffmpegProgress, stop).ConfigureAwait(false);
+                await part.GetAsync(done => gettingPart?.Invoke(part, done), all).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -66,27 +94,28 @@ public static class Conversion
             }
             catch (Exception ex)
             {
-                noFfmpeg = Problems.Explain(ex);
-                noFfmpegProblem = ex;
+                missing[part] = (Problems.Explain(ex), ex);
             }
         }
 
+        // Before anything is made, because two files of the same name would keep each other from becoming something.
+        var isThere = jobs.Where(job => job.Options.SkipExisting && !job.IsPart && HasResult(job)).ToHashSet();
         long memory = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes - GC.GetGCMemoryInfo().MemoryLoadBytes;
         // Most of the work on a picture is done by one core.
         int light = Math.Clamp(Environment.ProcessorCount, 1, 16);
         var room = new Room(memory / 10 * 9);
         using var lightGate = new SemaphoreSlim(light);
         using var heavyGate = new SemaphoreSlim(1);
-        var pages = jobs.Where(job => job.IsPageOfOnePdf).ToList();
-        var work = jobs.Where(job => !job.IsPageOfOnePdf).Select(job => RunOne(job)).ToList();
-        if (pages.Count > 0)
-            work.Add(RunPdf());
+        var work = jobs.Where(job => !job.IsPart).Select(job => RunOne(job)).ToList();
+        work.AddRange(jobs.Where(job => job.IsPart).GroupBy(job => (job.Options.Group, job.Target)).Select(together => RunTogether([.. together])));
         await Task.WhenAll(work).ConfigureAwait(false);
 
-        async Task RunOne(Job job)
+        async Task RunOne(Job job, CancellationToken stop = default)
         {
+            using var both = CancellationTokenSource.CreateLinkedTokenSource(all, job.Stopped);
+            stop = both.Token;
             var gate = job.IsHeavy ? heavyGate : lightGate;
-            if (!await Enter(gate).ConfigureAwait(false))
+            if (!await Enter(gate, stop).ConfigureAwait(false))
             {
                 Finish(job, State.Stopped);
                 return;
@@ -95,12 +124,15 @@ public static class Conversion
             long needs = 0;
             try
             {
-                if (noFfmpeg is not null && job.NeedsFfmpeg)
-                    throw new ConversionException(noFfmpeg, noFfmpegProblem);
+                if (pause is not null)
+                    await Task.Run(() => pause.Wait(stop), stop).ConfigureAwait(false);
+                if (isThere.Contains(job))
+                    throw new NothingToDoException(NothingToDoException.IsThere);
+                Check(job);
                 if (job.Source.Format.Kind == Kind.Picture && jobs.Count > 1)
                     needs = await room.TakeAsync(await Task.Run(() => Images.MemoryFor(job.Source, job.Target), stop).ConfigureAwait(false), stop).ConfigureAwait(false);
                 Start(job);
-                var (files, note) = await Task.Run(() => Convert(job.Source, job.Target, job.Options, done => Report(job, done), stop), stop).ConfigureAwait(false);
+                var (files, note) = await Task.Run(() => Convert(job.Source, job.Target, job.Options, done => Report(job, done, stop), stop), stop).ConfigureAwait(false);
                 Finish(job, State.Done, files, note);
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested)
@@ -122,9 +154,10 @@ public static class Conversion
             }
         }
 
-        async Task RunPdf()
+        async Task RunTogether(List<Job> pages, CancellationToken stop = default)
         {
-            if (!await Enter(heavyGate).ConfigureAwait(false))
+            stop = all;
+            if (!await Enter(heavyGate, stop).ConfigureAwait(false))
             {
                 pages.ForEach(job => Finish(job, State.Stopped));
                 return;
@@ -132,7 +165,16 @@ public static class Conversion
 
             try
             {
-                await Task.Run(() => PdfWriter.Join(pages, Start, (job, problem) => Finish(job, State.Failed, [], Problems.Explain(problem), problem), (job, files, note) => Finish(job, State.Done, files, note), stop), stop).ConfigureAwait(false);
+                pages.ForEach(Check);
+                void Fail(Job job, Exception problem) => Finish(job, State.Failed, [], Problems.Explain(problem), problem);
+                void Done(Job job, string[] files, Message? note) => Finish(job, State.Done, files, note);
+                await Task.Run(() =>
+                {
+                    if (pages[0].Target == Formats.Pdf)
+                        PdfWriter.Join(pages, Start, Fail, Done, stop);
+                    else
+                        Media.Join(pages, Start, Fail, done => pages.ForEach(job => { if (job.State == State.Working) Report(job, done, stop); }), Done, stop);
+                }, stop).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested)
             {
@@ -150,7 +192,7 @@ public static class Conversion
             }
         }
 
-        async Task<bool> Enter(SemaphoreSlim gate)
+        async Task<bool> Enter(SemaphoreSlim gate, CancellationToken stop)
         {
             try
             {
@@ -169,8 +211,9 @@ public static class Conversion
             changed?.Invoke(job);
         }
 
-        void Report(Job job, double done)
+        void Report(Job job, double done, CancellationToken stop)
         {
+            pause?.Wait(stop);
             done = Math.Clamp(done, 0, 1);
             if (done - job.Progress < 0.002)
                 return;
@@ -204,14 +247,23 @@ public static class Conversion
             Kind.Video or Kind.Sound => Media.Convert(source, target, options, progress, stop),
             Kind.Subtitles => Media.ConvertSubtitles(source, target, options, stop),
             Kind.Document when source.Format == Formats.Pdf => PdfReader.Convert(source, target, options, progress, stop),
-            Kind.Document => Texts.Convert(source, options),
+            Kind.Document => Documents.Convert(source, target, options, progress, stop),
+            Kind.Table when target == Formats.Pdf => Documents.Convert(source, target, options, progress, stop),
             _ => Tables.Convert(source, target, options, stop),
         };
     }
 
+    private static bool HasResult(Job job)
+    {
+        string path = Path.Combine(FolderOf(job.Source, job.Options), job.Options.NameFor(job.Source));
+        string file = path + (job.Options.FileName is { } own ? Path.GetExtension(own) : job.Target.Extension);
+        // What has many pages became a folder.
+        return File.Exists(file) && !file.Equals(job.Source.Path, StringComparison.OrdinalIgnoreCase) || Directory.Exists(path);
+    }
+
     /// <summary>Whether someone only wants it to be small enough, and it is.</summary>
     internal static bool FitsAlready(Source source, Format target, Options options) =>
-        source.Format == target && options.MaxBytes is { } most && source.Size <= most && options == new Options { MaxBytes = most, KeepDates = options.KeepDates, Folder = options.Folder, OnePdf = options.OnePdf, GraphicsCard = options.GraphicsCard, Goal = options.Goal, LeaveSame = options.LeaveSame, FileName = options.FileName, Replace = options.Replace };
+        source.Format == target && options.MaxBytes is { } most && source.Size <= most && options == new Options { MaxBytes = most, KeepDates = options.KeepDates, Folder = options.Folder, OnePdf = options.OnePdf, GraphicsCard = options.GraphicsCard, Goal = options.Goal, LeaveSame = options.LeaveSame, FileName = options.FileName, Replace = options.Replace, Group = options.Group, NamePattern = options.NamePattern, SkipExisting = options.SkipExisting, Number = options.Number };
 
     /// <summary>Where the result goes: beside the original, or in the chosen folder, with the folders it was in.</summary>
     internal static string FolderOf(Source source, Options options)

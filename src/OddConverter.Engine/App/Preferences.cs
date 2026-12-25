@@ -21,6 +21,12 @@ internal sealed class Preferences
     public bool ShowMessageWhenDone { get; set; } = true;
     public bool RemoveLocation { get; set; }
     public bool UseGraphicsCard { get; set; } = true;
+    /// <summary>What new files are called, with {name}, {number} and {date} in it. Null is like the originals.</summary>
+    public string? NamePattern { get; set; }
+
+    /// <summary>Files that were converted before are left out.</summary>
+    public bool SkipExisting { get; set; }
+
     public bool CheckForUpdates { get; set; } = true;
     public bool ShowNewsAfterUpdate { get; set; } = true;
     public string LastNewsSeen { get; set; } = "";
@@ -33,6 +39,9 @@ internal sealed class Preferences
 
     /// <summary>What someone last made of each kind of file, so that it is chosen the next time.</summary>
     public Dictionary<string, string> LastTargets { get; set; } = [];
+
+    /// <summary>Presets of their own.</summary>
+    public List<Choices> Presets { get; set; } = [];
 
     public static Preferences Current { get; private set; } = new();
 
@@ -63,6 +72,9 @@ internal sealed class Preferences
             Current.Language ??= "auto";
             Current.LastNewsSeen ??= "";
             Current.LastTargets ??= [];
+            Current.Presets = [.. (Current.Presets ?? []).Where(preset => preset is { Name.Length: > 0, Target.Writes: true })];
+            if (Current.NamePattern is { } pattern && Names.Check(pattern) is not null)
+                Current.NamePattern = null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -102,6 +114,6 @@ internal sealed class Preferences
     }
 }
 
-[JsonSourceGenerationOptions(WriteIndented = true, ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true)]
+[JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true)]
 [JsonSerializable(typeof(Preferences))]
 internal sealed partial class PreferencesJson : JsonSerializerContext;

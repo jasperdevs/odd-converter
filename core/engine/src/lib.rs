@@ -1,16 +1,18 @@
-//! What OddConverter does itself, without FFmpeg or another library: tables.
+//! What OddConverter does itself: tables, smaller PDFs, and PDFs of Word files.
 #![forbid(unsafe_code)]
 
 mod csv;
 mod excel;
 mod json;
 mod sheet;
+mod shrink;
+mod word;
 mod zip;
 
 use odd_border::{Answer, Ask, Call, Result, engine};
 use sheet::{Cell, Sheet};
 
-engine! { table }
+engine! { table, shrink, word }
 
 /// Makes a table file out of the text of a CSV, or out of sheets that C# has read.
 ///
@@ -48,6 +50,20 @@ fn table(ask: &mut Ask, call: &Call) -> Result<Answer> {
         _ => csv::write(first, b'\t', call)?,
     };
     Ok(answer.yes(false).yes(false).bytes(&file))
+}
+
+/// Makes the pictures in a PDF smaller. Asks for the PDF, the most dots per inch, and the quality of the pictures from
+/// 1 to 100. Answers how many pictures there are, how many became smaller, and with the PDF.
+fn shrink(ask: &mut Ask, call: &Call) -> Result<Answer> {
+    let (pdf, dots, quality) = (ask.bytes()?, ask.number()?, ask.number()?);
+    let (all, smaller, file) = shrink::shrink(pdf, dots.clamp(20, 1200) as f32, quality.clamp(1, 100) as u8, call)?;
+    Ok(Answer::new().number(all as i64).number(smaller as i64).bytes(&file))
+}
+
+/// Makes a PDF of a Word file. Asks for the file, and answers with the PDF and the fonts that were not there.
+fn word(ask: &mut Ask, call: &Call) -> Result<Answer> {
+    let (pdf, missing) = word::to_pdf(ask.bytes()?, call)?;
+    Ok(Answer::new().bytes(&pdf).list(missing.iter(), |answer, font| answer.text(font)))
 }
 
 /// Does the work on many rows with several threads, and gives the pieces in order.

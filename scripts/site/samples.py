@@ -2,7 +2,7 @@
 
     python scripts/site/samples.py <folder> <ffmpeg>
 
-Needs Pillow, pillow-heif and numpy.
+Needs Pillow, pillow-heif, python-docx and numpy.
 """
 import shutil
 import subprocess
@@ -10,6 +10,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import docx
 import numpy as np
 import pillow_heif
 from PIL import Image, ImageDraw, ImageFilter
@@ -67,6 +68,22 @@ def small():
     steps[0].save(folder / "Loading.webp", save_all=True, append_images=steps[1:], duration=50, loop=0)
 
 
+def texts():
+    for name, title, pages in (("Letter", "Our summer party", 1), ("Offer", "Offer 2026-118", 4)):
+        document = docx.Document()
+        document.add_heading(title, 1)
+        for page in range(pages):
+            for _ in range(5):
+                document.add_paragraph("Dear neighbors, on the first Saturday in July we would like to eat, talk, and dance with you in the yard behind the house. " * 3)
+            table = document.add_table(rows=1, cols=2, style="Light Grid Accent 1")
+            table.rows[0].cells[0].text, table.rows[0].cells[1].text = "What", "Who"
+            for what, who in (("Salads", "Second floor"), ("Drinks", "Third floor"), ("Music", "Everyone")):
+                cells = table.add_row().cells
+                cells[0].text, cells[1].text = what, who
+        document.save(folder / f"{name}.docx")
+    (folder / "Notes.md").write_text("# Notes\n\n" + "- Buy **bread** and [cheese](https://example.com)\n" * 60)
+
+
 def films():
     photo(5, 2240, 1260, 0).save(folder.parent / "wide.png")
     pan = ["-loop", "1", "-framerate", "30", "-i", folder.parent / "wide.png", "-f", "lavfi", "-i", "aevalsrc='0.2*sin(2*PI*t*(220+40*sin(t)))|0.2*sin(2*PI*t*330)':s=48000"]
@@ -81,5 +98,5 @@ def films():
 
 
 with ThreadPoolExecutor(3) as pool:
-    for done in [pool.submit(part) for part in (photos, small, films)]:
+    for done in [pool.submit(part) for part in (photos, small, texts, films)]:
         done.result()

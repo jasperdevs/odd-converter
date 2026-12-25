@@ -33,6 +33,14 @@ internal sealed record Setting(string Name, string? Property, string About, stri
             return true;
         }),
         Switch("remove-location", nameof(Preferences.RemoveLocation), "Always removes where a photo or video was taken, here too.", now => now.RemoveLocation, (now, on) => now.RemoveLocation = on),
+        new("names", nameof(Preferences.NamePattern), "What the app calls new files. Here, use --name.", "original, or a pattern such as {name}-small, {number} or {date}.", now => now.NamePattern ?? "original", (now, value) =>
+        {
+            if (value != "original" && Names.Check(value) is not null)
+                return false;
+            now.NamePattern = value is "original" or "{name}" or "" ? null : value;
+            return true;
+        }),
+        Switch("skip-existing", nameof(Preferences.SkipExisting), "The app leaves out files that were converted before. Here, use --skip-existing.", now => now.SkipExisting, (now, on) => now.SkipExisting = on),
         Switch("graphics-card", nameof(Preferences.UseGraphicsCard), "Lets the graphics card help with videos, here too.", now => now.UseGraphicsCard, (now, on) => now.UseGraphicsCard = on),
         Switch("open-folder", nameof(Preferences.OpenFolderWhenDone), "The app shows the new files when it is done. Here, use --show.", now => now.OpenFolderWhenDone, (now, on) => now.OpenFolderWhenDone = on),
         Switch("message", nameof(Preferences.ShowMessageWhenDone), "The app shows a small message when it is done.", now => now.ShowMessageWhenDone, (now, on) => now.ShowMessageWhenDone = on),

@@ -35,7 +35,7 @@ Where it is different, or where the rules left something open:
 
 ## The Rust engine
 
-`core/` is the start from OddSuite at commit 5d32958, without `walk`, the example, and its tests. `border/`, `csharp/`, and `.cargo/` are changed only there, and copied again. `engine/` is ours: it reads CSV and writes all tables. What it brought is in [SPEED.md](SPEED.md).
+`core/` is the start from OddSuite at commit 5d32958, without `walk`, the example, and its tests. `border/`, `csharp/`, and `.cargo/` are changed only there, and copied again. `engine/` is ours: it reads CSV, writes all tables, makes PDFs from Word files, and makes PDFs smaller. After changing its libraries, run `python scripts/licenses.py`. What it brought is in [SPEED.md](SPEED.md).
 
 ## The command line
 

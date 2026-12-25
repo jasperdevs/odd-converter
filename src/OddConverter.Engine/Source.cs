@@ -8,6 +8,9 @@ namespace OddConverter.Engine;
 /// <param name="IsList">A JSON file with a list, which can become a table.</param>
 public sealed record Source(string Path, Format Format, long Size, bool IsAnimated = false, bool IsList = false)
 {
+    /// <summary>An MKV or WebM with subtitles that are text.</summary>
+    public bool HasTexts { get; init; }
+
     /// <summary>The folder that was dropped, if it was one. Results in another folder keep the folders below it.</summary>
     public string? Root { get; init; }
 
@@ -36,7 +39,22 @@ public sealed record Source(string Path, Format Format, long Size, bool IsAnimat
             throw new ConversionException(Problems.Empty);
         var start = head.AsSpan(0, read);
         var format = Recognize(start, System.IO.Path.GetExtension(path)) ?? throw new ConversionException(Problems.Unknown);
-        return new Source(path, format, size, IsMoving(format, start, path), format == Formats.Json && StartsList(start)) { Root = root };
+        return new Source(path, format, size, IsMoving(format, start, path), format == Formats.Json && StartsList(start)) { Root = root, HasTexts = (format == Formats.Mkv || format == Formats.WebM) && ListsTexts(path) };
+    }
+
+    /// <summary>The list of what is in an MKV is near its beginning.</summary>
+    private static bool ListsTexts(string path)
+    {
+        try
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var beginning = new byte[256 << 10];
+            return beginning.AsSpan(0, file.ReadAtLeast(beginning, beginning.Length, throwOnEndOfStream: false)).IndexOf("S_TEXT/"u8) >= 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     /// <summary>All files in there that can be converted, also from folders below. Hidden ones and links are left out.</summary>
@@ -98,6 +116,7 @@ public sealed record Source(string Path, Format Format, long Size, bool IsAnimat
         if (head.StartsWith("\x89PNG"u8) || head.Length > 4 && head[0] == 0x89 && head[1..4].SequenceEqual("PNG"u8)) return Formats.Png;
         if (head.StartsWith("GIF8"u8)) return Formats.Gif;
         if (head.StartsWith("%PDF-"u8)) return Formats.Pdf;
+        if (head.StartsWith("{\\rtf"u8)) return Formats.Rtf;
         if (head.StartsWith("8BPS"u8)) return Formats.Psd;
         if (head.StartsWith("qoif"u8)) return Formats.Qoi;
         if (head.StartsWith("DDS "u8)) return Formats.Dds;
@@ -125,8 +144,8 @@ public sealed record Source(string Path, Format Format, long Size, bool IsAnimat
             return named is { Kind: Kind.Video or Kind.Sound } ? named : Formats.Mov;
         if (head.StartsWith("II*\0"u8) || head.StartsWith("MM\0*"u8) || head.StartsWith("II+\0"u8) || head.StartsWith("MM\0+"u8) || head.StartsWith("IIRO"u8) || head.StartsWith("IIU\0"u8))
             return named == Formats.Raw ? Formats.Raw : Formats.Tiff; // most RAW files are a TIFF inside
-        if (head.StartsWith((ReadOnlySpan<byte>)[0xD0, 0xCF, 0x11, 0xE0])) return named == Formats.Xls ? Formats.Xls : null;
-        if (head.StartsWith("PK\x03\x04"u8)) return named == Formats.Xlsx ? Formats.Xlsx : named == Formats.Xls ? Formats.Xls : null;
+        if (head.StartsWith((ReadOnlySpan<byte>)[0xD0, 0xCF, 0x11, 0xE0])) return named == Formats.Xls || named == Formats.Doc || named == Formats.Ppt ? named : null;
+        if (head.StartsWith("PK\x03\x04"u8)) return named == Formats.Xlsx || named == Formats.Xls || named == Formats.Docx || named == Formats.Odt || named == Formats.Epub || named == Formats.Pptx || named == Formats.Odp ? named : null;
         if (head.StartsWith((ReadOnlySpan<byte>)[0, 0, 1, 0]) && named == Formats.Ico) return Formats.Ico;
         if (head.StartsWith("BM"u8) && named == Formats.Bmp) return Formats.Bmp;
         if (head.StartsWith((ReadOnlySpan<byte>)[0x1F, 0x8B]) && named == Formats.Svg) return Formats.Svg;
@@ -134,7 +153,7 @@ public sealed record Source(string Path, Format Format, long Size, bool IsAnimat
             return LooksLikeSvg(head) ? Formats.Svg : null;
         // These have a beginning that is always the same. Without it, the name is wrong.
         if (named == Formats.Jpg || named == Formats.Png || named == Formats.Gif || named == Formats.WebP || named == Formats.Avif || named == Formats.Heic || named == Formats.Pdf || named == Formats.Psd
-            || named == Formats.Tiff || named == Formats.Bmp || named == Formats.Ico || named == Formats.Jxl || named == Formats.Xlsx || named == Formats.Xls || named == Formats.Qoi || named == Formats.Dds || named == Formats.Jp2
+            || named == Formats.Tiff || named == Formats.Bmp || named == Formats.Ico || named == Formats.Jxl || named == Formats.Xlsx || named == Formats.Xls || named == Formats.Docx || named == Formats.Doc || named == Formats.Odt || named == Formats.Rtf || named == Formats.Epub || named == Formats.Pptx || named == Formats.Ppt || named == Formats.Odp || named == Formats.Qoi || named == Formats.Dds || named == Formats.Jp2
             || named == Formats.Mkv || named == Formats.WebM || named == Formats.Flac)
             throw new ConversionException(Problems.Damaged);
         if (named == Formats.Svg && !LooksLikeSvg(head))

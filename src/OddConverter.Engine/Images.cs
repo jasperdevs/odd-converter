@@ -59,7 +59,7 @@ internal static class Images
                 note ??= new("{0} can't be see-through, so the background is white now.", target.Name);
             var bytes = Encode(pages[0], target, options, stop);
             progress(0.9);
-            if (source.Format == target && bytes.Length >= source.Size && options is { MaxPixels: null, RemoveLocation: false, RemoveDetails: false })
+            if (source.Format == target && bytes.Length >= source.Size && options is { KeepsSize: true, RemoveLocation: false, RemoveDetails: false } && options.Edit == Edit.None)
                 throw new NothingToDoException(NothingToDoException.AsSmallAsItGets);
             return ([Save(bytes, source, target, options, stop)], note);
         }
@@ -138,7 +138,7 @@ internal static class Images
         try
         {
             if (source.Format == Formats.Svg)
-                ReadDrawing(pages, file, settings, options.MaxPixels);
+                ReadDrawing(pages, file, settings, options);
             else
                 pages.Read(file, settings);
             if (pages.Count == 0 || isDamaged)
@@ -155,6 +155,22 @@ internal static class Images
         {
             pages.Dispose();
             throw;
+        }
+    }
+
+    /// <summary>When the camera says that a photo was taken.</summary>
+    internal static string? TakenOn(Source source)
+    {
+        try
+        {
+            using var file = new FileStream(source.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var picture = new MagickImage();
+            picture.Ping(file, new MagickReadSettings { Format = Coder(source) });
+            return picture.GetExifProfile()?.GetValue(ExifTag.DateTimeOriginal)?.Value;
+        }
+        catch (Exception ex) when (ex is MagickException or IOException or UnauthorizedAccessException)
+        {
+            return null;
         }
     }
 
@@ -198,7 +214,7 @@ internal static class Images
     };
 
     /// <summary>A drawing has no pixels, so it is drawn as large as it should become. Small icons get at least 1024.</summary>
-    private static void ReadDrawing(MagickImageCollection pages, byte[] file, MagickReadSettings settings, int? wanted)
+    private static void ReadDrawing(MagickImageCollection pages, byte[] file, MagickReadSettings settings, Options options)
     {
         if (file.Length > 2 && file[0] == 0x1F && file[1] == 0x8B)
         {
@@ -212,7 +228,7 @@ internal static class Images
         using (var measured = new MagickImage())
         {
             measured.Ping(file, settings);
-            double side = Math.Max(measured.Width, measured.Height), size = wanted ?? Math.Max(1024, side);
+            double side = Math.Max(measured.Width, measured.Height), size = options.SideFor(side) ?? Math.Max(1024, side);
             settings.Density = new Density(Math.Clamp(96 * size / Math.Max(1, side), 1, 96 * 200));
         }
 
@@ -251,7 +267,8 @@ internal static class Images
                 page.TransformColorSpace(ColorProfiles.SRGB);
         }
 
-        if (options.MaxPixels is { } side && Math.Max(page.Width, page.Height) > side)
+        Change(page, options.Edit);
+        if (from != Formats.Svg && options.SideFor(Math.Max(page.Width, page.Height)) is { } side && Math.Max(page.Width, page.Height) > side)
             page.Resize(new MagickGeometry((uint)side, (uint)side) { IgnoreAspectRatio = false, Greater = true });
 
         if (options.RemoveDetails)
@@ -267,6 +284,23 @@ internal static class Images
         {
             RemoveLocation(page);
         }
+    }
+
+    /// <summary>Turned, mirrored and cut.</summary>
+    internal static void Change(IMagickImage<ushort> page, Edit edit)
+    {
+        if (edit.Turn != 0)
+            page.Rotate(edit.Turn);
+        if (edit.Mirror)
+            page.Flop();
+        if (edit.Crop is { } crop)
+        {
+            var (x, y, width, height) = crop.Of((int)page.Width, (int)page.Height);
+            page.Crop(new MagickGeometry(x, y, (uint)width, (uint)height));
+        }
+
+        if (edit.ChangesPicture)
+            page.ResetPage();
     }
 
     internal static void RemoveLocation(IMagickImage<ushort> page)
@@ -502,7 +536,7 @@ internal static class Images
             file = copy.ToByteArray(target == Formats.Gif ? MagickFormat.Gif : MagickFormat.WebP);
             if (options.MaxBytes is not { } limit || file.Length <= limit)
             {
-                if (source.Format == target && file.Length >= source.Size && options.MaxPixels is null)
+                if (source.Format == target && file.Length >= source.Size && options.KeepsSize && options.Edit == Edit.None)
                     throw new NothingToDoException(NothingToDoException.AsSmallAsItGets);
                 return Save(file, source, target, options, stop);
             }
@@ -548,7 +582,8 @@ internal static class Images
             frames.Coalesce();
             foreach (var frame in frames)
             {
-                if (options.MaxPixels is { } side && Math.Max(frame.Width, frame.Height) > side)
+                Change(frame, options.Edit);
+                if (options.SideFor(Math.Max(frame.Width, frame.Height)) is { } side && Math.Max(frame.Width, frame.Height) > side)
                     frame.Resize(new MagickGeometry((uint)side, (uint)side) { Greater = true });
                 if (options.RemoveDetails)
                     frame.Strip();

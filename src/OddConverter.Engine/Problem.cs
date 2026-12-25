@@ -22,7 +22,7 @@ public sealed class ConversionException(Message reason, Exception? inner = null)
 /// <summary>The file is fine as it is, so nothing was made of it.</summary>
 public sealed class NothingToDoException(Message reason) : Exception(reason.ToString())
 {
-    public static readonly Message AsSmallAsItGets = "It is as small as it gets already.", FitsAlready = "It is small enough already.";
+    public static readonly Message AsSmallAsItGets = "It is as small as it gets already.", FitsAlready = "It is small enough already.", IsThere = "There is a result with this name already.";
 
     internal static Message Already(Format format) => new("It is {0} already.", format.Name);
 

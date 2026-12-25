@@ -16,6 +16,7 @@ It includes the software below. The `licenses` folder has the longer license tex
 | [ExcelDataReader](https://github.com/ExcelDataReader/ExcelDataReader) | ExcelDataReader contributors | MIT |
 | [Rust](https://www.rust-lang.org) and its standard library, [flate2](https://github.com/rust-lang/flate2-rs), [crc32fast](https://github.com/srijs/rust-crc32fast), [cfg-if](https://github.com/rust-lang/cfg-if) | The Rust Project and contributors, Sam Rijs, Alex Crichton | MIT |
 | [zlib-rs](https://github.com/trifectatechfoundation/zlib-rs) | Trifecta Tech Foundation and contributors | Zlib, below |
+| The libraries in the Rust part, among them [docxide-pdf](https://github.com/sverrejb/docxide-pdf), [lopdf](https://github.com/J-F-Liu/lopdf), [image](https://github.com/image-rs/image), [fast_image_resize](https://github.com/Cykooz/fast_image_resize) and [jpeg-encoder](https://github.com/vstroebel/jpeg-encoder) | Their contributors | MIT, Apache-2.0, BSD-3-Clause, Zlib and others. All of them with their texts are in [licenses/rust.txt](licenses/rust.txt) |
 | [YamlDotNet](https://github.com/aaubry/YamlDotNet) | Antoine Aubry and contributors | MIT |
 | [Tomlyn](https://github.com/xoofx/Tomlyn), [Markdig](https://github.com/xoofx/markdig) | Alexandre Mutel | BSD-2-Clause |
 | [Velopack](https://github.com/velopack/velopack) | Velopack Ltd. | MIT |
@@ -38,6 +39,13 @@ It includes the software below. The `licenses` folder has the longer license tex
 - Source code: https://ffmpeg.org/download.html and, for the libraries in it, https://code.videolan.org/videolan/x264, https://bitbucket.org/multicoreware/x265_git, https://aomedia.googlesource.com/aom, https://gitlab.com/AOMediaCodec/SVT-AV1, https://chromium.googlesource.com/webm/libvpx, https://gitlab.xiph.org/xiph/opus and https://lame.sourceforge.io.
 
 FFmpeg is a trademark of Fabrice Bellard. OddConverter is not part of the FFmpeg project.
+
+**Pandoc** converts Word, OpenDocument, EPUB, HTML and Markdown into each other. It is not in the app either. The first time you need it, OddConverter downloads it from its releases on GitHub, checks its SHA-256 and keeps it in OddConverter's own folder. OddConverter starts it as a separate program.
+
+- License: GPL-2.0 or later. By John MacFarlane and contributors.
+- It is the unchanged file of [Pandoc 3.15](https://github.com/jgm/pandoc/releases/tag/3.15), and its source code is there too.
+
+**LibreOffice** is used for some documents when it is installed already. OddConverter does not download it.
 
 ## On the website
 

@@ -4,42 +4,81 @@ $photos = Get-ChildItem $Files -Filter *.heic | Select-Object -First 3 -ExpandPr
 function Set-Dark([bool] $on) {
     $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
     foreach ($name in 'AppsUseLightTheme', 'SystemUsesLightTheme') { Set-ItemProperty $key $name ([int](-not $on)) }
-    Start-Sleep 1
+    Start-Sleep 2
 }
 
-foreach ($dark in $true, $false) {
+foreach ($dark in $false, $true) {
     Set-Dark $dark
     $look = $dark ? 'dark' : 'light'
-    Scene "start-$look" { Open-App; Find-Window | Out-Null; Start-Sleep 2 }
+    Scene "start-$look" { Open-App; Start-Sleep 2 }
     Scene "settings-$look" {
-        Open-App; Find-Window | Out-Null; Start-Sleep 1
+        Open-App; Start-Sleep 1
         Click 'Settings' 1500
         foreach ($page in 'Converting', 'About', 'General') { Click $page 900 }
     }
     Scene "add-$look" {
-        Open-App; Find-Window | Out-Null; Start-Sleep 1
-        Open-App (@($photos) + "$Files\Birthday party.mov" + "$Files\Budget.csv" + "$Files\Summer")
-        Start-Sleep 5
+        Open-App; Start-Sleep 1
+        Add-ToApp (@($photos) + "$Files\Birthday party.mov" + "$Files\Budget.csv" + "$Files\Summer")
+        Start-Sleep 6
     }
 }
-Set-Dark $true
 
 Scene 'choose' {
-    Open-App $photos; Find-Window | Out-Null; Start-Sleep 2
+    Open-App $photos; Start-Sleep 2
     Click 'Convert to' 600; Press '{DOWN}'; Press '{DOWN}'; Press '{ENTER}' 600
-    Click 'Quality and size' 600; Press '{DOWN}'; Press '{ENTER}' 600
+    Click 'Quality and size' 600; Press '{DOWN}'; Press '{ENTER}' 1500
     Click 'More options' 900; Click 'Fewer options' 900
 }
 
+Scene 'one-file' {
+    Open-App $photos; Start-Sleep 2
+    Click 'What this file becomes' 700; Press '{DOWN}'; Press '{DOWN}'; Press '{ENTER}' 900
+    Click 'Preview and edit' 2500
+    Click 'Turn right' 900; Click 'Mirror' 900
+    Click 'Crop' 600; Press '{DOWN}'; Press '{DOWN}'; Press '{ENTER}' 900
+    $view = Find-Window ([IO.Path]::GetFileName($photos[0]))
+    if ($view) { $box = $view.Current.BoundingRectangle; $cx, $cy = ($box.X + $box.Width / 2), ($box.Y + $box.Height * 0.4); Drag $cx $cy ($cx + 80) ($cy + 40) }
+    Click 'Compare' 2500
+    if ($view) { Drag $cx $cy ($cx - 200) $cy; Drag ($cx - 200) $cy ($cx + 200) $cy }
+    Click 'Done' 1500
+}
+
+Scene 'cut' {
+    Open-App "$Files\Birthday party.mov"; Start-Sleep 2
+    Click 'Preview and edit' 5000
+    $view = Find-Window 'Birthday party.mov'
+    if ($view) { $bar = Find-Part 'Drag the ends to cut it.' $view; if ($bar) { $box = $bar.Current.BoundingRectangle; Drag ($box.X + 7) ($box.Y + 25) ($box.X + $box.Width * 0.3) ($box.Y + 25); Start-Sleep 2; Drag ($box.X + $box.Width - 7) ($box.Y + 25) ($box.X + $box.Width * 0.7) ($box.Y + 25); Start-Sleep 3 } }
+    Click 'Done' 1500
+    Click 'Convert' 6000
+}
+
+Scene 'preset' {
+    Open-App $photos; Start-Sleep 2
+    Click 'More options' 900
+    Click 'Longest side' 300; Press '800' 900
+    Click 'Quality and size' 600; Press '{END}'; Press '{ENTER}' 1200
+    Press 'For the shop'; Press '{ENTER}' 1200
+    Click 'Settings' 1200; Click 'Converting' 900
+}
+
 Scene 'convert' {
-    Open-App (@($photos) + "$Files\Summer"); Find-Window | Out-Null; Start-Sleep 3
+    Open-App (@($photos) + "$Files\Summer"); Start-Sleep 3
     Click 'Convert' 200
     Wait-For 'Show in folder' 90; Start-Sleep 1
     Click 'Start over' 900
 }
 
+Scene 'pause' {
+    Open-App "$Files\Birthday party.mov", "$Files\Lecture 01.mkv"; Start-Sleep 3
+    Click 'Convert' 5000
+    Click 'Pause' 2500; Click 'Resume' 2500
+    Add-ToApp $photos; Start-Sleep 2
+    Click 'Stop only this one' 2000
+    Click 'Cancel' 2000
+}
+
 Scene 'cancel' {
-    Open-App "$Files\Birthday party.mov", "$Files\Lecture 01.mkv"; Find-Window | Out-Null; Start-Sleep 3
+    Open-App "$Files\Birthday party.mov", "$Files\Lecture 01.mkv"; Start-Sleep 3
     Click 'Convert' 2500
     Click 'Cancel' 2000
     Click 'Try again' 2000
@@ -58,8 +97,20 @@ Scene 'sizes' {
     Click 'More options' 900
 }
 
+Scene 'many' {
+    $many = New-Item -ItemType Directory -Force "$Out\many"
+    foreach ($i in 1..3000) { [IO.File]::Copy($photos[$i % 3], "$many\Photo $i.heic", $true) }
+    Open-App; Start-Sleep 1
+    Add-ToApp "$many"; Start-Sleep 5
+    Click 'Convert to' 600; Press '{DOWN}'; Press '{ENTER}' 1500
+    foreach ($i in 1..15) { [Hand]::Wheel(-360); Start-Sleep -Milliseconds 60 }
+    Click 'Convert' 6000
+    Click 'Cancel' 2500
+    Remove-Item -Recurse -Force "$many"
+}
+
 Scene 'keyboard' {
-    Open-App $photos; Find-Window | Out-Null; Start-Sleep 2
-    foreach ($i in 1..9) { Press '{TAB}' 350 }
+    Open-App $photos; Start-Sleep 2
+    foreach ($i in 1..12) { Press '{TAB}' 350 }
     Press '{ESC}'
 }

@@ -13,7 +13,7 @@ namespace OddConverter.WindowTests;
 /// <summary>Every window in every state worth looking at, with files made for it. Both versions of the app are tested with these.</summary>
 internal static class Scenes
 {
-    public static readonly string[] Names = ["Empty", "Terminal", "Files", "Options", "Damaged", "Working", "Done", "Message", "Settings", "Converting", "About", "Narrow", "WhatsNew", "Sure", "Three"];
+    public static readonly string[] Names = ["Empty", "Terminal", "Files", "Options", "Damaged", "Working", "Done", "Message", "Settings", "Converting", "About", "Narrow", "WhatsNew", "Sure", "Three", "Crop", "Compare", "Cut", "Sound", "Pages", "Name"];
 
     /// <param name="wait">Lets the windows work until this is true.</param>
     public static Window Open(string name, Action<Func<bool>> wait)
@@ -30,6 +30,10 @@ internal static class Scenes
                 if (name == "Narrow")
                     settings.Width = settings.MinWidth;
                 return settings;
+            case "Crop" or "Compare" or "Cut" or "Sound" or "Pages":
+                return One(name, folder, wait);
+            case "Name":
+                return Shown(new NameWindow("JPG, 1920 px"));
             case "Message":
                 return DoneMessage.Show("40 converted, 2 not converted, 1.2 GB smaller", () => { });
             case "WhatsNew":
@@ -59,6 +63,7 @@ internal static class Scenes
             _ => [Photo(folder, "Holiday 01.jpg", 900), Photo(folder, "Photo ελληνικά 日本.jpg", 700), Text(folder, "Broken.jpg", "\u00FF\u00D8\u00FF\u00E0 this is no picture"), Photo(folder, "Small.png", 200)],
         });
         wait(() => !window.IsBusy);
+        wait(() => !window.Groups.Any(group => group.IsGuessing));
         switch (name)
         {
             case "Options":
@@ -75,6 +80,57 @@ internal static class Scenes
         }
 
         return window;
+    }
+
+    /// <summary>One file by itself.</summary>
+    private static EditWindow One(string name, string folder, Action<Func<bool>> wait)
+    {
+        // Without FFmpeg there are no videos to look at. Other tests see to it that it is there.
+        if (name is "Cut" or "Sound" && !Ffmpeg.IsReady)
+            name = "Crop";
+        string file = name switch
+        {
+            "Cut" => Real(folder, "Skate park.mp4", ["-f", "lavfi", "-i", "testsrc2=size=960x540:rate=30:duration=12", "-f", "lavfi", "-i", "sine=frequency=300:duration=12", "-pix_fmt", "yuv420p"]),
+            "Sound" => Real(folder, "Interview.mp3", ["-f", "lavfi", "-i", "aevalsrc=sin(2*PI*220*t)*abs(sin(t))*abs(sin(3.7*t)):duration=95"]),
+            "Pages" => Pdf(folder),
+            _ => Photo(folder, "Holiday 01.jpg", 900),
+        };
+        var source = Source.Open(file);
+        var (target, edit) = name switch
+        {
+            "Cut" => (Formats.Mp4, new Edit { Start = TimeSpan.FromSeconds(2.5), End = TimeSpan.FromSeconds(9) }),
+            "Sound" => (Formats.Mp3, new Edit { End = TimeSpan.FromSeconds(60) }),
+            "Pages" => (Formats.Pdf, Edit.None),
+            "Crop" => (Formats.Jpg, new Edit { Crop = Crop.Parse("4:5") }),
+            _ => (Formats.Jpg, Edit.None),
+        };
+        var window = Shown(new EditWindow(new FileItem(source) { Edit = edit, Pages = name == "Pages" ? "1-2" : null }, Formats.TargetsOf(source), target, format => new Options { Quality = Quality.Small }));
+        wait(() => window.IsReadyForTest);
+        if (name == "Compare")
+        {
+            window.CompareForTest();
+            wait(() => window.IsReadyForTest);
+        }
+
+        return window;
+    }
+
+    private static string Real(string folder, string name, string[] arguments)
+    {
+        string path = Path.Combine(folder, name);
+        if (!File.Exists(path))
+            Ffmpeg.Run([.. arguments, path], null, default);
+        return path;
+    }
+
+    private static string Pdf(string folder)
+    {
+        string path = Path.Combine(folder, "Photo album.pdf");
+        if (File.Exists(path))
+            return path;
+        var jobs = new[] { Photo(folder, "Holiday 01.jpg", 900), Photo(folder, "Holiday 02.jpg", 700), Photo(folder, "Recipe.png", 800) }.Select(file => new Job(Source.Open(file), Formats.Pdf, new Options { FileName = "Photo album.pdf", Folder = folder })).ToList();
+        Conversion.RunAsync(jobs).GetAwaiter().GetResult();
+        return path;
     }
 
     private static T Shown<T>(T window) where T : Window

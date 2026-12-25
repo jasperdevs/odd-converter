@@ -25,6 +25,12 @@ internal static class PdfWriter
     /// <summary>One PDF of all of them, in their order. A picture that can't be read is left out, and said so.</summary>
     public static void Join(IReadOnlyList<Job> jobs, Action<Job> start, Action<Job, Exception> failed, Action<Job, string[], Message?> done, CancellationToken stop)
     {
+        if (jobs.Any(job => job.Source.Format == Formats.Pdf))
+        {
+            JoinAll(jobs, start, failed, done, stop);
+            return;
+        }
+
         var options = jobs[0].Options;
         var (folder, name) = PlaceFor(jobs);
         using var file = new SafeFile(folder, ".pdf");
@@ -38,7 +44,7 @@ internal static class PdfWriter
                 try
                 {
                     int page = pdf.Pages + 1;
-                    foreach (var one in Prepare(job.Source, options, options.MaxBytes / jobs.Count, stop))
+                    foreach (var one in Prepare(job.Source, job.Options, options.MaxBytes / jobs.Count, stop))
                         pdf.Add(one);
                     pages.Add((job, page));
                 }
@@ -59,6 +65,52 @@ internal static class PdfWriter
             done(job, [kept], jobs.Count == 1 ? null : new Message("Page {0}", page));
     }
 
+    /// <summary>PDFs behind each other, with pictures between them if there are any.</summary>
+    private static void JoinAll(IReadOnlyList<Job> jobs, Action<Job> start, Action<Job, Exception> failed, Action<Job, string[], Message?> done, CancellationToken stop)
+    {
+        var options = jobs[0].Options;
+        using var work = new TemporaryFolder();
+        var parts = new List<(Job Job, string Path)>();
+        foreach (var job in jobs)
+        {
+            stop.ThrowIfCancellationRequested();
+            start(job);
+            try
+            {
+                string path = job.Source.Path;
+                if (job.Source.Format == Formats.Pdf)
+                {
+                    PdfReader.Check(path, job.Options.Pages);
+                }
+                else
+                {
+                    path = Path.Combine(work.Path, $"{parts.Count}.pdf");
+                    using var pdf = new Pdf(path);
+                    foreach (var page in Prepare(job.Source, job.Options, null, stop))
+                        pdf.Add(page);
+                    pdf.End();
+                }
+
+                parts.Add((job, path));
+            }
+            catch (Exception ex) when (ex is ConversionException or MagickException)
+            {
+                failed(job, ex);
+            }
+        }
+
+        if (parts.Count == 0)
+            return;
+        var (folder, name) = PlaceFor(jobs);
+        using var file = new SafeFile(folder, ".pdf");
+        var (first, _) = PdfReader.Put([.. parts.Select(part => (part.Path, part.Job.Source.Format == Formats.Pdf ? part.Job.Options.Pages : null, part.Job.Source.Format == Formats.Pdf ? part.Job.Options.Edit.Turn : 0))], file.Path, _ => { }, stop);
+        if (options.Quality == Quality.Small || options.MaxBytes is not null)
+            PdfReader.Shrink(file.Path, options, _ => { }, stop);
+        string kept = file.Keep(name, ".pdf", stop: stop, replace: options.Replace);
+        for (int i = 0; i < parts.Count; i++)
+            done(parts[i].Job, [kept], jobs.Count == 1 ? null : new Message("Page {0}", first[i]));
+    }
+
     /// <summary>Where the PDF of all of them goes, and what it is called: like their folder, or like the first.</summary>
     internal static (string Folder, string Name) PlaceFor(IReadOnlyList<Job> jobs)
     {
@@ -77,7 +129,7 @@ internal static class PdfWriter
 
     private static IEnumerable<Page> Prepare(Source source, Options options, long? limit, CancellationToken stop)
     {
-        if (source.Format == Formats.Jpg && options.MaxPixels is null && options.ExactQuality is null && options.Quality != Quality.Small
+        if (source.Format == Formats.Jpg && options.KeepsSize && !options.Edit.ChangesPicture && options.ExactQuality is null && options.Quality != Quality.Small
             && (limit is null || source.Size < limit - 2000) && Images.ReadFile(source.Path) is var jpg && Untouched(jpg) is { } photo)
         {
             CheckWhole(jpg);

@@ -1,8 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
-using System.IO.Compression;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -18,27 +16,17 @@ public static partial class Ffmpeg
     private const string Host = "https://files.pythonhosted.org/packages/";
     private const string Package = "imageio_ffmpeg-0.8.2-py3-none-";
 
-    internal sealed record Build(string Address, string Hash, int Megabytes);
-
-    private static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };
-    private static readonly SemaphoreSlim Gate = new(1, 1);
-
-    /// <summary>The folder it is kept in.</summary>
-    public static string Folder { get; set; } = Path.Combine(DataFolder.Find(), "parts");
-
-    private static string OwnPath => Path.Combine(Folder, "ffmpeg-0.8.2", OperatingSystem.IsWindows() ? "ffmpeg.exe" : "ffmpeg");
+    /// <summary>Where it comes from, and how large it is.</summary>
+    public static Part Part { get; } = new("FFmpeg", "ffmpeg-0.8.2", "ffmpeg", () => Find(RuntimeInformation.ProcessArchitecture), name => name.StartsWith("imageio_ffmpeg/binaries/ffmpeg-", StringComparison.Ordinal));
 
     /// <summary>Another one to use, for tests and for people who have their own.</summary>
     public static string? Override { get; set; } = Environment.GetEnvironmentVariable("ODDCONVERTER_FFMPEG") is { Length: > 0 } path ? path : null;
 
-    public static bool IsReady => Override is not null || File.Exists(OwnPath);
+    public static bool IsReady => Override is not null || Part.IsThere;
 
-    /// <summary>How much has to be downloaded.</summary>
-    public static int DownloadMegabytes => Find(RuntimeInformation.ProcessArchitecture).Megabytes;
+    internal static string Program => Override ?? (Part.IsThere ? Part.OwnPath : Part.FromSystem("ffmpeg") ?? throw new ConversionException("This needs FFmpeg."));
 
-    internal static string Program => Override ?? (File.Exists(OwnPath) ? OwnPath : FromSystem() ?? throw new ConversionException("This needs FFmpeg."));
-
-    internal static Build Find(Architecture processor) => (OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "mac" : "linux", processor) switch
+    internal static Part.Build Find(Architecture processor) => (OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "mac" : "linux", processor) switch
     {
         ("win", Architecture.X64) => new($"{Host}d9/07/73b19acba7237928a8199c5526d9370b842bf51db457c4cbe835d7d2b9cd/{Package}win_amd64.whl", "c5d528e1daa9c17c71d7a600c31e1a0983ca739a20dd014159b2b7431b0b1ea7", 39),
         ("win", Architecture.Arm64) => new($"{Host}7f/d3/577da0f5ad1f7baec1e7c2052bf6a837de4799b634754a36374348da0184/{Package}win_arm64.whl", "bfff5584740caa1e84375f53d3e7dc2dd12051d5c56e3bc3611c76c6e2300c76", 38),
@@ -48,92 +36,6 @@ public static partial class Ffmpeg
         ("linux", Architecture.X64) => new($"{Host}5d/14/3b70aad546d18016d41ab45f41046ea0ab857a9b353fdf12f3f07a7a6f15/{Package}manylinux_2_28_x86_64.whl", "4749aa8d7c46c0c194373e97d0dba0b8cee66cd1c4fcea84a91ac37d46f79dc1", 68),
         _ => throw new ConversionException("FFmpeg does not come for this processor."),
     };
-
-    /// <summary>Downloads it if it is not there yet. Without a connection, one that the system has does too.</summary>
-    public static async Task GetAsync(Action<double>? progress, CancellationToken stop)
-    {
-        await Gate.WaitAsync(stop).ConfigureAwait(false);
-        try
-        {
-            if (IsReady)
-                return;
-            try
-            {
-                await DownloadAsync(progress, stop).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is HttpRequestException or IOException && FromSystem() is not null)
-            {
-                // Then that one is used this time.
-            }
-        }
-        finally
-        {
-            Gate.Release();
-        }
-    }
-
-    private static async Task DownloadAsync(Action<double>? progress, CancellationToken stop)
-    {
-        var build = Find(RuntimeInformation.ProcessArchitecture);
-        string target = OwnPath, partial = $"{target}.{Guid.NewGuid():N}.part";
-        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-        // Nobody else has the file open, and it is gone when this is done or the program ends.
-        await using var package = new FileStream(partial + ".zip", FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 1 << 16, FileOptions.DeleteOnClose | FileOptions.Asynchronous);
-        try
-        {
-            await FetchAsync(build.Address, package, build.Megabytes * 1_000_000L, TimeSpan.FromSeconds(45), progress, stop).ConfigureAwait(false);
-            package.Position = 0;
-            if (!System.Convert.ToHexString(await SHA256.HashDataAsync(package, stop).ConfigureAwait(false)).Equals(build.Hash, StringComparison.OrdinalIgnoreCase))
-                throw new ConversionException("The download was damaged. Try again.");
-            package.Position = 0;
-            using var files = new ZipArchive(package, ZipArchiveMode.Read, leaveOpen: true);
-            var program = files.Entries.Single(entry => entry.FullName.StartsWith("imageio_ffmpeg/binaries/ffmpeg-", StringComparison.Ordinal));
-            await using (var from = program.Open())
-            await using (var to = File.Create(partial))
-                await from.CopyToAsync(to, stop).ConfigureAwait(false);
-            if (!OperatingSystem.IsWindows())
-                File.SetUnixFileMode(partial, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
-            SafeFile.WhenFree(() => File.Move(partial, target, overwrite: true), stop);
-            progress?.Invoke(1);
-        }
-        finally
-        {
-            File.Delete(partial);
-        }
-    }
-
-    /// <param name="patience">How long nothing at all may arrive, from the first moment on.</param>
-    internal static async Task FetchAsync(string address, Stream to, long length, TimeSpan patience, Action<double>? progress, CancellationToken stop)
-    {
-        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        waiting.CancelAfter(patience);
-        try
-        {
-            using var response = await Http.GetAsync(address, HttpCompletionOption.ResponseHeadersRead, waiting.Token).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-            length = response.Content.Headers.ContentLength ?? length;
-            await using var source = await response.Content.ReadAsStreamAsync(waiting.Token).ConfigureAwait(false);
-            var buffer = new byte[1 << 16];
-            for (int read; (read = await source.ReadAsync(buffer, waiting.Token).ConfigureAwait(false)) > 0;)
-            {
-                await to.WriteAsync(buffer.AsMemory(0, read), stop).ConfigureAwait(false);
-                progress?.Invoke(Math.Min(0.97, 0.97 * to.Length / length));
-                waiting.CancelAfter(patience);
-            }
-        }
-        catch (OperationCanceledException) when (!stop.IsCancellationRequested)
-        {
-            throw new HttpRequestException("Nothing arrived for too long.");
-        }
-    }
-
-    private static string? FromSystem()
-    {
-        string name = OperatingSystem.IsWindows() ? "ffmpeg.exe" : "ffmpeg";
-        string[] more = OperatingSystem.IsWindows() ? [] : ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"];
-        return (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries).Concat(more)
-            .Where(Path.IsPathRooted).Select(folder => Path.Combine(folder, name)).FirstOrDefault(File.Exists);
-    }
 
     internal static string Number(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);
 
@@ -188,7 +90,7 @@ public static partial class Ffmpeg
         return length;
     }
 
-    private static (int Code, string Errors) Start(IEnumerable<string> arguments, Action<TimeSpan>? progress, string? folder, TimeSpan? patience, CancellationToken stop, Action<string>? output = null)
+    internal static (int Code, string Errors) Start(IEnumerable<string> arguments, Action<TimeSpan>? progress, string? folder, TimeSpan? patience, CancellationToken stop, Action<string>? output = null)
     {
         stop.ThrowIfCancellationRequested();
         var info = new ProcessStartInfo(Program)
@@ -205,6 +107,9 @@ public static partial class Ffmpeg
             info.ArgumentList.Add(argument);
         using var process = Process.Start(info) ?? throw new ConversionException("This needs FFmpeg.");
         EndWithUs.Add(process);
+        var pause = Pause.Current;
+        pause?.Add(process);
+        using var leaves = new Ending(() => pause?.Remove(process));
         try { process.PriorityClass = ProcessPriorityClass.BelowNormal; }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
 
@@ -226,7 +131,7 @@ public static partial class Ffmpeg
             {
                 process.Refresh();
                 var now = process.TotalProcessorTime;
-                idle = now == worked ? idle + 1 : 0;
+                idle = now == worked && pause is not { IsOn: true } ? idle + 1 : 0;
                 worked = now;
                 if (idle < 12)
                     return;
@@ -258,8 +163,13 @@ public static partial class Ffmpeg
         return (process.ExitCode, errors.Result);
     }
 
+    private sealed class Ending(Action end) : IDisposable
+    {
+        public void Dispose() => end();
+    }
+
     /// <summary>Programs that Windows ends when OddConverter ends, however that happens.</summary>
-    private static class EndWithUs
+    internal static class EndWithUs
     {
         [StructLayout(LayoutKind.Sequential)]
         private struct Limits

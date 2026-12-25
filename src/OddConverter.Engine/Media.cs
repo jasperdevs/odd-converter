@@ -5,7 +5,7 @@ using ImageMagick;
 namespace OddConverter.Engine;
 
 /// <summary>Converts video, sound, moving pictures and subtitles with FFmpeg.</summary>
-internal static class Media
+internal static partial class Media
 {
     /// <summary>What each kind of file can hold without problems in common players.</summary>
     private static readonly Dictionary<Format, (string[] Video, string[] Sound)> Holds = new()
@@ -38,6 +38,12 @@ internal static class Media
                 throw new ConversionException(Problems.Damaged);
             if (info.Length <= TimeSpan.Zero && Ffmpeg.Measure(source.Path, stop) is { TotalSeconds: > 0 } length)
                 info = info with { Length = length, Kbps = (int)(source.Size / 125 / length.TotalSeconds) };
+            if (target.Kind == Kind.Picture && target != Formats.Gif)
+                return ConvertToPicture(source, info, target, options, stop);
+            if (target.Kind == Kind.Subtitles)
+                return TakeTexts(source, info, target, options, stop);
+            if (options.Edit.ChangesLength)
+                info = info with { Length = options.Edit.LengthOf(info.Length) };
             if (target.Kind == Kind.Sound)
                 return ConvertSound(source, info, target, options, progress, stop);
             if (info.Video is null)
@@ -50,30 +56,54 @@ internal static class Media
         }
     }
 
+    /// <summary>The picture that someone chose, or the first one.</summary>
+    private static (string[], Message?) ConvertToPicture(Source source, MediaInfo info, Format target, Options options, CancellationToken stop)
+    {
+        using var folder = new TemporaryFolder();
+        string picture = Path.Combine(folder.Path, "picture.png");
+        Frame(source, info.Video ?? throw new ConversionException("There is only sound in this file, and no picture."), options.Edit.Start, options.Edit, picture, stop);
+        var (files, note) = Images.Convert(Source.Open(picture), target, options with { Folder = Conversion.FolderOf(source, options), FileName = options.FileName ?? options.NameFor(source) + target.Extension, Edit = Edit.None, KeepDates = false }, _ => { }, stop);
+        return (files, note);
+    }
+
+    /// <summary>The first subtitles of a video that are text.</summary>
+    private static (string[], Message?) TakeTexts(Source source, MediaInfo info, Format target, Options options, CancellationToken stop)
+    {
+        if (info.Texts.FirstOrDefault(text => text.IsText) is not { } first)
+            throw new ConversionException(info.Texts.Count > 0 ? "Its subtitles are pictures, so there is no text to take out." : "There are no subtitles in it.");
+        using var file = new SafeFile(Conversion.FolderOf(source, options), target.Extension);
+        Ffmpeg.Run([.. Input(source, options.Edit), "-map", $"0:{first.Index}", "-f", target.Id switch { "vtt" => "webvtt", _ => target.Id }, "file:" + file.Path], null, stop);
+        int more = info.Texts.Count(text => text.IsText) - 1;
+        return ([file.Keep(source, options, target.Extension, stop)], more > 0 ? new("It has {0} more subtitles. This is the first.", more) : null);
+    }
+
+    /// <summary>Those in a file beside the video that has its name, or else the first ones inside it.</summary>
+    /// <returns>The name of a file in <paramref name="folder"/>. Whole paths would need marks that differ between systems.</returns>
+    private static string SubtitlesToDraw(Source source, MediaInfo info, string folder, CancellationToken stop)
+    {
+        foreach (string extension in new[] { ".ass", ".ssa", ".srt", ".vtt" })
+        {
+            string beside = Path.ChangeExtension(source.Path, extension);
+            if (!File.Exists(beside))
+                continue;
+            File.WriteAllText(Path.Combine(folder, "texts" + extension), Texts.Read(beside, out _), new UTF8Encoding(false));
+            return "texts" + extension;
+        }
+
+        if (info.Texts.FirstOrDefault(text => text.IsText) is not { } first)
+            throw new ConversionException(info.Texts.Count > 0 ? "Its subtitles are pictures, so there is no text to draw." : "There are no subtitles in it, and no file with its name beside it.");
+        string file = first.Codec is "ass" or "ssa" ? "texts.ass" : "texts.srt";
+        Ffmpeg.Run(["-i", "file:" + source.Path, "-map", $"0:{first.Index}", "file:" + Path.Combine(folder, file)], null, stop);
+        return file;
+    }
+
     // Video
 
     private static (string[], Message?) ConvertVideo(Source source, MediaInfo info, Format target, Options options, Action<double> progress, CancellationToken stop)
     {
         var video = info.Video!;
-        bool isTooLarge = source.Size > options.MaxBytes;
-        var (width, height) = ShrinkTo(video.Shown, options.MaxPixels);
-        bool resized = (width, height) != video.Shown, fewerFrames = options.Fps is { } fps && fps < video.Fps - 0.01;
-        bool again = source.Format == target;
-        bool ordinary = video.Codec == "h264" && video.IsOrdinary;
-        // The same kind of file again is only worth it when something about it changes.
-        bool onlySmaller = again && (ordinary || target == Formats.WebM || target == Formats.Mkv) && !(options.RemoveLocation || options.RemoveDetails || options.RemoveSound)
-            && options.SoundBitrate is null && (options.Codec == VideoCodec.Auto || video.Codec == NameOf(options.Codec));
-
-        if (options.LeaveSame && onlySmaller && options.OnlyChangesFormat)
-            throw new NothingToDoException(NothingToDoException.Already(target));
-
-        bool fits = target == Formats.Mkv || Holds[target].Video.Contains(video.Codec);
-        bool wanted = options.Codec switch
-        {
-            VideoCodec.Auto => target == Formats.Mkv || target == Formats.WebM || options.Goal == VideoGoal.KeepAsIs || ordinary,
-            var codec => video.Codec == NameOf(codec),
-        };
-        bool copies = fits && wanted && !resized && !fewerFrames && !isTooLarge && !onlySmaller && options.Quality != Quality.Small && options.ExactQuality is null;
+        var edit = options.Edit;
+        var (copies, onlySmaller, seen, width, height, resized, fewerFrames, isTooLarge, onlyNoted) = Decide(source, info, target, options);
         if (!copies && video.DolbyProfile == 5)
             throw new ConversionException(OnlyCopies);
 
@@ -81,11 +111,8 @@ internal static class Media
         bool isWhole = true;
         using var file = new SafeFile(Conversion.FolderOf(source, options), target.Extension);
         using var logs = new TemporaryFolder();
-        var codecToUse = options.Codec != VideoCodec.Auto ? options.Codec : target == Formats.WebM ? VideoCodec.Vp9 : VideoCodec.H264;
-        if (!CanHold(target, codecToUse))
-            codecToUse = target == Formats.WebM ? VideoCodec.Vp9 : VideoCodec.H264;
-        if (codecToUse == VideoCodec.Vp9 && !Ffmpeg.Has("libvpx-vp9"))
-            codecToUse = VideoCodec.Av1;
+        var codecToUse = CodecFor(target, options);
+        string? drawn = options.DrawSubtitles ? SubtitlesToDraw(source, info, logs.Path, stop) : null;
 
         if (copies)
         {
@@ -97,7 +124,7 @@ internal static class Media
         }
         else
         {
-            var filters = Filters(video, codecToUse, width, height, resized, fewerFrames ? options.Fps : null);
+            var filters = Filters(video, edit, codecToUse, width, height, resized, fewerFrames ? options.Fps : null, drawn);
             double work = (double)width * height * Math.Max(24, video.Fps) * info.Length.TotalSeconds;
             // A processor makes smaller files that look the same. For a short video that is worth waiting for.
             bool graphics = options.GraphicsCard == GraphicsCard.Always || options.GraphicsCard == GraphicsCard.Auto && options.Quality != Quality.Best && work > 3e9;
@@ -131,6 +158,8 @@ internal static class Media
             FitInto(most);
         }
 
+        if (copies && edit.Start > TimeSpan.Zero)
+            note ??= "It is copied as it is, so it can begin a few seconds earlier.";
         note = Check(file.Path, info, stop) ?? (isWhole ? note : Problems.PartsDamaged);
         if (video.IsHdr && !copies && codecToUse is VideoCodec.H264 or VideoCodec.Vp9)
             note ??= "It was HDR. Its colors are adjusted, so it looks right everywhere.";
@@ -141,7 +170,7 @@ internal static class Media
 
         void Run(string[] codec, string? filters, int? soundBits, int pass, double from, double to)
         {
-            var arguments = new List<string> { "-i", "file:" + source.Path, "-map", $"0:{video.Index}" };
+            List<string> arguments = [.. copies && onlyNoted ? ["-display_rotation:v:0", $"{(video.Rotation - edit.Turn + 720) % 360}"] : Array.Empty<string>(), .. Input(source, edit), "-map", $"0:{video.Index}"];
             if (filters is not null)
                 arguments.AddRange(["-vf", filters]);
             arguments.AddRange(codec);
@@ -150,7 +179,8 @@ internal static class Media
             if (pass != 1)
             {
                 AddSound(arguments, soundBits);
-                note ??= AddTexts(arguments);
+                if (drawn is null)
+                    note ??= AddTexts(arguments);
                 AddDetails(arguments, options);
                 if (target == Formats.Mp4 || target == Formats.Mov)
                     arguments.AddRange(["-movflags", "+faststart"]);
@@ -175,7 +205,7 @@ internal static class Media
             int number = 0;
             foreach (var track in tracks)
             {
-                bool canCopy = bits is null && options.SoundBitrate is null && (target == Formats.Mkv || Holds[target].Sound.Contains(track.Codec))
+                bool canCopy = bits is null && options.SoundBitrate is null && !options.EvenVolume && (target == Formats.Mkv || Holds[target].Sound.Contains(track.Codec))
                     && (target == Formats.Mkv || target == Formats.WebM || options.Goal == VideoGoal.KeepAsIs || track.Codec is "aac" or "mp3");
                 arguments.AddRange(["-map", $"0:{track.Index}"]);
                 if (canCopy)
@@ -192,7 +222,7 @@ internal static class Media
                     else if (target == Formats.WebM)
                         arguments.AddRange([$"-ac:a:{number}", "2"]);
                     // Sound that stops and starts again, as in screen recordings, stays in time with the picture.
-                    arguments.AddRange([$"-filter:a:{number}", "aresample=async=1:first_pts=0"]);
+                    arguments.AddRange([$"-filter:a:{number}", (options.EvenVolume ? Loudness(track.Rate) + "," : "") + "aresample=async=1:first_pts=0"]);
                 }
 
                 number++;
@@ -224,7 +254,7 @@ internal static class Media
             for (int attempt = 0; attempt < 5; attempt++)
             {
                 var fit = Fit.Choose(bits, width, height, options.Fps ?? video.Fps, info.Sound is not null && !options.RemoveSound) ?? throw new ConversionException(VideoTooLong);
-                var filters = Filters(video, codecToUse, fit.Width, fit.Height, (fit.Width, fit.Height) != video.Shown, fit.Fps < video.Fps - 0.01 ? fit.Fps : null);
+                var filters = Filters(video, edit, codecToUse, fit.Width, fit.Height, (fit.Width, fit.Height) != seen, fit.Fps < video.Fps - 0.01 ? fit.Fps : null, drawn);
                 string encoder = Software(codecToUse);
                 string[] codec = [.. WithoutQuality(Encoder(encoder, video, options)), .. level > 0 ? ["-crf", $"{level}"] : (string[])["-b:v", $"{fit.VideoBits}"]];
                 double from = attempt == 0 ? 0 : 0.9 + 0.02 * attempt, to = attempt == 0 ? 0.9 : 0.92 + 0.02 * attempt;
@@ -252,6 +282,43 @@ internal static class Media
         }
     }
 
+    /// <summary>What has to be done to a video.</summary>
+    /// <param name="Copies">Everything stays as it is, and only the file around it is new.</param>
+    /// <param name="OnlySmaller">It only makes sense when the result is smaller.</param>
+    /// <param name="Seen">How large it is, turned and cut.</param>
+    private sealed record Decision(bool Copies, bool OnlySmaller, (int Width, int Height) Seen, int Width, int Height, bool Resized, bool FewerFrames, bool IsTooLarge, bool OnlyNoted);
+
+    private static Decision Decide(Source source, MediaInfo info, Format target, Options options)
+    {
+        var video = info.Video!;
+        var edit = options.Edit;
+        // A turned video that is only copied gets a note that says so, which players know from phones.
+        bool onlyNoted = edit is { Turn: not 0, Mirror: false, Crop: null } && options.Goal == VideoGoal.KeepAsIs && target.Id is "mp4" or "mov";
+        bool isTooLarge = (edit.ChangesLength ? (long)(info.Kbps * 125.0 * info.Length.TotalSeconds) : source.Size) > options.MaxBytes;
+        var seen = edit.SizeOf(video.Shown);
+        var (width, height) = ShrinkTo(seen, options);
+        bool resized = (width, height) != seen, fewerFrames = options.Fps is { } fps && fps < video.Fps - 0.01;
+        bool again = source.Format == target;
+        bool ordinary = video.Codec == "h264" && video.IsOrdinary;
+        // The same kind of file again is only worth it when something about it changes.
+        bool onlySmaller = again && (ordinary || target == Formats.WebM || target == Formats.Mkv) && !(options.RemoveLocation || options.RemoveDetails || options.RemoveSound || options.EvenVolume || options.DrawSubtitles || edit != Edit.None)
+            && options.SoundBitrate is null && (options.Codec == VideoCodec.Auto || video.Codec == NameOf(options.Codec));
+
+        if (options.LeaveSame && onlySmaller && options.OnlyChangesFormat)
+            throw new NothingToDoException(NothingToDoException.Already(target));
+
+        bool fits = target == Formats.Mkv || Holds[target].Video.Contains(video.Codec);
+        bool wanted = options.Codec switch
+        {
+            VideoCodec.Auto => target == Formats.Mkv || target == Formats.WebM || options.Goal == VideoGoal.KeepAsIs || ordinary,
+            var codec => video.Codec == NameOf(codec),
+        };
+        // A copy can only begin at certain pictures. What was cut out exactly has to be made again, unless speed matters more.
+        bool cutsWell = edit.Start == TimeSpan.Zero || options.Goal == VideoGoal.KeepAsIs;
+        bool copies = fits && wanted && cutsWell && (!edit.ChangesPicture || onlyNoted) && !options.DrawSubtitles && !resized && !fewerFrames && !isTooLarge && !onlySmaller && options.Quality != Quality.Small && options.ExactQuality is null;
+        return new(copies, onlySmaller, seen, width, height, resized, fewerFrames, isTooLarge, onlyNoted);
+    }
+
     /// <summary>What a video gives up to get small: sharpness and pictures per second, so that what is left still looks good.</summary>
     internal sealed record Fit(int Width, int Height, double Fps, int VideoBits, int SoundBits)
     {
@@ -274,19 +341,31 @@ internal static class Media
     }
 
     /// <summary>The short side of a video gets at most this many pixels: 1080p is that for upright ones too.</summary>
-    private static (int, int) ShrinkTo((int Width, int Height) size, int? shortSide)
+    private static (int, int) ShrinkTo((int Width, int Height) size, Options options)
     {
-        double scale = shortSide is { } wanted && Math.Min(size.Width, size.Height) > wanted ? (double)wanted / Math.Min(size.Width, size.Height) : 1;
+        double scale = options.SideFor(Math.Min(size.Width, size.Height)) is { } wanted && Math.Min(size.Width, size.Height) > wanted ? (double)wanted / Math.Min(size.Width, size.Height) : 1;
         return scale == 1 ? size : (Even(size.Width * scale), Even(size.Height * scale));
     }
 
     private static int Even(double value) => Math.Max(2, (int)Math.Round(value / 2) * 2);
 
-    private static string? Filters(VideoStream video, VideoCodec codec, int width, int height, bool resized, double? fps)
+    /// <summary>The file, or the part of it that someone wants.</summary>
+    internal static string[] Input(Source source, Edit edit) =>
+    [
+        .. edit.Start > TimeSpan.Zero ? ["-ss", Ffmpeg.Number(edit.Start.TotalSeconds)] : Array.Empty<string>(),
+        .. edit.End is { } end ? ["-t", Ffmpeg.Number(Math.Max(0.01, (end - edit.Start).TotalSeconds))] : Array.Empty<string>(),
+        "-i", "file:" + source.Path,
+    ];
+
+    /// <summary>As loud as streaming services make everything. It works at a high rate, so it has to go back to the one before.</summary>
+    private static string Loudness(int rate) => $"loudnorm=I=-16:TP=-1.5:LRA=11,aresample={(rate is > 0 and <= 48000 ? rate : 48000)}";
+
+    private static string? Filters(VideoStream video, Edit edit, VideoCodec codec, int width, int height, bool resized, double? fps, string? subtitles = null)
     {
         var filters = new List<string>();
         if (video.IsInterlaced)
             filters.Add("bwdif=mode=send_frame:deint=interlaced");
+        filters.AddRange(Changes(edit, video.Shown));
         if (fps is { } rate)
             filters.Add("fps=" + Ffmpeg.Number(rate));
         if (resized)
@@ -295,7 +374,41 @@ internal static class Media
             filters.Add("crop=trunc(iw/2)*2:trunc(ih/2)*2");
         if (video.IsHdr && codec is VideoCodec.H264 or VideoCodec.Vp9)
             filters.Add(ToOrdinaryColors(video));
+        // What comes from the middle of a video begins at zero again, but its subtitles don't.
+        if (subtitles is not null)
+            filters.Add(edit.Start == TimeSpan.Zero ? "subtitles=" + subtitles : FormattableString.Invariant($"setpts=PTS+{edit.Start.TotalSeconds:0.###}/TB,subtitles={subtitles},setpts=PTS-{edit.Start.TotalSeconds:0.###}/TB"));
         return filters.Count == 0 ? null : string.Join(',', filters);
+    }
+
+    private static IEnumerable<string> Changes(Edit edit, (int Width, int Height) seen)
+    {
+        if (edit.Turn != 0)
+            yield return edit.Turn switch { 90 => "transpose=clock", 270 => "transpose=cclock", _ => "hflip,vflip" };
+        if (edit.Mirror)
+            yield return "hflip";
+        if (edit.Crop is { } crop)
+        {
+            var turned = edit.Turned(seen);
+            var part = crop.Of(turned.Width, turned.Height);
+            yield return $"crop={part.Width}:{part.Height}:{part.X}:{part.Y}:exact=1";
+        }
+    }
+
+    /// <summary>Whether nothing is made anew, so that it takes as much as before.</summary>
+    internal static bool IsCopied(Source source, MediaInfo info, Format target, Options options) => Decide(source, info, target, options).Copies;
+
+    /// <summary>One picture of a video as a PNG.</summary>
+    internal static void Frame(Source source, VideoStream video, TimeSpan at, Edit edit, string to, CancellationToken stop)
+    {
+        var (width, height) = edit.SizeOf(video.Shown);
+        string? filters = Filters(video, edit, VideoCodec.H264, width, height, video.PixelShape != 1, null);
+        string[] Arguments(TimeSpan from) => [.. from > TimeSpan.Zero ? ["-ss", Ffmpeg.Number(from.TotalSeconds)] : Array.Empty<string>(), "-i", "file:" + source.Path, "-map", $"0:{video.Index}", .. filters is null ? [] : new[] { "-vf", filters }, "-frames:v", "1", "-update", "1", "-pix_fmt", "rgb24", to];
+        Ffmpeg.Run(Arguments(at), null, stop);
+        // Behind the last picture there is none.
+        if (!File.Exists(to))
+            Ffmpeg.Run(Arguments(at > TimeSpan.FromSeconds(1) ? at - TimeSpan.FromSeconds(1) : TimeSpan.Zero), null, stop);
+        if (!File.Exists(to))
+            throw new ConversionException(Problems.Damaged);
     }
 
     /// <summary>
@@ -385,9 +498,10 @@ internal static class Media
             throw new ConversionException(OnlyCopies);
         double fps = Math.Min(options.Fps ?? options.Pick(10, 15, 25), Math.Min(50, video.Fps > 0 ? video.Fps : 50));
         // A GIF has only square pixels.
-        double wide = Math.Abs(video.Rotation) % 180 == 90 ? 1 : video.PixelShape, high = Math.Abs(video.Rotation) % 180 == 90 ? video.PixelShape : 1;
-        var (width, height) = (video.Shown.Width * wide, video.Shown.Height * high);
-        double wanted = options.MaxPixels ?? options.Pick(320, 480, 720);
+        bool lies = (Math.Abs(video.Rotation) + options.Edit.Turn) % 180 == 90;
+        var seen = options.Edit.SizeOf(video.Shown);
+        var (width, height) = (seen.Width * (lies ? 1 : video.PixelShape), seen.Height * (lies ? video.PixelShape : 1));
+        double wanted = options.SideFor(Math.Min(width, height)) ?? options.Pick(320, 480, 720);
         double scale = Math.Min(1, wanted / Math.Min(width, height));
         using var file = new SafeFile(Conversion.FolderOf(source, options), Formats.Gif.Extension);
         using var folder = new TemporaryFolder();
@@ -396,8 +510,8 @@ internal static class Media
         for (int attempt = 0; ; attempt++)
         {
             // Two steps instead of one: in one, FFmpeg would keep the whole video in memory.
-            var filters = Filters(video, VideoCodec.H264, Even(width * scale), Even(height * scale), true, fps);
-            string[] input = ["-i", "file:" + source.Path];
+            var filters = Filters(video, options.Edit, VideoCodec.H264, Even(width * scale), Even(height * scale), true, fps);
+            string[] input = Input(source, options.Edit);
             double share = attempt == 0 ? 0.9 : 0, start = attempt == 0 ? 0 : 0.9;
             Ffmpeg.Run([.. input, "-map", $"0:{video.Index}", "-vf", filters + ",palettegen=stats_mode=diff", "-update", "1", "-frames:v", "1", "palette.png"], done => progress(start + share * 0.4 * done.TotalSeconds / seconds), stop, folder.Path);
             isWhole &= Ffmpeg.Run([.. input, "-i", "palette.png", "-filter_complex", $"[0:{video.Index}]{filters}[v];[v][1:v]paletteuse=dither=sierra2_4a:diff_mode=rectangle", "-an", "-f", "gif", "file:" + file.Path], done => progress(start + share * (0.4 + 0.6 * done.TotalSeconds / seconds)), stop, folder.Path);
@@ -436,10 +550,13 @@ internal static class Media
                 var video = MediaInfo.Read(source.Path, stop).Video ?? throw new ConversionException(Problems.Damaged);
                 (width, height) = (video.Width, video.Height);
                 input = ["-i", "file:" + source.Path];
+                var shape = options.Edit.SizeOf((width, height));
+                rhythm = string.Concat(Changes(options.Edit, (width, height)).Select(filter => filter + ","));
+                (width, height) = shape;
             }
             else
             {
-                using var frames = Images.ReadFrames(source, options with { MaxPixels = null });
+                using var frames = Images.ReadFrames(source, options with { MaxPixels = null, Share = null });
                 (width, height) = ((int)frames[0].Width, (int)frames[0].Height);
                 var list = new StringBuilder("ffconcat version 1.0\n");
                 // Browsers show pictures without a time for a tenth of a second.
@@ -462,7 +579,7 @@ internal static class Media
 
             for (int attempt = 0; ; attempt++)
             {
-                var (w, h) = options.MaxPixels is { } side && Math.Max(width, height) > side ? (width * side / Math.Max(width, height), height * side / Math.Max(width, height)) : (width, height);
+                var (w, h) = options.SideFor(Math.Max(width, height)) is { } side && Math.Max(width, height) > side ? (width * side / Math.Max(width, height), height * side / Math.Max(width, height)) : (width, height);
                 double shrink = Math.Pow(0.75, attempt);
                 string size = $"{rhythm}scale={Even(w * shrink)}:{Even(h * shrink)}:flags=lanczos";
                 int quality = 20 + attempt * 4;
@@ -476,7 +593,7 @@ internal static class Media
                     "gif" => ["-filter_complex", $"[0:v]{size},split[a][b];[a]palettegen[p];[b][p]paletteuse", "-loop", "0", "-f", "gif"],
                     _ => ["-vf", size, "-c:v", "libwebp_anim", "-quality", $"{options.ExactQuality ?? options.Pick(60, 80, 92) - attempt * 6}", "-loop", "0", "-f", "webp"],
                 };
-                Ffmpeg.Run([.. input, "-an", "-fps_mode", rhythm.Length > 0 ? "cfr" : "vfr", .. length, .. arguments, "file:" + file.Path], null, stop, folder.Path);
+                Ffmpeg.Run([.. input, "-an", "-fps_mode", length.Length > 0 ? "cfr" : "vfr", .. length, .. arguments, "file:" + file.Path], null, stop, folder.Path);
                 progress(0.95);
                 if (options.MaxBytes is not { } limit || new FileInfo(file.Path).Length <= limit)
                     break;
@@ -523,13 +640,14 @@ internal static class Media
         bool again = source.Format == target;
         string held = target.Id switch { "mp3" => "mp3", "m4a" => "aac", "opus" => "opus", "ogg" => "vorbis", "flac" => "flac", _ => "" };
         double seconds = Math.Max(0.1, info.Length.TotalSeconds);
-        bool plain = options is { SoundBitrate: null, ExactQuality: null, Quality: Quality.Good } && !(again && !options.RemoveDetails);
+        bool plain = options is { SoundBitrate: null, ExactQuality: null, Quality: Quality.Good, EvenVolume: false } && !(again && !options.RemoveDetails && !options.Edit.ChangesLength);
         using var file = new SafeFile(Conversion.FolderOf(source, options), target.Extension);
         bool isMono = sound.Channels.StartsWith("mono", StringComparison.Ordinal), isWhole = true;
         double shrink = 1;
         for (int attempt = 0; ; attempt++)
         {
-            var arguments = new List<string> { "-i", "file:" + source.Path, "-map", $"0:{sound.Index}" };
+            List<string> arguments = [.. Input(source, options.Edit), "-map", $"0:{sound.Index}"];
+            var filters = new List<string>();
             if (info.Cover is { } cover && info.CoverCodec is "mjpeg" or "png" && !options.RemoveDetails && target.Id is "mp3" or "m4a" or "flac" && info.Cover is not null)
                 arguments.AddRange(["-map", $"0:{info.Cover}", "-c:v", "copy", "-disposition:v:0", "attached_pic"]);
             bool copies = held == sound.Codec && plain && (limit is null || info.Kbps * 125 * seconds < limit) && attempt == 0;
@@ -568,13 +686,17 @@ internal static class Media
                 if (target == Formats.Mp3 || limit is not null)
                     arguments.AddRange(["-ac", isMono || kbps < 48 ? "1" : "2"]);
                 else if (target == Formats.Opus && !isMono && !sound.Channels.StartsWith("stereo", StringComparison.Ordinal))
-                    arguments.AddRange(["-af", "aformat=channel_layouts=mono|stereo|3.0|quad|5.0|5.1|6.1|7.1"]); // it knows speakers behind, but not beside
+                    filters.Add("aformat=channel_layouts=mono|stereo|3.0|quad|5.0|5.1|6.1|7.1"); // it knows speakers behind, but not beside
                 if (kbps < 48 && target != Formats.Opus)
                     arguments.AddRange(["-ar", "22050"]);
                 else if (target != Formats.Opus && sound.Rate > 48000)
                     arguments.AddRange(["-ar", "48000"]);
             }
 
+            if (options.EvenVolume)
+                filters.Insert(0, Loudness(sound.Rate));
+            if (filters.Count > 0)
+                arguments.AddRange(["-af", string.Join(',', filters)]);
             if (target == Formats.Mp3)
                 arguments.AddRange(["-id3v2_version", "3", "-write_id3v1", "1"]);
             if (target == Formats.M4a)
@@ -592,7 +714,7 @@ internal static class Media
                 throw new ConversionException(SoundTooLong);
         }
 
-        if (again && options is { RemoveDetails: false, RemoveLocation: false } && new FileInfo(file.Path).Length >= source.Size)
+        if (again && options is { RemoveDetails: false, RemoveLocation: false, EvenVolume: false } && options.Edit == Edit.None && new FileInfo(file.Path).Length >= source.Size)
             throw new NothingToDoException(NothingToDoException.AsSmallAsItGets);
         var note = Check(file.Path, info, stop) ?? (isWhole ? null : Problems.PartsDamaged);
         return ([file.Keep(source, options, target.Extension, stop)], note);
