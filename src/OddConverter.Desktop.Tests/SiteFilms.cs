@@ -279,7 +279,7 @@ public class SiteFilms
     private EditWindow Edit(string name, Format target)
     {
         var source = Source.Open(Path.Combine(Folder!, "in", name));
-        var edit = new EditWindow(new FileItem(source), Formats.TargetsOf(source), target, _ => new Options()) { Width = 700, Height = 540 + 32 };
+        var edit = new EditWindow(new FileItem(source), Formats.TargetsOf(source), target, _ => new Options()) { Width = 700, Height = 484 + 32 };
         // The bar with the name comes from the system, and is not in a picture that is made in memory.
         var inside = (UIElement)edit.Content;
         edit.Content = null;

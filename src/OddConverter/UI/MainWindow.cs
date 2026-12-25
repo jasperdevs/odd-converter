@@ -659,11 +659,12 @@ internal sealed partial class MainWindow : Window
         }
 
         // By how much work each is: one long video takes longer than a hundred photos.
-        double done = _batch.Sum(item => item.Job!.Weight * (item.State is State.Waiting ? 0 : item.State is State.Working ? item.Job.Progress : 1)) / _batch.Sum(item => item.Job!.Weight);
+        var counted = _batch.Where(item => item.State != State.Stopped).ToList();
+        double done = counted.Count == 0 ? 0 : counted.Sum(item => item.Job!.Weight * (item.State is State.Waiting ? 0 : item.State is State.Working ? item.Job.Progress : 1)) / counted.Sum(item => item.Job!.Weight);
         int finished = _batch.Count(item => item.State is State.Done or State.Failed or State.Skipped);
         _progress.Value = done;
         var left = _left.Add(seconds, done);
-        string count = Parts.T("{0} of {1}", finished, _batch.Count(item => item.State != State.Stopped));
+        string count = Parts.T("{0} of {1}", finished, counted.Count);
         _status.Text = _running is { IsCancellationRequested: true } ? Parts.T("Stopping...") : _pause is { IsOn: true } ? $"{count} · {Parts.T("Paused")}" : left is { } time ? $"{count} · {Parts.T(TimeLeft.Say(time))}" : count;
         ShowOnTaskbarButton(done);
     }

@@ -607,6 +607,7 @@ internal sealed class EditWindow : Window
 
     private void MarkCompare()
     {
+        _view.IsWaiting = _isComparing;
         if (_compare is null)
             return;
         _compare.Appearance = _isComparing ? Wpf.Ui.Controls.ControlAppearance.Primary : Wpf.Ui.Controls.ControlAppearance.Secondary;

@@ -41,7 +41,7 @@ Scene 'choose' {
 
 Scene 'one-file' {
     Open-App $photos; Start-Sleep 2
-    Click 'What this file becomes' 700; Press '{DOWN}'; Press '{DOWN}'; Press '{ENTER}' 900
+    Click 'Convert to: WebP' 700; Press '{DOWN}'; Press '{DOWN}'; Press '{ENTER}' 900
     Click 'Preview and edit' 2500
     Click 'Turn right' 900; Click 'Mirror' 900
     Click 'Crop' 600; Press '{DOWN}'; Press '{DOWN}'; Press '{ENTER}' 900
@@ -56,7 +56,9 @@ Scene 'cut' {
     Open-App "$Files\Birthday party.mov"; Start-Sleep 2
     Click 'Preview and edit' 5000
     $view = Find-Window 'Birthday party.mov'
-    if ($view) { $bar = Find-Part 'Drag the ends to cut it.' $view; if ($bar) { $box = $bar.Current.BoundingRectangle; Drag ($box.X + 7) ($box.Y + 25) ($box.X + $box.Width * 0.3) ($box.Y + 25); Start-Sleep 2; Drag ($box.X + $box.Width - 7) ($box.Y + 25) ($box.X + $box.Width * 0.7) ($box.Y + 25); Start-Sleep 3 } }
+    # The strip has no name of its own. It lies above the box for the start.
+    $box = (Find-Part 'Start' $view).Current.BoundingRectangle; $all = $view.Current.BoundingRectangle
+    if ($box) { $y = $box.Y - 75; $left = $all.X + 27; $right = $all.Right - 27; $width = $right - $left; Drag $left $y ($left + $width * 0.3) $y; Start-Sleep 2; Drag $right $y ($left + $width * 0.7) $y; Start-Sleep 3 }
     Click 'Done' 1500
     Click 'Convert' 6000
 }
@@ -73,7 +75,7 @@ Scene 'preset' {
 Scene 'convert' {
     Open-App (@($photos) + "$Files\Summer"); Start-Sleep 3
     Click 'Convert' 200
-    Wait-For 'Show in folder' 90; Start-Sleep 1
+    Wait-For 'Show in folder' 300; Start-Sleep 1
     Click 'Start over' 900
 }
 

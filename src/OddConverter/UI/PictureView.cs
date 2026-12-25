@@ -61,6 +61,9 @@ internal sealed class PictureView : FrameworkElement
         set { _result = value; InvalidateVisual(); }
     }
 
+    /// <summary>Whether the result is on its way. The frame stays where it is meanwhile.</summary>
+    public bool IsWaiting { get; set; }
+
     /// <summary>What the two sides say while they are compared.</summary>
     public (string Before, string After) Names { get; set; }
 
@@ -180,7 +183,7 @@ internal sealed class PictureView : FrameworkElement
             return Grab.None;
         if (_result is not null)
             return Grab.Line;
-        if (!_cuts)
+        if (!_cuts || IsWaiting)
             return Grab.None;
         var kept = Part(Area(_picture), _kept);
         if (!Rect.Inflate(kept, Reach, Reach).Contains(at))
@@ -233,7 +236,9 @@ internal sealed class PictureView : FrameworkElement
 
     private void MoveLine(double x)
     {
-        var area = Area(_result!);
+        if (_result is null)
+            return; // it ended while the line was held
+        var area = Area(_result);
         _line = Math.Clamp((x - area.X) / Math.Max(1, area.Width), 0, 1);
         InvalidateVisual();
     }
