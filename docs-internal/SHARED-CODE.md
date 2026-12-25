@@ -1,0 +1,16 @@
+# What comes from OddSnap
+
+OddSnap is a shallow submodule in `external/odd-snap`, pinned to a commit of its `main`. The files below are compiled from there. Moving the pin brings improvements to the look: `git -C external/odd-snap fetch --depth 1 origin main && git -C external/odd-snap checkout FETCH_HEAD`, build all, look at the pictures, commit.
+
+- The whole toolkit (`OddConverter.Toolkit.csproj`) and the XAML generator.
+- `src/Shared.props`: what both versions of the app use.
+- `OddConverter.csproj` and `OddConverter.Desktop.csproj`, under "From OddSnap": what one system uses.
+
+## Our own version of something shared
+
+| What | Where | Why |
+|---|---|---|
+| `AppSettings`, `ToastPosition`, `OddSnapUiCaptureVisibility`, `AppDiagnostics` | `src/OddConverter/Shared/Shims.cs` | Shared files name them. OddSnap's own are about screenshots |
+| `UninstallService`, `AppStoragePaths`, `Programs`, `WindowsDockRenderer`, `CaptureToolbarWindow` | `src/OddConverter.Desktop/Shims.Desktop.cs` | The same, for Linux and macOS |
+| `App` | `src/OddConverter/App/App.cs` | It is the class behind OddSnap's `App.xaml`, so it is called `OddSnap.App` |
+| `WhatsNewWindow` | `src/OddConverter/UI` | OddSnap's has its own addresses in it |
