@@ -421,8 +421,14 @@ internal static class Images
                 picture.Settings.SetDefine(MagickFormat.Heic, "speed", "6");
                 return picture.ToByteArray(MagickFormat.Avif);
             case "jxl":
+#if MAGICK14
+                // This version forgets the profile, so the colors have to be the usual ones.
+                if (quality < 100 && picture.ColorSpace != ColorSpace.Gray && picture.GetColorProfile() is not null)
+                    picture.TransformColorSpace(ColorProfiles.SRGB);
+#else
                 if (quality < 100 && !HasKnownColors(picture))
                     picture.TransformColorSpace(ColorProfiles.AdobeRGB1998);
+#endif
                 picture.Settings.SetDefine(MagickFormat.Jxl, "effort", IsPhoto(picture) && quality < 100 ? "4" : "5");
                 return picture.ToByteArray(MagickFormat.Jxl);
             case "tiff":

@@ -11,7 +11,7 @@
     <!-- The picture library has a version of its own for Macs with an Intel processor, so the engine is built per system. -->
     <IsRidAgnostic>false</IsRidAgnostic>
     <RuntimeIdentifiers>win-x64;win-arm64;linux-x64;linux-arm64;osx-x64;osx-arm64</RuntimeIdentifiers>
-    <DefineConstants Condition="'$(RuntimeIdentifier)' == 'osx-x64'">$(DefineConstants);MAGICK14</DefineConstants>
+    <DefineConstants Condition="'$(RuntimeIdentifier)' == 'osx-x64' Or '$(OldMagick)' == 'true'">$(DefineConstants);MAGICK14</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
@@ -29,9 +29,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- 14 is the last one that runs on Macs with an Intel processor. -->
-    <PackageReference Include="Magick.NET-Q16-AnyCPU" Version="15.1.2" Condition="'$(RuntimeIdentifier)' != 'osx-x64'" />
-    <PackageReference Include="Magick.NET-Q16-AnyCPU" Version="14.17.2" Condition="'$(RuntimeIdentifier)' == 'osx-x64'" />
+    <!-- 14 is the last one that runs on Macs with an Intel processor. -p:OldMagick=true tries it anywhere. -->
+    <PackageReference Include="Magick.NET-Q16-AnyCPU" Version="15.1.2" Condition="'$(RuntimeIdentifier)' != 'osx-x64' And '$(OldMagick)' != 'true'" />
+    <PackageReference Include="Magick.NET-Q16-AnyCPU" Version="14.17.2" Condition="'$(RuntimeIdentifier)' == 'osx-x64' Or '$(OldMagick)' == 'true'" />
     <PackageReference Include="bblanchon.PDFium.Win32" Version="162.0.8230" />
     <PackageReference Include="bblanchon.PDFium.Linux" Version="162.0.8230" />
     <PackageReference Include="bblanchon.PDFium.macOS" Version="162.0.8230" />
