@@ -3,59 +3,59 @@
 <!-- speed -->
 | 100 HEIC photos to JPG | Time |
 |---|---|
-| OddConverter 0.1.0 | 59.4 s |
-| ImageMagick 7.1.2-25 | 2.2 min |
+| OddConverter 1.0.0 | 41.1 s |
+| ImageMagick 7.1.2-25 | 1.6 min |
 
-Measured on December 25, 2026, on a computer of GitHub with AMD EPYC 9V74 (4 threads), 16 GB and AMD EPYC 7763 (4 threads), 16 GB, and Windows. The middle of 5 runs.
+Measured on December 25, 2026, on a computer of GitHub with AMD EPYC 9V45 (4 threads), 16 GB and AMD EPYC 7763 (4 threads), 16 GB, and Windows. The middle of 5 runs.
 <!-- /speed -->
 
 | 100 HEIC photos to JPG | Time | Memory | Result |
 |---|---|---|---|
-| OddConverter 0.1.0 | 59.4 s | 705 MB | 361.5 MB |
-| ImageMagick 7.1.2-25 | 2.2 min | 225 MB | 394.9 MB |
+| OddConverter 1.0.0 | 41.1 s | 720 MB | 361.5 MB |
+| ImageMagick 7.1.2-25 | 1.6 min | 225 MB | 394.9 MB |
 
 | 40 s of 1080p H.265 video to H.264, on the processor | Time | Memory | Result |
 |---|---|---|---|
-| OddConverter 0.1.0 | 41.2 s | 607 MB | 51.4 MB |
-| HandBrake 1.12.0 | 48.8 s | 848 MB | 28.0 MB |
-| FFmpeg 9.1 | 35.6 s | 575 MB | 31.3 MB |
+| OddConverter 1.0.0 | 24.2 s | 626 MB | 51.5 MB |
+| HandBrake 1.12.0 | 30.6 s | 865 MB | 28.0 MB |
+| FFmpeg 9.1 | 20.7 s | 593 MB | 31.3 MB |
 
 | MKV to MP4, as the app does it by itself | Time | Memory | Result |
 |---|---|---|---|
-| OddConverter 0.1.0 | 758 ms | 69 MB | 256.9 MB |
-| HandBrake 1.12.0 | 1.1 min | 852 MB | 51.8 MB |
-| FFmpeg 9.1 | 354 ms | 44 MB | 256.9 MB |
+| OddConverter 1.0.0 | 583 ms | 69 MB | 256.9 MB |
+| HandBrake 1.12.0 | 44.0 s | 871 MB | 51.8 MB |
+| FFmpeg 9.1 | 293 ms | 44 MB | 256.9 MB |
 
 | 100 JPG photos to WebP | Time | Memory | Result |
 |---|---|---|---|
-| OddConverter 0.1.0 | 56.2 s | 930 MB | 315.9 MB |
-| ImageMagick 7.1.2-25 | 2.5 min | 280 MB | 315.9 MB |
+| OddConverter 1.0.0 | 1.2 min | 973 MB | 315.9 MB |
+| ImageMagick 7.1.2-25 | 3.0 min | 280 MB | 315.9 MB |
 
 | 100 PNG pictures to JPG | Time | Memory | Result |
 |---|---|---|---|
-| OddConverter 0.1.0 | 6.9 s | 293 MB | 102.2 MB |
-| ImageMagick 7.1.2-25 | 14.1 s | 69 MB | 108.3 MB |
+| OddConverter 1.0.0 | 8.9 s | 296 MB | 102.2 MB |
+| ImageMagick 7.1.2-25 | 17.2 s | 69 MB | 108.3 MB |
 
 | One 12 MP HEIC photo to JPG | Time | Memory | Result |
 |---|---|---|---|
-| OddConverter 0.1.0 | 1.6 s | 197 MB | 3.6 MB |
-| ImageMagick 7.1.2-25 | 1.4 s | 225 MB | 3.9 MB |
+| OddConverter 1.0.0 | 1.2 s | 197 MB | 3.6 MB |
+| ImageMagick 7.1.2-25 | 1.0 s | 225 MB | 3.9 MB |
 
 | 10 minutes of WAV to MP3 | Time | Memory | Result |
 |---|---|---|---|
-| OddConverter 0.1.0 | 10.7 s | 64 MB | 14.4 MB |
-| FFmpeg 9.1 | 10.2 s | 39 MB | 14.4 MB |
+| OddConverter 1.0.0 | 7.1 s | 65 MB | 14.4 MB |
+| FFmpeg 9.1 | 7.0 s | 39 MB | 14.4 MB |
 
 | A CSV of 200,000 rows to Excel | Time | Memory | Result |
 |---|---|---|---|
-| OddConverter 0.1.0 | 627 ms | 160 MB | 9.6 MB |
-| LibreOffice 26.8.3.1 | 8.8 s | 471 MB | 9.1 MB |
+| OddConverter 1.0.0 | 416 ms | 159 MB | 9.6 MB |
+| LibreOffice 26.8.3.1 | 6.0 s | 471 MB | 9.1 MB |
 
 | Start, and say the version | Time | Memory | Result |
 |---|---|---|---|
-| OddConverter 0.1.0 | 86 ms | 30 MB | 0.0 MB |
-| ImageMagick 7.1.2-25 | 28 ms | 14 MB | 0.0 MB |
-| FFmpeg 9.1 | 61 ms | 34 MB | 0.0 MB |
+| OddConverter 1.0.0 | 61 ms | 34 MB | 0.0 MB |
+| ImageMagick 7.1.2-25 | 16 ms | 0 MB | 0.0 MB |
+| FFmpeg 9.1 | 42 ms | 0 MB | 0.0 MB |
 
 ## What the numbers say
 
@@ -71,16 +71,16 @@ On a computer of GitHub (Windows, x64), December 25, 2026. The time until the wi
 
 | | First start | Next starts | Memory | Processor while idle |
 |---|---|---|---|---|
-| OddConverter 0.1.0 | 4.7 s | 0.47 s | 35 MB | 0 % |
-| HandBrake 1.12.0 | 5.8 s | 0.38 s | 13 MB | 0 % |
+| OddConverter 1.0.0 | 4.6 s | 0.41 s | 35 MB | 0 % |
+| HandBrake 1.12.0 | 7.9 s | 0.35 s | 13 MB | 0 % |
 | OddSnap (sits in the tray, ready for input) | | 0.6 s | 45 MB | |
 
 ## Goals
 
 | Goal | |
 |---|---|
-| Starts in 0.5 s, and no slower than OddSnap | Yes: 0.47 s |
-| 1.5 s the first time | No: 4.7 s. The disk of that computer is slow, and HandBrake needs 5.8 s there. Reading .NET and WPF from it is nearly all of the time |
+| Starts in 0.5 s, and no slower than OddSnap | Yes: 0.41 s |
+| 1.5 s the first time | No: 4.6 s. The disk of that computer is slow, and HandBrake needs 7.9 s there. Reading .NET and WPF from it is nearly all of the time |
 | 0 % of the processor while idle | Yes |
 | No more memory than OddSnap | Yes: 35 MB instead of 45 MB |
 | As fast as the best known converters | See the tables |

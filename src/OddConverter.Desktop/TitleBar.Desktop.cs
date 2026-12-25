@@ -13,7 +13,7 @@ namespace OddConverter.UI;
 internal static class TitleBar
 {
     /// <summary>Since macOS 26 windows with a toolbar have a tall one.</summary>
-    public static double Height => !SystemLook.IsMac ? 46 : OddSnapWindowChrome.HasTallTitleBar ? 52 : 40;
+    public static double Height => !SystemLook.IsMac ? 46 : OddSnapWindowChrome.HasTallTitleBar ? 52 : 36;
 
     /// <summary>Only macOS 26 has it as a panel with some room around it. Pictures always have it like this.</summary>
     internal static bool HasSidebarToTheEdge { get; set; } = OperatingSystem.IsMacOSVersionAtLeast(27);
@@ -49,8 +49,8 @@ internal sealed partial class MainWindow
 
         tools.VerticalAlignment = VerticalAlignment.Center;
         DockPanel.SetDock(tools, Dock.Right);
-        // It has the same height at every scale.
-        var bar = new Border { MinHeight = TitleBar.Height / scale, Padding = new Thickness(TitleBar.Buttons / scale, 0, 12, 0), Child = new DockPanel { Children = { tools, title } } };
+        // It has the same height at every scale. Without the tall title bar the buttons of the window are 14 from the top.
+        var bar = new Border { MinHeight = TitleBar.Height / scale, Padding = new Thickness(TitleBar.Buttons / scale, 0, 12, OddSnapWindowChrome.HasTallTitleBar ? 0 : 7 / scale), Child = new DockPanel { Children = { tools, title } } };
         bar.SetResourceReference(Border.BackgroundProperty, "SidebarBackgroundBrush");
         LocalizationService.SetIsLeftToRight(bar, true);
         _top.Content = bar;

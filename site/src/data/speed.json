@@ -1,29 +1,29 @@
 {
   "date": "2026-12-25",
-  "computer": "AMD EPYC 9V74 (4 threads), 16 GB and AMD EPYC 7763 (4 threads), 16 GB",
+  "computer": "AMD EPYC 9V45 (4 threads), 16 GB and AMD EPYC 7763 (4 threads), 16 GB",
   "tasks": {
     "photos": [
       {
-        "name": "OddConverter 0.1.0",
-        "ms": 59415
+        "name": "OddConverter 1.0.0",
+        "ms": 41125
       },
       {
         "name": "ImageMagick 7.1.2-25",
-        "ms": 131920
+        "ms": 97642
       }
     ],
     "video": [
       {
-        "name": "OddConverter 0.1.0",
-        "ms": 41212
+        "name": "OddConverter 1.0.0",
+        "ms": 24213
       },
       {
         "name": "HandBrake 1.12.0",
-        "ms": 48797
+        "ms": 30555
       },
       {
         "name": "FFmpeg 9.1",
-        "ms": 35650
+        "ms": 20714
       }
     ]
   }

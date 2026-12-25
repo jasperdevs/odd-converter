@@ -6,7 +6,7 @@ const whole = (count: number) => Math.round(count).toLocaleString(language);
 const megabytes = (count: number) => `${whole(count)} MB`;
 const seconds = (count: number) => count.toLocaleString(language, { style: "unit", unit: "second", unitDisplay: "narrow", minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-const START = 0.5, MEMORY = 35;
+const START = 0.4, MEMORY = 35;
 
 /** Counts up to a number the first time it is seen. */
 function Count({ to, as = whole }: { to: number; as?: (count: number) => string }) {
