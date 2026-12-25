@@ -66,6 +66,7 @@ img { display: block; max-width: 100%; height: auto; }
 h1, h2, h3, h4, p, ul, dl, dd { margin: 0; }
 ul { padding: 0; list-style: none; }
 h1, h2, h3 { font-weight: 600; text-wrap: balance; }
+:lang(ja) :is(h1, h2, h3) { word-break: auto-phrase; }
 p, dd, li { text-wrap: pretty; }
 summary, th { text-wrap: balance; }
 h1 { font-size: clamp(2.5rem, 6.4vw, 4.75rem); line-height: 1.04; letter-spacing: -0.035em; }

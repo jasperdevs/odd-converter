@@ -8,6 +8,7 @@ using OddConverter.Services;
 using OddConverter.WindowTests;
 using OddSnap;
 using OddSnap.Presentation;
+using OddSnap.Services;
 using OddSnap.UI;
 using Xunit;
 using Theme = OddSnap.Presentation.Theme;
@@ -80,6 +81,27 @@ public class WindowLookTests
         finally
         {
             UiScale.Set(1);
+        }
+    });
+
+    /// <summary>The longest words, from right to left, and without spaces.</summary>
+    [Theory]
+    [InlineData("de", "Files")]
+    [InlineData("de", "Options")]
+    [InlineData("de", "Converting")]
+    [InlineData("ar", "Files")]
+    [InlineData("ar", "Converting")]
+    [InlineData("ja", "Options")]
+    public void Opens_in_other_languages(string language, string name) => On(() =>
+    {
+        LocalizationService.ApplyCurrentCulture(language);
+        try
+        {
+            Show(name, false, language);
+        }
+        finally
+        {
+            LocalizationService.ApplyCurrentCulture("en");
         }
     });
 

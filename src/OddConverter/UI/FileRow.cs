@@ -28,7 +28,8 @@ internal sealed class FileRow
         _item = item;
         var name = Parts.Words(item.Source.Name, wraps: false);
         name.ToolTip = item.Source.Path;
-        LocalizationService.SetIsLeftToRight(name, true);
+        Parts.KeepOrder(name);
+        Parts.KeepOrder(_size);
         _about.Margin = new Thickness(0, 2, 0, 0);
         _texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 4, 12, 4), Children = { name } };
         _remove = Parts.IconButton('\uE711', "Remove from the list", () => remove(item));

@@ -32,9 +32,20 @@ internal static class Parts
     public static string T(string text) => LocalizationService.Translate(text);
 
     /// <summary>A text of the engine in the language of the app, with its values filled in.</summary>
-    public static string T(Message message) => message.Values.Length == 0 ? T(message.Text) : LocalizationService.Format(message.Text, message.Values);
+    public static string T(Message message) => message.Values.Length == 0 ? T(message.Text) : T(message.Text, message.Values);
 
-    public static string T(string text, params object[] values) => LocalizationService.Format(text, values);
+    public static string T(string text, params object[] values) =>
+        LocalizationService.Format(text, LocalizationService.ReadsFromTheRight ? [.. values.Select(value => value is string name ? LocalizationService.AsCode(name) : value)] : values);
+
+    /// <summary>For names of files and sizes, which Arabic and Hebrew would turn round. They still begin at the right there.</summary>
+    public static void KeepOrder(TextBlock text)
+    {
+        LocalizationService.SetIsLeftToRight(text, true);
+        if (!LocalizationService.ReadsFromTheRight)
+            return;
+        text.FlowDirection = System.Windows.FlowDirection.LeftToRight;
+        text.TextAlignment = TextAlignment.Right;
+    }
 
     /// <summary>An icon of the system. See ICONS in OddSnap's build-icons.py for those that Linux and macOS have too.</summary>
     public static TextBlock Glyph(char icon, double size = Sizes.Icon, string brush = "TextFillColorPrimaryBrush")
