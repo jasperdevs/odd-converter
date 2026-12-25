@@ -142,16 +142,18 @@ public static class Conversion
 
         async Task RunOne(Job job, CancellationToken stop = default)
         {
-            using var both = CancellationTokenSource.CreateLinkedTokenSource(all, job.Stopped);
+            var both = CancellationTokenSource.CreateLinkedTokenSource(all, job.Stopped);
             stop = both.Token;
             var gate = job.IsHeavy ? heavyGate : lightGate;
             if (!await Enter(gate, stop).ConfigureAwait(false))
             {
+                both.Dispose();
                 Finish(job, State.Stopped);
                 return;
             }
 
             long needs = 0;
+            Task? unheard = null;
             try
             {
                 if (pause is not null)
@@ -162,7 +164,16 @@ public static class Conversion
                 if (job.Source.Format.Kind == Kind.Picture && jobs.Count > 1)
                     needs = await room.TakeAsync(await Task.Run(() => Images.MemoryFor(job.Source, job.Target), stop).ConfigureAwait(false), stop).ConfigureAwait(false);
                 Start(job);
-                var (files, note) = await OnItsOwn(() => Convert(job.Source, job.Target, job.Options, done => Report(job, done, stop), stop)).ConfigureAwait(false);
+                var making = OnItsOwn(() => Convert(job.Source, job.Target, job.Options, done => Report(job, done, stop), stop));
+                // Nothing can stop the encoder of a picture, and one for AVIF can take a minute on a slow computer. Nobody has to
+                // wait for that: it only ends by itself, and what it made is never written.
+                if (job.Source.Format.Kind == Kind.Picture && !await EndsSoon(making, stop).ConfigureAwait(false))
+                {
+                    unheard = making;
+                    throw new OperationCanceledException(stop);
+                }
+
+                var (files, note) = await making.ConfigureAwait(false);
                 await Task.Run(() => job.Measure(files), CancellationToken.None).ConfigureAwait(false);
                 Finish(job, State.Done, files, note);
             }
@@ -180,8 +191,17 @@ public static class Conversion
             }
             finally
             {
-                room.Give(needs);
+                if (unheard is null)
+                    End();
+                else
+                    LetEnd(unheard, End);
                 gate.Release();
+            }
+
+            void End()
+            {
+                room.Give(needs);
+                both.Dispose();
             }
         }
 
@@ -246,6 +266,7 @@ public static class Conversion
         void Report(Job job, double done, CancellationToken stop)
         {
             pause?.Wait(stop);
+            stop.ThrowIfCancellationRequested();
             done = Math.Clamp(done, 0, 1);
             if (done - job.Progress < 0.002)
                 return;
@@ -263,6 +284,38 @@ public static class Conversion
             job.State = state;
             changed?.Invoke(job);
         }
+    }
+
+    /// <returns>False if someone stopped it, and it is still not over a second later.</returns>
+    private static async Task<bool> EndsSoon(Task work, CancellationToken stop)
+    {
+        try
+        {
+            await ((Task)work.ContinueWith(_ => { }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default)).WaitAsync(stop).ConfigureAwait(false);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            return await Task.WhenAny(work, Task.Delay(1000, CancellationToken.None)).ConfigureAwait(false) == work;
+        }
+    }
+
+    private static int _unheard;
+
+    /// <summary>How many still end by themselves although nobody waits for them.</summary>
+    internal static int Unheard => Volatile.Read(ref _unheard);
+
+    private static void LetEnd(Task work, Action end)
+    {
+        Interlocked.Increment(ref _unheard);
+        var way = GiveWay.While();
+        work.ContinueWith(ended =>
+        {
+            _ = ended.Exception; // that it was stopped is known
+            end();
+            way.Dispose();
+            Interlocked.Decrement(ref _unheard);
+        }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
     }
 
     /// <summary>

@@ -28,6 +28,37 @@ public class SpeedTests(Samples samples)
     }
 
     [Fact]
+    public async Task Nobody_waits_for_an_encoder_that_can_not_be_stopped()
+    {
+        var stop = TestContext.Current.CancellationToken;
+        string folder = Directory.CreateDirectory(samples["unheard"]).FullName, path = Path.Combine(folder, "huge.jpg");
+        using (var photo = new MagickImage(MagickColors.Gray, 8000, 6000))
+        {
+            photo.AddNoise(NoiseType.Gaussian);
+            photo.Write(path, MagickFormat.Jpeg);
+        }
+
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        var job = new Job(Source.Open(path), Formats.Avif, new Options { Quality = Quality.Best });
+        var work = Conversion.RunAsync([job], stop: cancel.Token);
+        while (job.State == State.Waiting)
+            await Task.Delay(20, stop);
+        await Task.Delay(3000, stop); // it reads the picture first
+        Assert.SkipWhen(work.IsCompleted, "This computer is too fast for it.");
+        var watch = Stopwatch.StartNew();
+        await cancel.CancelAsync();
+        await work;
+        Assert.Equal(State.Stopped, job.State);
+        Assert.True(watch.Elapsed.TotalSeconds < 4, $"It took {watch.Elapsed.TotalSeconds:0.0} s");
+        int unheard = Conversion.Unheard;
+        while (Conversion.Unheard > 0)
+            await Task.Delay(100, stop);
+        TestContext.Current.TestOutputHelper?.WriteLine($"{unheard} ended by itself after {watch.Elapsed.TotalSeconds:0.0} s");
+        Assert.Equal([path], Directory.GetFileSystemEntries(folder));
+        Assert.Equal(State.Stopped, job.State);
+    }
+
+    [Fact]
     public void A_photo_of_12_megapixels()
     {
         using (var photo = new MagickImage("plasma:fractal", new MagickReadSettings { Width = 4000, Height = 3000 }))
