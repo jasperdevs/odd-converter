@@ -20,9 +20,9 @@ Whoever continues: read this, then `ARCHITECTURE.md`. The brief of the family is
 - [x] Actions: build, test, start, pictures, packages
 - [x] Logo and name
 - [x] Website and README
-- [ ] Languages
-- [ ] Review by someone fresh, fixes
-- [ ] Release
+- [x] Languages
+- [x] Review by someone fresh, fixes
+- [ ] Release (on hold until the owner agrees; what is known is in `NEXT.md`)
 
 ## Decisions
 
