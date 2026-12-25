@@ -495,11 +495,16 @@ internal sealed class FileGroup
         if ((Kind == Kind.Picture && Key != "animation" && picture && Target != Formats.Pdf) || Kind is Kind.Video or Kind.Sound && Target.Kind is Kind.Video or Kind.Sound)
             Tick("Remove all details", _chosen.RemoveDetails, value => _chosen with { RemoveDetails = value }, Kind == Kind.Sound ? "Title, artist, cover, and everything else that is written into the file." : "Camera, date, location, author, and everything else that is written into the file.", changesWays: Kind == Kind.Picture);
         Labelled("Names", Names());
-        var all = new StackPanel();
-        foreach (var line in (WrapPanel[])[fields, ticks])
-            if (line.Children.Count > 0)
-                all.Children.Add(line);
-        return all.Children.Count > 0 ? all : null;
+        // What the marks mean is only for who is about to type them.
+        var marks = Parts.Words(Parts.T(MarksOfNames), Sizes.SmallText, quiet: true);
+        marks.Margin = new Thickness(0, 0, 0, 8);
+        marks.Visibility = _ownPattern is null ? Visibility.Collapsed : Visibility.Visible;
+        _names!.GotKeyboardFocus += (_, _) => marks.Visibility = Visibility.Visible;
+        _names.TextChanged += (_, _) => marks.Visibility = Visibility.Visible;
+        var all = new StackPanel { Children = { fields, marks } };
+        if (ticks.Children.Count > 0)
+            all.Children.Add(ticks);
+        return all;
 
         void Labelled(string label, FrameworkElement control)
         {
@@ -570,22 +575,25 @@ internal sealed class FileGroup
     private Wpf.Ui.Controls.TextBox Side(string name) => Field(name, _chosen.Side is { } side ? side.EndsWith('%') ? side : side + " px" : "", Parts.T("As it is"), 136, text =>
     {
         text = text.Replace("px", "", StringComparison.OrdinalIgnoreCase).Trim();
-        bool isRight = text.Length == 0 || Choices.TryReadSide(text, out _, out _);
+        int? pixels = null;
+        double? share = null;
+        bool isRight = text.Length == 0 || Choices.TryReadSide(text, out pixels, out share);
         if (isRight)
             _wrong.Remove(name);
         else
             _wrong[name] = Parts.T("The longest side is 16 to 30,000 pixels, or a share such as 50%.");
-        _chosen = _chosen with { Side = text.Length == 0 || !isRight ? null : text };
+        _chosen = _chosen with { Side = !isRight ? null : pixels is not null ? $"{pixels}" : share is not null ? $"{share * 100:0}%" : null };
         return isRight;
     }, Parts.T("In pixels, or a share such as 50%."));
 
+    private const string MarksOfNames = "{name} is the name of the original, {number} counts, and {date} is when a photo was taken.";
     private Wpf.Ui.Controls.TextBox? _names;
     private string? _usualPattern = Preferences.Current.NamePattern, _ownPattern;
 
     /// <summary>What new files are called. This is only for these files. The one in the settings is for all.</summary>
     private Wpf.Ui.Controls.TextBox Names()
     {
-        string help = Parts.T("{name} is the name of the original, {number} counts, and {date} is when a photo was taken.");
+        string help = Parts.T(MarksOfNames);
         var box = _names = new Wpf.Ui.Controls.TextBox { Text = _ownPattern ?? "", PlaceholderText = _usualPattern ?? "{name}", Width = 176, Height = Sizes.ControlHeight, Padding = new Thickness(10, 4, 10, 4), ClearButtonEnabled = false, MaxLength = 80, FontSize = Sizes.Text, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = help };
         AutomationProperties.SetName(box, Parts.T("Names"));
         AutomationProperties.SetHelpText(box, help);
@@ -766,7 +774,7 @@ internal sealed class FileGroup
         // They are not all alike, so it says what is true for each.
         if (_chosen.Side is not { } side || AsksSize || !guesses.Exists(guess => guess.Pixels is not null))
             return "";
-        return " · " + (side.EndsWith('%') ? side : Parts.T("at most {0}", Kind == Kind.Video ? side + "p" : side + " px"));
+        return " · " + (side.EndsWith('%') ? side : Parts.T("{0} at most", Kind == Kind.Video ? side + "p" : side + " px"));
     }
 
 
@@ -775,8 +783,30 @@ internal sealed class FileGroup
     {
         _saidSize = text;
         text += _details;
-        // The date is in the file, and reading that would take too long here.
-        _guess.Text = _ownPattern is { } own ? $"{text} · {(own.Contains("{date}", StringComparison.OrdinalIgnoreCase) ? own : Engine.Names.First(own, Items[0].Source, Items.Count))}" : _usualPattern is null ? text : $"{text} · {_usualPattern}";
+        string? pattern = _ownPattern ?? _usualPattern;
+        bool isDated = pattern?.Contains("{date}", StringComparison.OrdinalIgnoreCase) == true;
+        _guess.Text = pattern is null ? text : $"{text} · {(!isDated ? NamesBy(pattern) : _dated is { } known && known.Pattern == pattern && known.Of == Items[0].Source.Path ? known.Name : pattern)}";
+    }
+
+    private (string Pattern, string Of, string Name)? _dated;
+
+    /// <summary>What the first of them will be called, and the others if that is not clear from it.</summary>
+    private string NamesBy(string pattern)
+    {
+        string first = Engine.Names.First(pattern, Items[0].Source, Items.Count);
+        bool isAlike = Items.Count > 1 && !BecomesOne && !pattern.Contains("{n", StringComparison.OrdinalIgnoreCase) && !pattern.Contains("{date}", StringComparison.OrdinalIgnoreCase);
+        return !isAlike ? first : $"{first}, {first} (2)" + (Items.Count > 2 ? ", …" : "");
+    }
+
+    /// <summary>The date is in the file, and to read that takes a moment.</summary>
+    private async Task FindDateAsync()
+    {
+        if ((_ownPattern ?? _usualPattern) is not { } pattern || !pattern.Contains("{date}", StringComparison.OrdinalIgnoreCase))
+            return;
+        var first = Items[0].Source;
+        int count = Items.Count;
+        if (_dated is not { } known || known.Pattern != pattern || known.Of != first.Path)
+            _dated = (pattern, first.Path, await Task.Run(() => Engine.Names.First(pattern, first, count)));
     }
 
     /// <summary>It came while others are converted, so it has to wait.</summary>
@@ -799,13 +829,18 @@ internal sealed class FileGroup
         _isGuessing = true;
         long all = Items.Sum(item => item.Source.Size);
         SaySize($"{ByteSize.Show(all)} → …");
-        int most = Kind == Kind.Video ? 2 : 5;
+        bool takesPictures = EditWindow.IsMoment(Items[0].Source, Target);
+        int most = Kind == Kind.Video && !takesPictures ? 2 : 5;
         var some = Items.Count <= most ? [.. Items] : Enumerable.Range(0, most).Select(i => Items[i * (Items.Count - 1) / (most - 1)]).ToList();
         try
         {
+            await FindDateAsync();
+            guessing.Token.ThrowIfCancellationRequested();
+            SaySize($"{ByteSize.Show(all)} → …");
             long before = 0, after = 0;
             bool isExact = some.Count == Items.Count;
             List<Guess> guesses = [];
+            List<(FileItem Item, Guess Guess)> sizes = [];
             foreach (var item in some)
             {
                 var job = JobFor(item, 1);
@@ -816,6 +851,7 @@ internal sealed class FileGroup
                 if (guess.Problem is not null)
                     continue;
                 guesses.Add(guess);
+                sizes.Add((item, guess));
                 isExact &= guess.IsExact && !job.IsPart;
                 (before, after) = (before + job.Source.Size, after + guess.Bytes);
             }
@@ -824,10 +860,16 @@ internal sealed class FileGroup
             if (before == 0)
                 return;
             _details = Describe(guesses, some.Count == Items.Count);
-            string then = ByteSize.Show((long)((double)after / before * all));
+            // One picture of a long video is not larger than one of a short video.
+            double whole = takesPictures ? (double)after / guesses.Count * Items.Count : (double)after / before * all;
+            string then = ByteSize.Show((long)whole);
+            // What only some of them lose for the limit can't stand above all.
+            if (_details.Length == 0 && AsksSize)
+                foreach (var (item, guess) in sizes.Where(size => size.Guess is { Pixels: not null, Note: null }))
+                    Know(item, Describe(guess).TrimStart(' ', '·'));
             SaySize(isExact && before == all ? $"{ByteSize.Show(all)} → {then}" : Parts.T("{0} → about {1}", ByteSize.Show(all), then));
             // Nobody expects a GIF of a short video to be five times as large.
-            if (after > before * 2 && (double)after / before * all > 50_000_000)
+            if (after > before * 2 && whole > 50_000_000)
                 _guess.SetResourceReference(TextBlock.ForegroundProperty, "SystemFillColorCautionBrush");
             // What was cut may begin elsewhere, which is worth knowing of more than a few.
             foreach (var item in Items.Except(some).Where(item => item.Edit.Start > TimeSpan.Zero).Take(5).ToList())

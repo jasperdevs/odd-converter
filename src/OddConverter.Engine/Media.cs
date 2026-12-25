@@ -20,6 +20,10 @@ internal static partial class Media
         VideoTooLong = "This video is too long to get that small.",
         SoundTooLong = "This is too long to get that small.";
 
+    /// <summary>Who wants it as it is has to know when that is not possible. MKV holds almost everything, and promises nothing.</summary>
+    internal static Message? Again(Format target, Options options) =>
+        options is { Goal: VideoGoal.KeepAsIs, MaxBytes: null } && target != Formats.Mkv ? new("It can't be kept as it is like this, so it is encoded again.") : null;
+
     /// <summary>Whether a new video of this format can have the codec.</summary>
     public static bool CanHold(Format format, VideoCodec codec) =>
         codec == VideoCodec.Auto || (format == Formats.WebM ? codec is VideoCodec.Vp9 or VideoCodec.Av1 : format != Formats.Mov || codec is VideoCodec.H264 or VideoCodec.H265);
@@ -197,7 +201,7 @@ internal static partial class Media
         }
 
         if (onlySmaller && !resized && !fewerFrames && new FileInfo(file.Path).Length >= source.Size)
-            throw new NothingToDoException(NothingToDoException.AsSmallAsItGets);
+            throw NothingToDoException.NotSmaller(source, options);
         // The original was small enough, but not everything stays that small in another format.
         if (options.MaxBytes is { } most && new FileInfo(file.Path).Length > most)
         {
@@ -209,6 +213,8 @@ internal static partial class Media
         }
 
         note = Check(file.Path, info, stop) ?? (isWhole ? note is { IsLoss: true } ? note : earlier ?? note : Problems.PartsDamaged);
+        if (!copies)
+            note ??= Again(target, options);
         if (video.IsHdr && !copies && codecToUse is VideoCodec.H264 or VideoCodec.Vp9)
             note ??= "It was HDR. Its colors are adjusted, so it looks right everywhere.";
         return ([file.Keep(source, options, target.Extension, stop)], note);
@@ -233,9 +239,7 @@ internal static partial class Media
                 AddSound(arguments, soundBits);
                 if (drawn is null)
                     note ??= AddTexts(arguments);
-                AddDetails(arguments, options);
-                if (target == Formats.Mp4 || target == Formats.Mov)
-                    arguments.AddRange(["-movflags", "+faststart"]);
+                AddDetails(arguments, info, target, options);
                 arguments.AddRange(["-max_muxing_queue_size", "4096", "-f", target.Id switch { "mkv" => "matroska", "mov" => "mov", "webm" => "webm", _ => "mp4" }, "file:" + file.Path]);
             }
             else
@@ -587,13 +591,42 @@ internal static partial class Media
         return ["-c:v", name, .. codec, .. tag, "-pix_fmt", pixels, .. colors];
     }
 
-    private static void AddDetails(List<string> arguments, Options options)
+    /// <summary>What is written in the file: when and where it was recorded, and with what. FFmpeg leaves out the date by itself, and what iPhones write.</summary>
+    /// <param name="info">Of the original, or of the first one that others are joined to.</param>
+    private static void AddDetails(List<string> arguments, MediaInfo info, Format target, Options options)
     {
+        const string Apple = "com.apple.quicktime.";
+        bool isMp4 = target.Id is "mp4" or "mov" or "m4a", appleToo = false;
         if (options.RemoveDetails)
+        {
             arguments.AddRange(["-map_metadata", "-1"]);
-        else if (options.RemoveLocation)
-            foreach (var place in (string[])["location", "location-eng", "com.apple.quicktime.location.ISO6709", "com.apple.quicktime.location.accuracy.horizontal", "com.apple.quicktime.location.name", "xyz", "LOCATION"])
-                arguments.AddRange(["-metadata", place + "="]);
+        }
+        else
+        {
+            if (info.Taken is { } taken && (isMp4 || target.Kind == Kind.Video))
+                arguments.AddRange(["-metadata", "creation_time=" + taken]);
+            var ofApple = info.Details.Where(detail => detail.Key.StartsWith(Apple, StringComparison.OrdinalIgnoreCase)).ToList();
+            // Then all of it is written the way that iPhones do, in which nothing else finds a title.
+            appleToo = isMp4 && target.Kind == Kind.Video && ofApple.Count > 0 && !info.Details.ContainsKey("title");
+            foreach (var (name, value) in ofApple)
+                arguments.AddRange(["-metadata", $"{name}={value}"]);
+            if (appleToo)
+                arguments.AddRange(["-metadata", "major_brand=", "-metadata", "minor_version=", "-metadata", "compatible_brands="]);
+            if (options.RemoveLocation)
+            {
+                foreach (var place in info.Details.Keys.Where(IsPlace).Concat(["location", "location-eng", "xyz"]).Distinct())
+                    arguments.AddRange(["-metadata", place + "="]);
+            }
+            else if (isMp4 && !info.Details.ContainsKey("location") && info.Details.GetValueOrDefault(Apple + "location.ISO6709") is { } where)
+            {
+                arguments.AddRange(["-metadata", "location=" + where]); // where everything else looks for it
+            }
+        }
+
+        if (isMp4)
+            arguments.AddRange(["-movflags", appleToo ? "+faststart+use_metadata_tags" : "+faststart"]);
+
+        static bool IsPlace(string name) => name.Contains("location", StringComparison.OrdinalIgnoreCase) || name.Contains("xyz", StringComparison.OrdinalIgnoreCase) || name.Contains("gps", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Whether everything arrived. FFmpeg says that all is well when a broken file ends early.</summary>
@@ -823,9 +856,7 @@ internal static partial class Media
                 arguments.AddRange(["-af", string.Join(',', filters)]);
             if (target == Formats.Mp3)
                 arguments.AddRange(["-id3v2_version", "3", "-write_id3v1", "1"]);
-            if (target == Formats.M4a)
-                arguments.AddRange(["-movflags", "+faststart"]);
-            AddDetails(arguments, options);
+            AddDetails(arguments, info, target, options);
             arguments.AddRange(["-f", target.Id switch { "m4a" => "ipod", "ogg" => "ogg", "opus" => "opus", _ => target.Id }, "file:" + file.Path]);
             isWhole &= Ffmpeg.Run(arguments, done => progress(Math.Clamp(done.TotalSeconds / seconds, 0, 1)), stop);
             long size = new FileInfo(file.Path).Length;
@@ -839,7 +870,7 @@ internal static partial class Media
         }
 
         if (again && options is { RemoveDetails: false, RemoveLocation: false, ChangesVolume: false } && options.Edit == Edit.None && new FileInfo(file.Path).Length >= source.Size)
-            throw new NothingToDoException(NothingToDoException.AsSmallAsItGets);
+            throw NothingToDoException.NotSmaller(source, options);
         var note = Check(file.Path, info, stop) ?? (isWhole ? null : Problems.PartsDamaged);
         return ([file.Keep(source, options, target.Extension, stop)], note);
     }

@@ -57,6 +57,9 @@ public partial class App : Application
             return code;
         }
 
+        // Converting takes every core. Someone who wants to cancel should not have to wait for one of them.
+        Thread.CurrentThread.Priority = ThreadPriority.AboveNormal;
+
         string[] files = [.. args.Where(arg => !arg.StartsWith("--", StringComparison.Ordinal)).Select(Path.GetFullPath)];
         if (!SingleInstance.TryBeFirst() && SingleInstance.HandOver(files))
             return 0;

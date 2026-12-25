@@ -113,7 +113,10 @@ public sealed record Options
     /// <summary>How many files there are, so that all numbers get as many digits as the last one needs.</summary>
     public int Count { get; init; } = 1;
 
-    internal string NameFor(Source source) => FileName is not null || NamePattern is not { Length: > 0 } pattern ? Path.GetFileNameWithoutExtension(FileName ?? source.Path) : Names.Fill(pattern, source, Number, Count);
+    /// <summary>The name it has gotten among files that would all be called the same, so that their numbers follow their order.</summary>
+    internal string? Among { get; init; }
+
+    internal string NameFor(Source source) => FileName is null && Among is not null ? Among : FileName is not null || NamePattern is not { Length: > 0 } pattern ? Path.GetFileNameWithoutExtension(FileName ?? source.Path) : Names.Fill(pattern, source, Number, Count);
 
     internal int Pick(int small, int good, int best) => Quality switch { Quality.Small => small, Quality.Best => best, _ => good };
 }

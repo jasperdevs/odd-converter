@@ -47,7 +47,7 @@ internal sealed class EditWindow : Window
     private CancellationTokenSource _guessing = new();
     private byte[]? _original;
     private int _shownPictures;
-    private bool _isComparing, _isTyping, _isDrawing, _drawAgain, _shapeIsFree;
+    private bool _isComparing, _isTyping, _isDrawing, _drawAgain, _shapeIsFree, _guessesLater;
     private int _page, _pageCount = 1;
     private Format? _own;
 
@@ -377,7 +377,8 @@ internal sealed class EditWindow : Window
         ShowCut();
     }
 
-    private static TimeSpan Rounded(TimeSpan time) => TimeSpan.FromMilliseconds(Math.Round(time.TotalMilliseconds / 10) * 10);
+    /// <summary>Down, because the picture that is shown began a little before, and the next one is another.</summary>
+    private static TimeSpan Rounded(TimeSpan time) => TimeSpan.FromMilliseconds(Math.Floor((time.TotalMilliseconds + 0.5) / 10) * 10);
 
     private async Task FillStripAsync(TimelineBar bar, Preview.About about)
     {
@@ -582,6 +583,15 @@ internal sealed class EditWindow : Window
             return;
         var (first, last) = TakesMoment ? (TimeSpan.Zero, _about.Length) : (Edit.Start, Edit.End ?? _about.Length);
         var from = _bar.Position < first || _bar.Position >= last - TimeSpan.FromSeconds(0.2) ? first : _bar.Position;
+        // To find out the size takes every core, and then a slow computer can't play. That can wait.
+        if (_soon.IsEnabled || _size.Text.EndsWith('…'))
+        {
+            _guessesLater = true;
+            _soon.Stop();
+            _guessing.Cancel();
+            _size.Text = ByteSize.Show(_source.Size);
+        }
+
         MarkPlaying(true);
         Player player = null!;
         player = _player = new Player(_source, from, last, Edit, 720, (at, frame) => Dispatcher.Invoke(() =>
@@ -622,6 +632,9 @@ internal sealed class EditWindow : Window
         _player = null;
         player.Dispose();
         MarkPlaying(false);
+        if (_guessesLater && !_closing.IsCancellationRequested)
+            ChangedSoon();
+        _guessesLater = false;
         if (TakesMoment && _bar is not null)
             SetMoment(_bar.Position);
         if (draws && !_closing.IsCancellationRequested)
@@ -779,6 +792,13 @@ internal sealed class EditWindow : Window
 
     private async Task GuessAsync()
     {
+        if (_player is not null)
+        {
+            _guessesLater = true;
+            _size.Text = ByteSize.Show(_source.Size);
+            return;
+        }
+
         _guessing.Cancel();
         var guessing = _guessing = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
         string before = ByteSize.Show(_source.Size);

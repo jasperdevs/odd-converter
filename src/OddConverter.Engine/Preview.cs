@@ -207,12 +207,12 @@ public static class Preview
             // A large photo takes seconds. A quarter of it from its middle says enough.
             if (source is { Size: > 1_500_000, Format.Kind: Kind.Picture, IsAnimated: false } && target.Kind == Kind.Picture && options is { MaxBytes: null, KeepsSize: true, KeepPicture: false, Edit.Crop: null })
             {
-                var (part, _) = Conversion.Convert(source, target, options with { Edit = options.Edit with { Crop = Crop.Part(0.25, 0.25, 0.5, 0.5) } }, _ => { }, stop);
-                return new(new FileInfo(part[0]).Length * 4, false);
+                var (part, said) = Conversion.Convert(source, target, options with { Edit = options.Edit with { Crop = Crop.Part(0.25, 0.25, 0.5, 0.5) } }, _ => { }, stop);
+                return new(new FileInfo(part[0]).Length * 4, false) { Note = said };
             }
 
-            var (files, _) = Conversion.Convert(source, target, options, _ => { }, stop);
-            return new(files.Sum(file => new FileInfo(file).Length), true) { Pixels = NewPixels(files) };
+            var (files, note) = Conversion.Convert(source, target, options, _ => { }, stop);
+            return new(files.Sum(file => new FileInfo(file).Length), true) { Pixels = NewPixels(files), Note = note };
         }
 
         if (!Ffmpeg.IsReady)
@@ -240,6 +240,7 @@ public static class Preview
             return new(about, false) { Note = Media.BeginsEarlier(options.Edit.Start, begins), Pixels = turned == info.Video.Shown ? null : turned };
         }
 
+        var again = target.Kind == Kind.Video ? Media.Again(target, options) : null;
         (int, int)? pixels = null;
         double? fewer = null;
         if (target.Kind == Kind.Video && info.Video is { } video)
@@ -273,7 +274,7 @@ public static class Preview
                     Plan(true);
             }
 
-            return new((long)Math.Min(size, most), false) { Pixels = pixels, Fps = fewer };
+            return new((long)Math.Min(size, most), false) { Pixels = pixels, Fps = fewer, Note = again };
         }
 
         void Plan(bool isTooLarge)

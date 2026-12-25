@@ -152,6 +152,8 @@ internal sealed class FileRow
             {
                 State.Done when job!.Files.Count > 1 => Parts.T("{0} files", job.Files.Count),
                 State.Done when job is { ResultSize: > 0, IsPart: false } => $"{ByteSize.Show(_item.Source.Size)} → {ByteSize.Show(job.ResultSize)}",
+                // What all of them became has its size where the list begins.
+                State.Done when job is { ResultSize: > 0, IsPart: true } && _does.Place == 1 => $"{ByteSize.Show(_item.Source.Size)} · {Parts.T("Together {0}", ByteSize.Show(job.ResultSize))}",
                 _ => ByteSize.Show(_item.Source.Size),
             };
         }

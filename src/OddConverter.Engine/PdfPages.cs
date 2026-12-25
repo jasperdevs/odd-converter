@@ -138,7 +138,7 @@ internal static partial class PdfReader
         if (isSmaller)
             Shrink(file.Path, options, progress, stop);
         if (options.Pages is null && options.Edit.Turn == 0 && new FileInfo(file.Path).Length > source.Size * 0.98)
-            throw new NothingToDoException(NothingToDoException.AsSmallAsItGets);
+            throw NothingToDoException.NotSmaller(source, options);
         return ([file.Keep(source, options, ".pdf", stop)], null);
     }
 

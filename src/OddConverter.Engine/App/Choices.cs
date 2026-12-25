@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using OddConverter.Engine;
 
 namespace OddConverter.Services;
@@ -8,7 +9,7 @@ namespace OddConverter.Services;
 /// What someone chose for files of one kind, as the window shows it. Null is what OddConverter thinks is best. With a name
 /// it is a preset of theirs, which the settings keep and the command line knows too.
 /// </summary>
-internal sealed record Choices
+internal sealed partial record Choices
 {
     /// <summary>What it is called, if it is kept.</summary>
     public string? Name { get; init; }
@@ -47,13 +48,13 @@ internal sealed record Choices
     /// <summary>Whether what was typed makes sense.</summary>
     [JsonIgnore] public bool IsRight => (Way != Preset.Fit.Name || ByteSize.Parse(Size) is not null) && (Side is null || TryReadSide(Side, out _, out _));
 
-    /// <summary>Reads "1920" and "50%".</summary>
+    /// <summary>Reads "1920", "1,920", "50%" and, as in Turkish, "%50".</summary>
     public static bool TryReadSide(string text, out int? pixels, out double? share)
     {
         (pixels, share) = (null, null);
-        text = text.Trim();
-        bool isShare = text.EndsWith('%');
-        if (!int.TryParse(text.TrimEnd('%').TrimEnd(), NumberStyles.None, CultureInfo.InvariantCulture, out int number))
+        text = Thousands().Replace(text.Trim(), "");
+        bool isShare = text.StartsWith('%') || text.EndsWith('%');
+        if (!int.TryParse(text.Trim('%', ' ', '\u00A0', '\u202F'), NumberStyles.None, CultureInfo.InvariantCulture, out int number))
             return false;
         if (isShare)
             share = number / 100.0;
@@ -61,6 +62,9 @@ internal sealed record Choices
             pixels = number;
         return isShare ? number is >= 1 and <= 100 : number is >= 16 and <= 30_000;
     }
+
+    /// <summary>What stands between thousands: 30,000 or 30.000 or 30 000.</summary>
+    [GeneratedRegex(@"(?<=\d)[.,'’ \u00A0\u202F](?=\d{3}(\D|$))")] private static partial Regex Thousands();
 
     /// <summary>For the engine.</summary>
     /// <param name="isAgain">All of the files have that format already, and only become smaller.</param>

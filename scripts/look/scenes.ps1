@@ -17,7 +17,7 @@ foreach ($dark in $false, $true) {
     Scene "start-$look" {
         Remove-Item "$env:APPDATA\OddConverter\settings.json" -ErrorAction SilentlyContinue # as for somebody new
         Open-App; Start-Sleep 2
-        Click 'Start' 2000
+        Click 'Get started' 2000
     }
     Scene "settings-$look" {
         Open-App; Start-Sleep 1

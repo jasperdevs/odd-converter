@@ -91,7 +91,7 @@ internal static partial class Media
             arguments.AddRange(["-map", "0:v:0", "-c", "copy", .. first.Video!.Codec == "hevc" && target != Formats.Mkv ? ["-tag:v", "hvc1"] : Array.Empty<string>()]);
         if (first.Sound is not null && !(options.RemoveSound && target.Kind == Kind.Video))
             arguments.AddRange(["-map", "0:a:0", "-c:a", "copy"]);
-        AddEnd(arguments, target, options, path);
+        AddEnd(arguments, first, target, options, path);
         Ffmpeg.Run(arguments, at => progress(Math.Min(0.98, at.TotalSeconds / seconds)), stop, folder);
         // Some that look alike are not. Then what comes out is too short or too long, and it is made anew.
         return Math.Abs(MediaInfo.Read(path, stop).Length.TotalSeconds - seconds) < 0.5 + parts.Count * 0.15;
@@ -100,11 +100,9 @@ internal static partial class Media
     private static bool Alike(VideoStream one, VideoStream other) =>
         (one.Codec, one.Pixels, one.Colors, one.Width, one.Height, one.Rotation, one.PixelShape) == (other.Codec, other.Pixels, other.Colors, other.Width, other.Height, other.Rotation, other.PixelShape) && Math.Abs(one.Fps - other.Fps) < 0.02;
 
-    private static void AddEnd(List<string> arguments, Format target, Options options, string path)
+    private static void AddEnd(List<string> arguments, MediaInfo first, Format target, Options options, string path)
     {
-        AddDetails(arguments, options);
-        if (target.Id is "mp4" or "mov" or "m4a")
-            arguments.AddRange(["-movflags", "+faststart"]);
+        AddDetails(arguments, first, target, options);
         arguments.AddRange(["-max_muxing_queue_size", "4096", "-f", target.Id switch { "mkv" => "matroska", "m4a" => "ipod", _ => target.Id }, "file:" + path]);
     }
 
@@ -140,7 +138,7 @@ internal static partial class Media
                 "opus" => ["-c:a", "libopus", "-b:a", now + "k"],
                 _ => ["-c:a", "libvorbis", "-q:a", Ffmpeg.Number(VorbisQuality(now))],
             });
-            AddEnd(arguments, target, options, path);
+            AddEnd(arguments, parts[0].Info, target, options, path);
             Ffmpeg.Run(arguments, at => progress(Math.Min(0.98, at.TotalSeconds / seconds)), stop, folder);
             long size = new FileInfo(path).Length;
             if (options.MaxBytes is not { } limit || size <= limit)
@@ -214,7 +212,7 @@ internal static partial class Media
             if (pass == 1)
                 arguments.AddRange(["-f", "null", "-"]);
             else
-                AddEnd(arguments, target, options, path);
+                AddEnd(arguments, parts[0].Info, target, options, path);
             Ffmpeg.Run(arguments, at => progress(from + (to - from) * Math.Clamp(at.TotalSeconds / seconds, 0, 1)), stop, folder);
         }
     }

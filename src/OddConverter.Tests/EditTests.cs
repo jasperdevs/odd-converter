@@ -176,7 +176,14 @@ public sealed class EditTests(Samples samples)
         }
 
         // The same format, kept as it is: there is nothing to do, and nothing gets worse.
-        Assert.Equal(State.Skipped, samples.Convert("promise.mp4", Formats.Mp4, new Options { Goal = VideoGoal.KeepAsIs }).State);
+        // In another folder, that is a copy.
+        var same = samples.Convert("promise.mp4", Formats.Mp4, new Options { Goal = VideoGoal.KeepAsIs });
+        Assert.Equal("It is MP4 already.", same.Message!.ToString());
+        Assert.Equal(File.ReadAllBytes(samples["promise.mp4"]), File.ReadAllBytes(same.Files[0]));
+        // Without its edges it can't be, and that is said before and after.
+        var cropped = new Options { Goal = VideoGoal.KeepAsIs, Edit = new Edit { Crop = Crop.Parse("1:1") } };
+        Assert.Contains("encoded again", (await Ask(Formats.Mp4, cropped)).Note!.ToString(), StringComparison.Ordinal);
+        Assert.Contains("encoded again", samples.Convert("promise.mp4", Formats.Mp4, cropped).Message!.ToString(), StringComparison.Ordinal);
         var cut = new Options { Goal = VideoGoal.KeepAsIs, Edit = new Edit { Start = TimeSpan.FromSeconds(4), End = TimeSpan.FromSeconds(5) } };
         var copy = await Ask(Formats.Mp4, cut);
         Assert.Contains("It begins at 0:03", copy.Note!.ToString(), StringComparison.Ordinal);
@@ -370,6 +377,84 @@ public sealed class EditTests(Samples samples)
         var ended = await Task.WhenAny(player.Work, Task.Delay(TimeSpan.FromSeconds(30), Stop));
         Assert.Same(player.Work, ended);
         _ = player.Work.Exception;
+    }
+
+    [Fact]
+    public async Task Everyone_gets_the_name_that_was_promised()
+    {
+        string folder = samples.Empty();
+        List<Source> mixed = [];
+        for (int i = 1; i <= 4; i++)
+        {
+            string path = Path.Combine(folder, $"IMG {i}" + (i % 2 == 0 ? ".png" : ".jpg"));
+            // The first are the largest, so that they are done last.
+            using (var picture = new MagickImage(MagickColors.SteelBlue, (uint)(2600 - i * 600), 1200))
+                picture.Write(path);
+            mixed.Add(Source.Open(path));
+        }
+
+        async Task<List<Job>> Named(string pattern, Format target)
+        {
+            var jobs = mixed.Select((source, i) => new Job(source, target, new Options { LeaveSame = true, NamePattern = pattern, Number = i + 1, Count = 4 })).ToList();
+            await Conversion.RunAsync(jobs, stop: Stop);
+            Assert.All(jobs, job => Assert.True(job.State == State.Done, $"{job.Message}"));
+            return jobs;
+        }
+
+        // Two of them are JPG already. They are copied, and lose nothing.
+        var walks = await Named("Walk {number}", Formats.Jpg);
+        Assert.Equal(["Walk 1.jpg", "Walk 2.jpg", "Walk 3.jpg", "Walk 4.jpg"], walks.Select(job => Path.GetFileName(job.Files[0])));
+        Assert.Equal(File.ReadAllBytes(mixed[0].Path), File.ReadAllBytes(walks[0].Files[0]));
+        Assert.Equal("It is JPG already.", walks[0].Message!.ToString());
+
+        // One name for all of them: the numbers follow the list, and what is there keeps its name.
+        File.WriteAllText(Path.Combine(folder, "Trip (2).webp"), "mine");
+        Assert.Equal(["Trip.webp", "Trip (3).webp", "Trip (4).webp", "Trip (5).webp"], (await Named("Trip", Formats.WebP)).Select(job => Path.GetFileName(job.Files[0])));
+        Assert.Equal("mine", File.ReadAllText(Path.Combine(folder, "Trip (2).webp")));
+
+        // Beside the original and with its name, there is nothing to do.
+        var alone = new Job(mixed[0], Formats.Jpg, new Options { LeaveSame = true });
+        await Conversion.RunAsync([alone], stop: Stop);
+        Assert.Equal(State.Skipped, alone.State);
+        Assert.Contains("{name", Names.Check("{name")!.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Videos_keep_when_and_where_they_were_recorded()
+    {
+        const string Place = "+52.5200+013.4050+034.000/";
+        string phone = samples["phone.mov"];
+        Ffmpeg.Run(["-f", "lavfi", "-i", "testsrc2=size=320x240:rate=30:duration=2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-metadata", "creation_time=2024-05-06T07:08:09Z", "-metadata", "com.apple.quicktime.location.ISO6709=" + Place,
+            "-metadata", "com.apple.quicktime.model=iPhone 15", "-metadata", "com.apple.quicktime.creationdate=2024-05-06T19:08:09+1200", "-movflags", "use_metadata_tags", phone], null, default);
+        Assert.Equal(new DateTime(2024, 5, 6, 19, 8, 9), MediaInfo.Read(phone, default).TakenOn);
+        foreach (var options in new[] { new Options(), new Options { Goal = VideoGoal.KeepAsIs }, new Options { MaxPixels = 120 }, new Options { Edit = new Edit { End = TimeSpan.FromSeconds(1) } } })
+            foreach (var target in new[] { Formats.Mp4, Formats.Mkv })
+            {
+                var made = MediaInfo.Read(Make("phone.mov", target, options).Files[0], default);
+                Assert.StartsWith("2024-05-06T07:08:09", made.Taken, StringComparison.Ordinal);
+                Assert.Equal("iPhone 15", made.Details["com.apple.quicktime.model"]);
+                Assert.Equal(Place, made.Details["com.apple.quicktime.location.ISO6709"]);
+                if (target == Formats.Mp4)
+                    Assert.StartsWith("+52.5200+013.4050", made.Details["location"], StringComparison.Ordinal);
+            }
+
+        foreach (var target in new[] { Formats.Mp4, Formats.Mov, Formats.Mkv })
+        {
+            Assert.DoesNotContain("52.5200", Ffmpeg.Describe(Make("phone.mov", target, new Options { RemoveLocation = true }).Files[0], default), StringComparison.Ordinal);
+            string nothing = Ffmpeg.Describe(Make("phone.mov", target, new Options { RemoveDetails = true }).Files[0], default);
+            foreach (string part in new[] { "52.5200", "2024-05", "iPhone" })
+                Assert.DoesNotContain(part, nothing, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("1920", 1920, null), InlineData("1,920", 1920, null), InlineData("30.000", 30000, null), InlineData("1 200", 1200, null), InlineData("50%", null, 0.5), InlineData("%50", null, 0.5), InlineData("50 %", null, 0.5)]
+    [InlineData("1,92", null, null), InlineData("0", null, null), InlineData("40,000", null, null), InlineData("120%", null, null), InlineData("big", null, null)]
+    public void A_size_is_read_as_people_write_it(string text, int? pixels, double? share)
+    {
+        Assert.Equal(pixels is not null || share is not null, Services.Choices.TryReadSide(text, out int? readPixels, out double? readShare));
+        if (pixels is not null || share is not null)
+            Assert.Equal((pixels, share), (readPixels, readShare));
     }
 
     [Theory]

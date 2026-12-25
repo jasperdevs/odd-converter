@@ -13,7 +13,7 @@ public sealed class Job(Source source, Format target, Options options)
 {
     public Source Source { get; } = source;
     public Format Target { get; } = target;
-    public Options Options { get; } = options;
+    public Options Options { get; internal set; } = options;
 
     public State State { get; internal set; }
 
@@ -109,6 +109,7 @@ public static class Conversion
 
         // Before anything is made, because two files of the same name would keep each other from becoming something.
         var isThere = jobs.Where(job => job.Options.SkipExisting && !job.IsPart && HasResult(job)).ToHashSet();
+        await Task.Run(() => Order(jobs.Where(job => !job.IsPart && !isThere.Contains(job))), CancellationToken.None).ConfigureAwait(false);
         long memory = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes - GC.GetGCMemoryInfo().MemoryLoadBytes;
         // Most of the work on a picture is done by one core.
         int light = Math.Clamp(Environment.ProcessorCount, 1, 16);
@@ -247,8 +248,6 @@ public static class Conversion
     {
         if (!File.Exists(source.Path))
             throw new ConversionException(Problems.Missing);
-        if ((options.LeaveSame || options.KeepPicture) && source.Format == target && target.Kind != Kind.Video && options.OnlyChangesFormat)
-            throw new NothingToDoException(NothingToDoException.Already(target));
         if (JpegDetails.IsEnough(source, target, options))
         {
             var jpg = Images.ReadFile(source.Path);
@@ -257,6 +256,45 @@ public static class Conversion
                 return ([Images.Save(clean, source, target, options, stop)], null);
         }
 
+        try
+        {
+            return Make(source, target, options, progress, stop);
+        }
+        catch (NothingToDoException ex) when (ex.Reason != NothingToDoException.IsThere && IsWantedElsewhere(source, target, options))
+        {
+            // Who gives a name or a folder to all of them wants to find all of them there.
+            using var file = new SafeFile(FolderOf(source, options), target.Extension);
+            File.Copy(source.Path, file.Path, overwrite: true);
+            return ([file.Keep(source, options, target.Extension, stop)], ex.Reason);
+        }
+    }
+
+    private static bool IsWantedElsewhere(Source source, Format target, Options options) =>
+        !Path.GetFullPath(Path.Combine(FolderOf(source, options), options.NameFor(source) + (options.FileName is { } own ? Path.GetExtension(own) : target.Extension)))
+            .Equals(Path.ChangeExtension(Path.GetFullPath(source.Path), target.Extension), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Files that would all get the same name are numbered in their order, and not in the one in which they are done.</summary>
+    private static void Order(IEnumerable<Job> jobs)
+    {
+        var named = jobs.Where(job => job.Options.FileName is null).AsParallel().AsOrdered().Select(job => (Job: job, Folder: FolderOf(job.Source, job.Options), Name: job.Options.NameFor(job.Source))).ToList();
+        foreach (var same in named.GroupBy(one => Path.Combine(one.Folder, one.Name) + one.Job.Target.Extension, StringComparer.OrdinalIgnoreCase).Where(same => same.Count() > 1))
+        {
+            int number = 0;
+            foreach (var (job, folder, name) in same)
+            {
+                string own;
+                do
+                    own = ++number == 1 ? name : $"{name} ({number})";
+                while (Directory.Exists(Path.Combine(folder, own)) || File.Exists(Path.Combine(folder, own + job.Target.Extension)) && job.Options.Replace is null);
+                job.Options = job.Options with { Among = own };
+            }
+        }
+    }
+
+    private static (string[] Files, Message? Note) Make(Source source, Format target, Options options, Action<double> progress, CancellationToken stop)
+    {
+        if ((options.LeaveSame || options.KeepPicture) && source.Format == target && target.Kind != Kind.Video && options.OnlyChangesFormat)
+            throw new NothingToDoException(NothingToDoException.Already(target));
         return source.Format.Kind switch
         {
             Kind.Picture when target == Formats.Pdf => PdfWriter.One(source, options, stop),

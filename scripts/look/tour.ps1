@@ -73,7 +73,8 @@ function Find-Window([string] $title = 'OddConverter', [int] $seconds = 20) {
 function Find-Part([string] $name, $in = $null, [int] $seconds = 5, [switch] $quiet) {
     for ($i = 0; $i -lt $seconds * 10; $i++) {
         foreach ($root in @($in ?? $A::RootElement.FindAll($Tree::Children, [System.Windows.Automation.PropertyCondition]::new($A::ProcessIdProperty, $script:app.Id)))) {
-            $found = $root.FindFirst($Tree::Descendants, [System.Windows.Automation.PropertyCondition]::new($A::NameProperty, $name))
+            # With every core busy, looking through a long list can take longer than Windows waits.
+            $found = try { $root.FindFirst($Tree::Descendants, [System.Windows.Automation.PropertyCondition]::new($A::NameProperty, $name)) } catch { Note "SLOW: $name" }
             if ($found) { return $found }
         }
         Start-Sleep -Milliseconds 100

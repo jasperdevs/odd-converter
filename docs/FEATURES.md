@@ -63,6 +63,6 @@ Whatever the window can do, the command `oddconverter` can do too, with the same
 | "Show what's new after an update", "Don't show again" | `oddconverter settings show-news on`, and `oddconverter news` shows it |
 | "Check for updates", "Restart to update" | `oddconverter update` |
 | "Report a problem", "Logs", "GitHub", "Discord", "Website", "Privacy", "Licenses", "Donate" | `oddconverter about` |
-| "Start" in the first window, "Find a setting", "Open menu", "Close", "More options" | None. They only move around in the window |
+| "Get started" in the first window, "Find a setting", "Open menu", "Close", "More options" | None. They only move around in the window |
 
 What only the command can do: `--dry-run`, `--yes`, `--json`, `--files-from`, pipes, `--graphics always`, `oddconverter formats`, and `oddconverter completions`. `oddconverter open holiday` opens the window with these files in it.

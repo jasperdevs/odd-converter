@@ -14,6 +14,9 @@ public static partial class Names
     {
         if (Part().Matches(pattern).Select(part => part.Value.ToLowerInvariant()).FirstOrDefault(part => !Parts.Contains(part)) is { } unknown)
             return new("There is no {0}. Use {1}.", unknown, string.Join(", ", Parts));
+        string rest = Part().Replace(pattern, "");
+        if (rest.IndexOfAny(['{', '}']) is >= 0 and var at)
+            return new("There is no {0}. Use {1}.", rest[at..], string.Join(", ", Parts));
         return pattern.IndexOfAny(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) >= 0 ? new Message("Names can't have {0} in them.", "/ \\ : * ? \" < > |") : null;
     }
 
@@ -50,6 +53,19 @@ public static partial class Names
         {
             if (Images.TakenOn(source) is { } taken && DateTime.TryParseExact(taken.Trim('\0', ' '), "yyyy:MM:dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
                 return date;
+        }
+
+        if (source.Format.Kind == Kind.Video && Ffmpeg.IsReady)
+        {
+            try
+            {
+                if (MediaInfo.Read(source.Path, default).TakenOn is { } recorded)
+                    return recorded;
+            }
+            catch (Exception ex) when (ex is FfmpegException or ConversionException or IOException)
+            {
+                // Then the file says it.
+            }
         }
 
         return File.GetLastWriteTime(source.Path);

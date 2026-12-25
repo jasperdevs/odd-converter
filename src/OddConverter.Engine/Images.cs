@@ -60,7 +60,7 @@ internal static class Images
             var bytes = Encode(pages[0], target, options, stop);
             progress(0.9);
             if (source.Format == target && bytes.Length >= source.Size && options is { KeepsSize: true, RemoveLocation: false, RemoveDetails: false } && options.Edit == Edit.None)
-                throw new NothingToDoException(NothingToDoException.AsSmallAsItGets);
+                throw NothingToDoException.NotSmaller(source, options);
             return ([Save(bytes, source, target, options, stop)], note);
         }
 
@@ -540,7 +540,7 @@ internal static class Images
             if (options.MaxBytes is not { } limit || file.Length <= limit)
             {
                 if (source.Format == target && file.Length >= source.Size && options.KeepsSize && options.Edit == Edit.None)
-                    throw new NothingToDoException(NothingToDoException.AsSmallAsItGets);
+                    throw NothingToDoException.NotSmaller(source, options);
                 return Save(file, source, target, options, stop);
             }
 

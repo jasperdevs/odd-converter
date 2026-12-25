@@ -34,6 +34,17 @@ internal sealed record TextStream(int Index, string Codec)
 /// <summary>What is inside a video or sound file, read from what FFmpeg says about it.</summary>
 internal sealed partial record MediaInfo(TimeSpan Length, IReadOnlyList<VideoStream> Videos, IReadOnlyList<SoundStream> Sounds, IReadOnlyList<TextStream> Texts, int? Cover, string CoverCodec, int Kbps)
 {
+    /// <summary>What is written about the whole file, such as its title.</summary>
+    public IReadOnlyDictionary<string, string> Details { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>When it was recorded, in the words of the file. A camera without a clock writes 1904 or 1970.</summary>
+    public string? Taken => Details.GetValueOrDefault("creation_time")?.Split(';')[0] is { } text && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date) && date.Year > 1980 ? text : null;
+
+    /// <summary>The same as a date, where it was recorded if the file says so.</summary>
+    public DateTime? TakenOn =>
+        DateTimeOffset.TryParse(Details.GetValueOrDefault("com.apple.quicktime.creationdate"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var there) ? there.DateTime
+        : Taken is { } text ? DateTimeOffset.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal).LocalDateTime : null;
+
     public VideoStream? Video => Videos.OrderByDescending(video => video.IsDefault).FirstOrDefault();
     public SoundStream? Sound => Sounds.OrderByDescending(sound => sound.IsDefault).FirstOrDefault();
 
@@ -48,7 +59,8 @@ internal sealed partial record MediaInfo(TimeSpan Length, IReadOnlyList<VideoStr
         if (!text.Contains("Input #0", StringComparison.Ordinal))
             return null;
         text = text.ReplaceLineEndings("\n");
-        var length = Duration().Match(text) is { Success: true } time
+        var time = Duration().Match(text);
+        var length = time.Success
             ? new TimeSpan(0, int.Parse(time.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(time.Groups[2].Value, CultureInfo.InvariantCulture), 0) + TimeSpan.FromSeconds(double.Parse(time.Groups[3].Value, CultureInfo.InvariantCulture))
             : TimeSpan.Zero;
         var whole = Bitrate().Match(text);
@@ -98,11 +110,15 @@ internal sealed partial record MediaInfo(TimeSpan Length, IReadOnlyList<VideoStr
             }
         }
 
-        return new MediaInfo(length, videos, sounds, texts, cover, coverCodec, whole.Success ? int.Parse(whole.Groups[1].Value, CultureInfo.InvariantCulture) : 0);
+        var about = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (Match detail in Detail().Matches(text[..(time.Success ? time.Index : 0)]))
+            about.TryAdd(detail.Groups[1].Value, detail.Groups[2].Value.Trim());
+        return new MediaInfo(length, videos, sounds, texts, cover, coverCodec, whole.Success ? int.Parse(whole.Groups[1].Value, CultureInfo.InvariantCulture) : 0) { Details = about };
     }
 
     private static int Rate(string line) => Kilobits().Match(line) is { Success: true } rate ? int.Parse(rate.Groups[1].Value, CultureInfo.InvariantCulture) : 0;
 
+    [GeneratedRegex(@"^    (\S[^:\n]*?)\s*: (.+)$", RegexOptions.Multiline)] private static partial Regex Detail();
     [GeneratedRegex(@"Duration: (\d+):(\d+):([\d.]+)")] private static partial Regex Duration();
     [GeneratedRegex(@"Duration:.*bitrate: (\d+) kb/s")] private static partial Regex Bitrate();
     [GeneratedRegex(@"^\s*Stream (?=#0:\d)", RegexOptions.Multiline)] private static partial Regex StreamStart();

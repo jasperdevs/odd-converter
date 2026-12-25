@@ -8,7 +8,7 @@ The first version of OddConverter.
 - **Tables and data.** Between Excel, CSV, JSON, YAML, and TOML.
 - **Cut, crop, and turn.** Click the pencil beside a file, and play it to find the right moment. Several videos, sounds, or PDFs can become one file, in the order you like.
 - **See it first.** Small pictures in the list show which file is which. Compare a picture before and after, pixel by pixel if you like, and see how large new files will be.
-- **Nothing gets worse for nothing.** The location comes out of a JPG without touching the picture, and a video that only needs another wrapper is copied.
+- **Nothing gets worse for nothing.** The location comes out of a JPG without touching the picture. A video that only needs another wrapper is copied. Videos keep when and where they were recorded.
 - **Make it fit.** Choose "Small enough for Discord", or type a size.
 - **Your own way.** Save what you chose as a preset, and name new files by a pattern. Single files can get another format.
 - **Pause.** Go on whenever you like, and see how long it still takes.

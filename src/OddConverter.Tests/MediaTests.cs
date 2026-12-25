@@ -104,7 +104,7 @@ public sealed class MediaTests(Samples samples)
         var job = samples.Convert("large.mkv", Formats.Mp4, new Options { MaxBytes = 5000 });
         Assert.Equal(State.Failed, job.State);
         Assert.Contains("too long", job.Message!.ToString(), StringComparison.Ordinal);
-        Assert.Equal(State.Skipped, samples.Convert("film.mp4", Formats.Mp4, new Options { MaxBytes = 100_000_000 }).State);
+        Assert.Equal(NothingToDoException.FitsAlready, samples.Convert("film.mp4", Formats.Mp4, new Options { MaxBytes = 100_000_000 }).Message);
     }
 
     [Fact]

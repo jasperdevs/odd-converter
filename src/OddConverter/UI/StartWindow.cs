@@ -39,7 +39,7 @@ internal sealed class StartWindow : Window
         FileMenuSwitch = Parts.Switch(true, _ => _problem.Text = "");
         var asked = Parts.Setting(null, "Show in the right-click menu", FileMenu.Note, FileMenuSwitch);
 
-        var start = WindowParts.Answer("Start", Begin, does: true);
+        var start = WindowParts.Answer("Get started", Begin, does: true);
         start.IsDefault = true;
         DockPanel.SetDock(start, Dock.Right);
         var bottom = new DockPanel { Margin = new Thickness(Side, 20, Side, 24), Children = { start, _problem } };

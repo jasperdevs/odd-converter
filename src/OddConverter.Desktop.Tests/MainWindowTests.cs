@@ -283,6 +283,23 @@ public class MainWindowTests
     });
 
     [Fact]
+    public void The_names_are_said_before_the_work() => With("Files", window =>
+    {
+        var group = window.Groups.First(group => group.Kind == Kind.Picture);
+        group.OpenMore();
+        var names = All(group.View).OfType<TextBox>().First(box => AutomationProperties.GetName(box) == "Names");
+        names.Text = "Trip";
+        Assert.Contains(Texts(window), text => text.EndsWith("Trip, Trip (2), …", StringComparison.Ordinal));
+        Assert.Contains(Texts(window), text => text.Contains("{number} counts", StringComparison.Ordinal));
+        names.Text = "{date} {name}";
+        AppThread.WaitFor(() => Texts(window).Any(text => text.EndsWith($"{File.GetLastWriteTime(group.Items[0].Source.Path):yyyy-MM-dd} Holiday 01", StringComparison.Ordinal)));
+        names.Text = "{name";
+        Assert.False(group.IsReady);
+        names.Text = "";
+        Assert.True(group.IsReady);
+    });
+
+    [Fact]
     public void Every_picture_in_the_list_is_seen_small() => With("Files", window =>
     {
         var group = window.Groups.First(group => group.Kind == Kind.Picture);
@@ -472,6 +489,12 @@ public class MainWindowTests
             Assert.Equal(at, window.PositionForTest);
             window.PlayForTest(); // goes on from there
             AppThread.WaitFor(() => window.PositionForTest > at);
+            window.PlayForTest();
+            // The size was being found out when it began to play. That goes on afterwards.
+            window.PlayForTest();
+            window.PlayForTest();
+            AppThread.WaitFor(() => window.IsReadyForTest);
+            Assert.Contains("→", window.SizeForTest, StringComparison.Ordinal);
         }
         finally
         {
