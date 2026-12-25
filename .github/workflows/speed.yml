@@ -1,0 +1,49 @@
+name: Speed
+
+# Measures OddConverter beside other converters, on a computer where nothing else runs. docs-internal/SPEED.md has the results.
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: How often each is measured
+        default: '3'
+      only:
+        description: Only these, with commas (start, one-heic, heic, webp, png, video, copy, sound, table)
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - name: Get the others, in their newest versions
+        run: |
+          choco install -y --no-progress imagemagick.app handbrake-cli ffmpeg libreoffice-fresh > choco.txt || { tail -50 choco.txt; exit 1; }
+          pip install -q pillow pillow-heif numpy psutil
+      - run: dotnet publish src/OddConverter.Cli -c Release -r win-x64 --no-self-contained -p:PublishReadyToRun=true -p:DebugType=none -o ours
+      - name: Measure
+        run: |
+          magick=$(ls "/c/Program Files"/ImageMagick*/magick.exe | head -1)
+          "$magick" -version | head -1; HandBrakeCLI --version 2> /dev/null | tail -1; ffmpeg -version | head -1
+          powershell -Command "(Get-CimInstance Win32_Processor).Name"
+          exe=$(ls ours/oddconvert*.exe | head -1)
+          "$exe" ours/../assets/oddconverter-square.png --to webp --out warm > /dev/null
+          ffmpeg -v error -f lavfi -i sine -t 1 warm/a.wav && "$exe" warm/a.wav --to mp3 --out warm # gets its FFmpeg
+          python scripts/speed/speed.py speed --ours "$(cygpath -w "$PWD/$exe")" --ffmpeg "$(cygpath -w "$(which ffmpeg)")" --magick "$(cygpath -w "$magick")" \
+            --handbrake "$(cygpath -w "$(which HandBrakeCLI)")" --office "C:\Program Files\LibreOffice\program\soffice.com" --runs "${{ inputs.runs }}" --only "${{ inputs.only }}" --json speed.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Speed-windows
+          path: speed.json
