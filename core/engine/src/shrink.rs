@@ -19,7 +19,12 @@ pub fn shrink(pdf: &[u8], dots: f32, quality: u8, call: &Call) -> Result<(usize,
     }
     call.check()?;
     let most = longest_side(&document) / 72.0 * dots;
-    let masks: HashSet<ObjectId> = document.objects.values().filter_map(|object| object.as_stream().ok()).filter_map(|stream| stream.dict.get(b"SMask").and_then(Object::as_reference).ok()).collect();
+    let masks: HashSet<ObjectId> = document
+        .objects
+        .values()
+        .filter_map(|object| object.as_stream().ok())
+        .filter_map(|stream| stream.dict.get(b"SMask").and_then(Object::as_reference).ok())
+        .collect();
     let pictures: Vec<ObjectId> = document
         .objects
         .iter()
@@ -34,7 +39,11 @@ pub fn shrink(pdf: &[u8], dots: f32, quality: u8, call: &Call) -> Result<(usize,
         let mut made = Vec::new();
         while let Some(id) = pictures.get(next.fetch_add(1, Relaxed)) {
             call.check()?;
-            let smaller = document.get_object(*id).and_then(Object::as_stream).ok().and_then(|stream| smaller(&document, stream, most as u32, quality));
+            let smaller = document
+                .get_object(*id)
+                .and_then(Object::as_stream)
+                .ok()
+                .and_then(|stream| smaller(&document, stream, most as u32, quality));
             made.extend(smaller.map(|picture| (*id, picture)));
             call.done(1);
         }
@@ -72,14 +81,19 @@ fn longest_side(document: &Document) -> f32 {
         for _ in 0..32 {
             let Some(here) = at else { break };
             if let Ok(media) = here.get_deref(b"MediaBox", document).and_then(Object::as_array) {
-                let numbers: Vec<f32> = media.iter().filter_map(|one| document.dereference(one).ok()?.1.as_float().ok()).collect();
+                let numbers: Vec<f32> =
+                    media.iter().filter_map(|one| document.dereference(one).ok()?.1.as_float().ok()).collect();
                 if let [left, top, right, bottom] = numbers[..] {
                     let unit = here.get(b"UserUnit").and_then(Object::as_float).unwrap_or(1.0);
                     longest = longest.max((right - left).abs().max((bottom - top).abs()) * unit);
                 }
                 break;
             }
-            at = here.get(b"Parent").and_then(Object::as_reference).and_then(|parent| document.get_dictionary(parent)).ok();
+            at = here
+                .get(b"Parent")
+                .and_then(Object::as_reference)
+                .and_then(|parent| document.get_dictionary(parent))
+                .ok();
         }
     }
     if longest > 0.0 { longest } else { 842.0 }
@@ -97,7 +111,8 @@ fn is_picture(dict: &Dictionary) -> bool {
 fn smaller(document: &Document, stream: &Stream, most: u32, quality: u8) -> Option<Stream> {
     let (width, height, channels, pixels) = read(document, stream)?;
     let scale = (most as f32 / width.max(height) as f32).min(1.0);
-    let (wide, high) = (((width as f32 * scale).round() as u32).max(1), ((height as f32 * scale).round() as u32).max(1));
+    let (wide, high) =
+        (((width as f32 * scale).round() as u32).max(1), ((height as f32 * scale).round() as u32).max(1));
     let kind = if channels == 1 { PixelType::U8 } else { PixelType::U8x3 };
     let pixels = if (wide, high) == (width, height) {
         pixels
@@ -145,7 +160,10 @@ fn read(document: &Document, stream: &Stream) -> Option<(u32, u32, usize, Vec<u8
         };
     }
 
-    if !filters.iter().all(|filter| matches!(*filter, b"FlateDecode" | b"LZWDecode" | b"ASCII85Decode" | b"RunLengthDecode")) {
+    if !filters
+        .iter()
+        .all(|filter| matches!(*filter, b"FlateDecode" | b"LZWDecode" | b"ASCII85Decode" | b"RunLengthDecode"))
+    {
         return None;
     }
     let number = |name: &[u8]| stream.dict.get_deref(name, document).and_then(Object::as_i64).ok();
@@ -157,7 +175,11 @@ fn read(document: &Document, stream: &Stream) -> Option<(u32, u32, usize, Vec<u8
         return None;
     }
     // Each row can have a byte before it that says how it is stored.
-    let mut pixels = if filters.is_empty() { stream.content.clone() } else { stream.decompressed_content_with_limit(size + height as usize + 1024).ok()? };
+    let mut pixels = if filters.is_empty() {
+        stream.content.clone()
+    } else {
+        stream.decompressed_content_with_limit(size + height as usize + 1024).ok()?
+    };
     if pixels.len() < size {
         return None;
     }
@@ -172,7 +194,17 @@ fn channels(document: &Document, space: &Object) -> Option<usize> {
         Object::Array(parts) => match (parts.first()?.as_name().ok()?, parts.get(1)) {
             (b"CalGray", _) => Some(1),
             (b"CalRGB", _) => Some(3),
-            (b"ICCBased", Some(profile)) => match document.dereference(profile).ok()?.1.as_stream().ok()?.dict.get(b"N").and_then(Object::as_i64).ok()? {
+            (b"ICCBased", Some(profile)) => match document
+                .dereference(profile)
+                .ok()?
+                .1
+                .as_stream()
+                .ok()?
+                .dict
+                .get(b"N")
+                .and_then(Object::as_i64)
+                .ok()?
+            {
                 1 => Some(1),
                 3 => Some(3),
                 _ => None,
