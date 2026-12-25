@@ -14,10 +14,10 @@ ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src"
 # Single words that people see. Other single words in the code are names.
 WORDS = {"Animations", "Pictures", "Videos", "Sound", "Subtitles", "Tables", "Pages", "Automatic", "Bitrate", "Done", "Failed", "Stopped", "Close", "Settings", "Convert", "Progress",
-         "Cancel", "Stop", "On", "Off", "Converting", "Appearance", "Language", "Updates", "About", "General", "Speed", "Help", "Links", "Support", "Website", "Donate", "Privacy", "Licenses", "Logs", "Error", "Text"} - {"Error", "Text"}
+         "Cancel", "Stop", "On", "Off", "Converting", "Appearance", "Language", "Updates", "About", "General", "Speed", "Free", "Resume", "Help", "Links", "Support", "Website", "Donate", "Privacy", "Licenses", "Logs", "Error", "Text"} - {"Error", "Text"}
 NAMES = {"Discord"}
 # These have spaces, but only programs read them, or they are what FFmpeg says.
-NOT_SEEN = re.compile(r"^(Display P3|Adobe RGB|No space left|Disk full|Permission denied|Invalid data found|Error opening input|Segoe |OddConverter( Data)?$|OddConverter $|--|-//|[a-z]|Input #0|24 bit|Duration|\d|[,(\]{)/\\^<]|Nothing arrived for|This needs FFmpeg\.|\.)(?!\d+\} )|FFmpeg does not come|Convert with OddConverter\.workflow|\\n|<\?xml")
+NOT_SEEN = re.compile(r"^(Display P3|Adobe RGB|No space left|Disk full|Permission denied|Invalid data found|Error opening input|Segoe |OddConverter( Data)?$|OddConverter $|--|-//|[a-z]|Input #0|24 bit|Duration|\d|[,(\]{)/\\^<]|Nothing arrived for|This needs FFmpeg\.|\.)(?!(?:\d+|name)\} )|FFmpeg does not come|Convert with OddConverter\.workflow|\\n|<\?xml")
 SKIP = ("AppCommands.cs", "MediaInfo.cs", "PdfWriter.cs.x")
 
 
@@ -32,9 +32,9 @@ def texts():
                 continue
             for match in re.finditer(r'(?<![$@\w])"((?:[^"\\]|\\.)*)"', line):
                 text = match[1].replace('\\"', '"')
-                seen = text in WORDS or (" " in text and re.search("[a-z]{2}", text) and (text.startswith("{") and re.match(r"\{\d\} ", text) or text[0].isupper()) and not NOT_SEEN.search(text))
+                seen = text in WORDS or (" " in text and re.search("[a-z]{2}", text) and (text.startswith("{") and re.match(r"\{(\d|name)\} ", text) or text[0].isupper()) and not NOT_SEEN.search(text))
                 shown = re.search(r"\b(T|Heading|Opens|Setting|Answer|IconButton|Labelled)\((?:'[^']+', )?$", line[:match.start()])
-                if shown and not seen and re.fullmatch("[A-Z][a-z]+", text):
+                if shown and not seen and re.fullmatch(r"[A-Z][a-z]+(\.\.\.)?", text):
                     seen = text not in NAMES
                 if seen:
                     found.setdefault(text, f"{file.relative_to(SRC).as_posix()}:{number}")
