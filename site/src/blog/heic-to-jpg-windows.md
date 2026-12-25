@@ -4,7 +4,7 @@ description: Open iPhone photos on a PC, turn hundreds of them into JPG at once,
 date: 2026-12-24
 order: 1
 group: Guides
-picture: pictures
+picture: folders
 ---
 For one photo, open it in the Windows Photos app, choose **Save as**, and pick JPG. For a whole folder, use a converter that works on your own computer, so that your private photos are not uploaded to a website.
 
@@ -18,7 +18,7 @@ Browsers are no help either. Of the large ones, only Safari shows HEIC pictures.
 
 With OddConverter you don't need the extensions, because it opens HEIC files by itself.
 
-![Five pictures become PNG in OddConverter](pictures)
+![A folder with 186 HEIC photos becomes JPG in OddConverter](folders)
 
 1. Drop the photos, or the folder they are in, on the window.
 2. JPG is already chosen. Leave it, or pick another format.

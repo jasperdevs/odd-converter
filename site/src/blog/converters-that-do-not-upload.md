@@ -4,7 +4,7 @@ description: Six converters compared, with what each one's own pages say about w
 date: 2026-12-24
 order: 4
 group: Comparisons
-picture: folders
+picture: pictures
 ---
 If a file is private, use a converter that is a program on your computer. A website usually has to send your file to a server first. Some websites convert inside your browser, but then you have to trust that they do so for every kind of file.
 
@@ -43,7 +43,7 @@ A website with an enormous list of formats, including Office files and e-books, 
 
 ## OddConverter
 
-![A folder of 186 photos is converted](folders)
+![Five pictures become PNG in OddConverter](pictures)
 
 Drop files or whole folders, and press Convert. It opens 56 formats: pictures, videos, sound, PDFs, tables, and data. It can make a video fit into a size that you type, and it copies video instead of encoding it when that is possible. Word documents and e-books are not on its list, because without the program that made them the results would be bad.
 

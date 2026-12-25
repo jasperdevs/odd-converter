@@ -41,6 +41,10 @@ internal sealed class Preferences
         {
             if (File.Exists(AppPaths.SettingsFile))
                 Current = JsonSerializer.Deserialize(File.ReadAllText(AppPaths.SettingsFile), PreferencesJson.Default.Preferences) ?? new();
+            // A file that someone edited can say null.
+            Current.Language ??= "auto";
+            Current.LastNewsSeen ??= "";
+            Current.LastTargets ??= [];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
