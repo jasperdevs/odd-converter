@@ -1,0 +1,32 @@
+using OddConverter.Engine;
+
+namespace OddConverter.Services;
+
+/// <summary>One way to convert, in plain words.</summary>
+/// <param name="Note">What it means, shown when the mouse is over it.</param>
+/// <param name="AsksSize">Whether a size has to be typed.</param>
+internal sealed record Preset(string Name, string Note, Func<Options, Options> Apply, bool AsksSize = false)
+{
+    private static readonly Preset
+        Good = new("Good quality", "Looks the same, and is a lot smaller than it could be.", options => options),
+        Small = new("Smaller file", "A bit less detail for a much smaller file.", options => options with { Quality = Quality.Small }),
+        Best = new("Best quality", "For editing later. The files are larger.", options => options with { Quality = Quality.Best }),
+        Fit = new("Fit into a size", "Never larger than the size you type.", options => options, AsksSize: true),
+        Everywhere = new("Plays everywhere", "Every phone, TV, browser and program can play it.", options => options),
+        Discord = new("Small enough for Discord", "Under 10 MB, the limit without Nitro.", options => options with { MaxBytes = 10_000_000 }),
+        AsIs = new("Keep as it is", "Only the file around it changes. Takes seconds and loses nothing, but not everything can play it.", options => options with { Goal = VideoGoal.KeepAsIs }),
+        Same = new("Same quality", "Nothing gets lost.", options => options);
+
+    /// <summary>What makes a difference for this target, the best for most people first.</summary>
+    public static IReadOnlyList<Preset> For(Kind from, Format target) => target.Id switch
+    {
+        "mp4" or "mov" => from == Kind.Video ? [Everywhere, Small, Discord, Fit, Best, AsIs] : [Good, Discord, Fit],
+        "mkv" => from == Kind.Video ? [AsIs with { Name = "Good quality", Note = "What fits is copied, so nothing is lost." }, Small, Discord, Fit, Best] : [Good, Discord, Fit],
+        "webm" => from == Kind.Video ? [Good, Small, Discord, Fit, Best] : [Good, Discord, Fit],
+        "gif" => from == Kind.Video ? [Good, Small, Discord, Fit, Best] : [Good, Discord, Fit],
+        "jpg" or "webp" or "avif" or "jxl" or "pdf" => [Good, Small, Best, Fit],
+        "png" => from == Kind.Document ? [Good, Small, Best, Fit] : [Same, Fit],
+        "mp3" or "m4a" or "ogg" or "opus" => [Good, Small, Best, Discord, Fit],
+        _ => [],
+    };
+}

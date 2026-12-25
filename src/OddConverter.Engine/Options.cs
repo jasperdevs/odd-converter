@@ -52,6 +52,11 @@ public sealed record Options
     /// <summary>All pictures become the pages of one PDF, instead of a PDF each.</summary>
     public bool OnePdf { get; init; } = true;
 
+    /// <summary>Files that have the wanted format already stay as they are, unless something else about them changes too.</summary>
+    public bool LeaveSame { get; init; }
+
+    internal bool OnlyChangesFormat => Quality != Quality.Small && ExactQuality is null && MaxBytes is null && MaxPixels is null && !RemoveLocation && !RemoveDetails && Codec == VideoCodec.Auto && Fps is null && !RemoveSound && SoundBitrate is null;
+
     /// <summary>Where results go. Without one, beside the originals.</summary>
     public string? Folder { get; init; }
 

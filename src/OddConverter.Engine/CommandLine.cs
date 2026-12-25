@@ -130,7 +130,7 @@ public static class CommandLine
             var targets = Formats.TargetsOf(source);
             var target = to is null ? targets[0] : Formats.Find(to)!;
             if (targets.Contains(target))
-                jobs.Add(new Job(source, target, options));
+                jobs.Add(new Job(source, target, source.Root is null ? options : options with { LeaveSame = true })); // in a folder, what is one already stays
             else if (source.Root is null || targets.Count == 0)
                 Fail(source.Path, source.Format == target ? $"It is {target.Name} already." : $"{source.Format.Name} can't become {target.Name}.");
         }

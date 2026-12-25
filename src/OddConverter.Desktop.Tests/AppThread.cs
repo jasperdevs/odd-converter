@@ -65,6 +65,20 @@ internal static class AppThread
         }
     }
 
+    /// <summary>Lets the windows work until something is done.</summary>
+    public static void WaitFor(Func<bool> done)
+    {
+        for (var until = DateTime.UtcNow.AddSeconds(60); !done();)
+        {
+            if (DateTime.UtcNow > until)
+                throw new TimeoutException("The window did not get ready.");
+            Settle();
+            Thread.Sleep(10);
+        }
+
+        Settle();
+    }
+
     /// <summary>The app with its resources, in the look of one of the systems.</summary>
     public static void UseLook(bool mac, bool dark)
     {

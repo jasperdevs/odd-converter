@@ -31,6 +31,9 @@ public sealed class Job(Source source, Format target, Options options)
     /// <summary>The whole problem, for the log.</summary>
     public Exception? Problem { get; internal set; }
 
+    /// <summary>For pictures of the window: as if it was this far.</summary>
+    internal void Pretend(double progress) => (Progress, State) = (progress, progress >= 1 ? State.Done : progress > 0 ? State.Working : State.Waiting);
+
     internal bool IsPageOfOnePdf => Source.Format.Kind == Kind.Picture && Target == Formats.Pdf && Options.OnePdf;
 
     /// <summary>Whether FFmpeg does this one.</summary>
@@ -185,6 +188,8 @@ public static class Conversion
     {
         if (!File.Exists(source.Path))
             throw new ConversionException(Problems.Missing);
+        if (options.LeaveSame && source.Format == target && target.Kind != Kind.Video && options.OnlyChangesFormat)
+            throw new NothingToDoException(NothingToDoException.Already(target));
         return source.Format.Kind switch
         {
             Kind.Picture when target == Formats.Pdf => PdfWriter.One(source, options, stop),
@@ -200,7 +205,7 @@ public static class Conversion
 
     /// <summary>Whether someone only wants it to be small enough, and it is.</summary>
     internal static bool FitsAlready(Source source, Format target, Options options) =>
-        source.Format == target && options.MaxBytes is { } most && source.Size <= most && options == new Options { MaxBytes = most, KeepDates = options.KeepDates, Folder = options.Folder, OnePdf = options.OnePdf, GraphicsCard = options.GraphicsCard, Goal = options.Goal };
+        source.Format == target && options.MaxBytes is { } most && source.Size <= most && options == new Options { MaxBytes = most, KeepDates = options.KeepDates, Folder = options.Folder, OnePdf = options.OnePdf, GraphicsCard = options.GraphicsCard, Goal = options.Goal, LeaveSame = options.LeaveSame };
 
     /// <summary>Where the result goes: beside the original, or in the chosen folder, with the folders it was in.</summary>
     internal static string FolderOf(Source source, Options options)

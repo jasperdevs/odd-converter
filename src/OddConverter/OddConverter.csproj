@@ -57,13 +57,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="OddConverter.Tests" />
+    <InternalsVisibleTo Include="OddConverter.Windows.Tests" />
     <ProjectReference Include="..\OddConverter.Engine\OddConverter.Engine.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="WPF-UI" Version="4.3.0" />
-    <PackageReference Include="System.Text.Json" Version="9.0.10" NoWarn="NU1605" />
     <PackageReference Include="Velopack" Version="0.0.1298" />
   </ItemGroup>
 

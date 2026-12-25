@@ -21,6 +21,8 @@ public sealed class NothingToDoException(Message reason) : Exception(reason.ToSt
 {
     public static readonly Message AsSmallAsItGets = "It is as small as it gets already.", FitsAlready = "It is small enough already.";
 
+    internal static Message Already(Format format) => new("It is {0} already.", format.Name);
+
     public Message Reason { get; } = reason;
 }
 

@@ -49,6 +49,9 @@ internal static class Media
         // The same kind of file again is only worth it when something about it changes.
         bool onlySmaller = again && (ordinary || target == Formats.WebM || target == Formats.Mkv) && !(options.RemoveLocation || options.RemoveDetails || options.RemoveSound);
 
+        if (options.LeaveSame && onlySmaller && options.OnlyChangesFormat)
+            throw new NothingToDoException(NothingToDoException.Already(target));
+
         bool fits = target == Formats.Mkv || Holds[target].Video.Contains(video.Codec);
         bool wanted = options.Codec switch
         {
