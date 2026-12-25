@@ -141,7 +141,7 @@ public class WindowLookTests
         if (Environment.GetEnvironmentVariable("ODDCONVERTER_TEST_PICTURES") is { Length: > 0 } folder)
             Save(window, Path.Combine(folder, $"windows-{look}-{name}.png"), 1.5);
         Assert.True(window.IsVisible);
-        if (name == "Sound")
+        if (name == "Sound" && Engine.Ffmpeg.IsReady)
             Assert.InRange(Strip(window)!.ActualHeight, 100, 160); // also when the words below need two lines
         window.Close();
         Pump(20);
