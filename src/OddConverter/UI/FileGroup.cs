@@ -274,7 +274,7 @@ internal sealed class FileGroup
             (string, VideoCodec, string?)[] codecs = Target == Formats.WebM
                 ? [(Parts.T("Automatic"), VideoCodec.Auto, null), ("VP9", VideoCodec.Vp9, null), ("AV1", VideoCodec.Av1, Parts.T("Smaller files, but takes much longer."))]
                 : [(Parts.T("Automatic"), VideoCodec.Auto, null), ("H.264", VideoCodec.H264, Parts.T("Plays everywhere.")), ("H.265", VideoCodec.H265, Parts.T("Smaller files, but some apps and older devices can't play it.")), ("AV1", VideoCodec.Av1, Parts.T("Smaller files, but takes much longer."))];
-            Labelled("Video codec", Parts.Choice("Video codec", codecs, _codec, value => Set(() => _codec = value), 120));
+            Labelled("Video codec", Parts.Choice("Video codec", codecs.Where(codec => Media.CanHold(Target, codec.Item2)), Media.CanHold(Target, _codec) ? _codec : VideoCodec.Auto, value => Set(() => _codec = value), 120));
         }
 
         if ((Target == Formats.Mp3 || Target == Formats.M4a || Target == Formats.Ogg || Target == Formats.Opus) && !hasLimit)
@@ -372,7 +372,7 @@ internal sealed class FileGroup
             LeaveSame = !IsAgain,
         };
         if (Target.Kind == Kind.Video)
-            options = options with { Codec = _codec == VideoCodec.Vp9 && Target != Formats.WebM || _codec is VideoCodec.H264 or VideoCodec.H265 && Target == Formats.WebM ? VideoCodec.Auto : _codec, RemoveSound = _noSound };
+            options = options with { Codec = Media.CanHold(Target, _codec) && (_codec != VideoCodec.Vp9 || Target == Formats.WebM) ? _codec : VideoCodec.Auto, RemoveSound = _noSound };
         if (Target.Kind == Kind.Sound)
             options = options with { SoundBitrate = _bitrate };
         if (Target.Kind == Kind.Picture)

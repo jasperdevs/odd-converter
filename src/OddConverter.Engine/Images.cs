@@ -19,9 +19,26 @@ internal static class Images
         ResourceLimits.Thread = (ulong)Math.Clamp(Environment.ProcessorCount / 4, 1, 4);
     }
 
-    /// <summary>A picture is about this many bytes in memory, for deciding how many to open at once.</summary>
-    public const long TypicalMemory = 600L << 20;
-
+    /// <summary>About how many bytes it takes to convert a picture, for deciding how many to open at once.</summary>
+    public static long MemoryFor(Source source, Format target)
+    {
+        const long unknown = 600L << 20;
+        if (source.Format == Formats.Raw)
+            return unknown * 2;
+        try
+        {
+            using var file = new FileStream(source.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var pages = new MagickImageCollection();
+            pages.Ping(file, new MagickReadSettings { Format = Coder(source) });
+            // 8 bytes for each pixel of every page, and what is needed to write one of them.
+            long Size(IMagickImage<ushort> page) => (long)page.Width * page.Height;
+            return source.Size + pages.Sum(Size) * 8 + pages.Max(Size) * (target == Formats.Avif || target == Formats.Jxl ? 28 : 14);
+        }
+        catch (Exception ex) when (ex is MagickException or IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            return unknown;
+        }
+    }
 
     public static (string[] Files, Message? Note) Convert(Source source, Format target, Options options, Action<double> progress, CancellationToken stop)
     {
@@ -128,6 +145,8 @@ internal static class Images
                 throw new ConversionException(Problems.Damaged);
             if (source.Format == Formats.Ico)
                 KeepLargest(pages);
+            if (source.Format == Formats.Tiff && TiffDetails.Read(file) is { } details)
+                pages[0].SetProfile(new ExifProfile(details));
             foreach (var page in pages)
                 Prepare(page, source.Format, options);
             return pages;
@@ -374,7 +393,11 @@ internal static class Images
     }
 
     /// <summary>From a camera, by the kind of file it was. Drawings and screenshots are something else for a format that packs them.</summary>
-    private static bool IsPhoto(IMagickImage<ushort> picture) => picture.Format is MagickFormat.Jpeg or MagickFormat.Heic or MagickFormat.Dng || picture.GetExifProfile() is not null;
+    private static bool IsPhoto(IMagickImage<ushort> picture) => picture.Format is MagickFormat.Jpeg or MagickFormat.Heic or MagickFormat.Dng || picture.GetExifProfile()?.GetValue(ExifTag.Make) is not null;
+
+    /// <summary>JPEG XL knows these by itself. With others, not everything that reads it gets the colors right.</summary>
+    private static bool HasKnownColors(IMagickImage<ushort> picture) =>
+        picture.ColorSpace == ColorSpace.Gray || picture.GetColorProfile() is not { } profile || new[] { "sRGB", "Display P3", "Adobe RGB" }.Any(name => profile.Description?.Contains(name, StringComparison.OrdinalIgnoreCase) == true);
 
     private static byte[] Write(IMagickImage<ushort> picture, Format target, int quality)
     {
@@ -398,11 +421,14 @@ internal static class Images
                 picture.Settings.SetDefine(MagickFormat.Heic, "speed", "6");
                 return picture.ToByteArray(MagickFormat.Avif);
             case "jxl":
-                picture.Settings.SetDefine(MagickFormat.Jxl, "effort", IsPhoto(picture) ? "4" : "5");
+                if (quality < 100 && !HasKnownColors(picture))
+                    picture.TransformColorSpace(ColorProfiles.AdobeRGB1998);
+                picture.Settings.SetDefine(MagickFormat.Jxl, "effort", IsPhoto(picture) && quality < 100 ? "4" : "5");
                 return picture.ToByteArray(MagickFormat.Jxl);
             case "tiff":
                 picture.Settings.Compression = CompressionMethod.Zip;
-                return picture.ToByteArray(MagickFormat.Tiff);
+                var tiff = picture.ToByteArray(MagickFormat.Tiff);
+                return picture.GetExifProfile()?.ToByteArray() is { } details ? TiffDetails.Add(tiff, details) : tiff;
             case "bmp":
                 return picture.ToByteArray(MagickFormat.Bmp3);
             case "gif":

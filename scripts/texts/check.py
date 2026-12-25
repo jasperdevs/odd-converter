@@ -17,7 +17,7 @@ WORDS = {"Animations", "Pictures", "Videos", "Sound", "Subtitles", "Tables", "Pa
          "Cancel", "Stop", "On", "Off", "Converting", "Appearance", "Language", "Updates", "About", "General", "Speed", "Help", "Links", "Support", "Website", "Donate", "Privacy", "Licenses", "Logs", "Error", "Text"} - {"Error", "Text"}
 NAMES = {"Discord"}
 # These have spaces, but only programs read them, or they are what FFmpeg says.
-NOT_SEEN = re.compile(r"^(No space left|Disk full|Permission denied|Invalid data found|Error opening input|Segoe |OddConverter( Data)?$|OddConverter $|--|-//|[a-z]|Input #0|24 bit|Duration|\d|[,(\]{)/\\^<]|Nothing arrived for|This needs FFmpeg\.|\.)(?!\d+\} )|FFmpeg does not come|Convert with OddConverter\.workflow|\\n|<\?xml")
+NOT_SEEN = re.compile(r"^(Display P3|Adobe RGB|No space left|Disk full|Permission denied|Invalid data found|Error opening input|Segoe |OddConverter( Data)?$|OddConverter $|--|-//|[a-z]|Input #0|24 bit|Duration|\d|[,(\]{)/\\^<]|Nothing arrived for|This needs FFmpeg\.|\.)(?!\d+\} )|FFmpeg does not come|Convert with OddConverter\.workflow|\\n|<\?xml")
 SKIP = ("AppCommands.cs", "MediaInfo.cs", "PdfWriter.cs.x")
 
 

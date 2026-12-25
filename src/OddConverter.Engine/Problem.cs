@@ -59,6 +59,7 @@ public static class Problems
         IOException io when IsFull(io) => Full,
         IOException io when OperatingSystem.IsWindows() && (io.HResult & 0xFFFF) is 32 or 33 => InUse,
         OutOfMemoryException => "There is not enough memory for this file.",
+        ImageMagick.MagickException when problem.Message.Contains("memory allocation failed", StringComparison.OrdinalIgnoreCase) => "There is not enough memory for this file.",
         ImageMagick.MagickResourceLimitErrorException => "The picture is too large for this computer.",
         ImageMagick.MagickException => Damaged,
         HttpRequestException => "The download did not work. Check your connection and try again.",

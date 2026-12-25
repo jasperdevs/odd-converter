@@ -55,7 +55,7 @@ public sealed record Source(string Path, Format Format, long Size, bool IsAnimat
             {
                 var root = System.IO.Path.GetFullPath(path);
                 var files = Directory.EnumerateFiles(root, "*", new EnumerationOptions { RecurseSubdirectories = below, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint });
-                foreach (var file in files.OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase))
+                foreach (var file in files.Order(NaturalOrder.Default))
                 {
                     stop.ThrowIfCancellationRequested();
                     if (Formats.Find(System.IO.Path.GetExtension(file)) is not { } likely || Formats.Text == likely || Formats.Html == likely || !seen.Add(file))

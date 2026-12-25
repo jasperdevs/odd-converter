@@ -70,7 +70,7 @@ internal static class Texts
         }
 
         // Even Chinese has commas, digits and line ends.
-        return Math.Max(first, second) < Math.Max(1, text.Length / 40) ? null : second > first * 2 ? Encoding.Unicode : first > second * 2 ? Encoding.BigEndianUnicode : null;
+        return Math.Max(first, second) < Math.Max(2, text.Length / 40) ? null : second > first * 2 ? Encoding.Unicode : first > second * 2 ? Encoding.BigEndianUnicode : null;
     }
 
     public static (string[] Files, Message? Note) Convert(Source source, Options options)

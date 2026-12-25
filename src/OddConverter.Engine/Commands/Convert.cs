@@ -30,6 +30,9 @@ internal static partial class Commands
             (options, target) = PlaceFor(output, options, target);
 
         var paths = fromPipe ? [await ReceiveAsync(run, temporary!).ConfigureAwait(false)] : words;
+        // Everything that one pattern found, in the order of a folder.
+        if (!fromPipe && run.Words is [var pattern] && pattern.AsSpan().IndexOfAny('*', '?') >= 0)
+            paths = [.. paths.Order(NaturalOrder.Default)];
         var sources = Source.Find(paths, (path, reason) => Refuse(path, fromPipe && reason == Problems.Unknown ? "What this is can't be seen. Say it with --from, such as --from csv." : reason == Problems.Missing ? NoSuch : reason), !run.Has("--no-subfolders"), run.Stop).ToList();
 
         // In a mix, what has the wanted format already is fine.
@@ -56,6 +59,8 @@ internal static partial class Commands
         var jobs = JobsFor(options, (path, reason) => { refusedAny = true; Refuse(path, reason); });
         if (!isDry && CheckPlace(jobs, options, run, toPipe) && options.Replace is null)
             jobs = JobsFor(options with { Replace = replacing }, (_, _) => { });
+        if (jobs.Find(job => job.Target.Kind == Kind.Video && !Media.CanHold(job.Target, options.Codec)) is { } wrong)
+            throw new Mistake($"{wrong.Target.Name} files can't have {run.Value("--codec")}. {(wrong.Target == Formats.WebM ? "Use vp9 or av1" : "Use h264 or h265")}, or another format.");
         if (jobs.Count == 0)
         {
             if (sources.Count == 0 && paths.Any(Directory.Exists))
@@ -67,12 +72,13 @@ internal static partial class Commands
 
         if (isDry)
         {
+            var planned = new HashSet<string>(OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
             foreach (var job in jobs)
-                run.Result(new(job.Source.Path, "planned") { From = job.Source.Format.Id, To = job.Target.Id, Output = PlannedFor(job, jobs) }, Plain.Result, one => $"{one.File} → {one.Output}");
+                run.Result(new(job.Source.Path, "planned") { From = job.Source.Format.Id, To = job.Target.Id, Output = PlannedFor(job, jobs, planned) }, Plain.Result, one => $"{one.File} → {one.Output}");
             return;
         }
 
-        var made = await RunAsync(jobs, run, toPipe).ConfigureAwait(false);
+        var made = await RunAsync(jobs, run, toPipe, fromPipe).ConfigureAwait(false);
         if (run.Has("--show") && made is not null)
             await app(["show", made], run.Stop).ConfigureAwait(false);
 
@@ -171,6 +177,8 @@ internal static partial class Commands
             return false;
         if (jobs.Exists(job => job.Source.Path.Equals(path, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase)))
             throw new Mistake($"{name} is the original, and originals are never changed. Choose another name.");
+        if (File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly))
+            throw new Mistake($"{path} is read-only, so it can't be replaced.");
         run.Confirm($"Replace {path}?");
         return true;
     }
@@ -193,7 +201,7 @@ internal static partial class Commands
 
     /// <summary>Converts, and tells about it as it goes.</summary>
     /// <returns>The first new file.</returns>
-    private static async Task<string?> RunAsync(List<Job> jobs, Run run, bool toPipe)
+    private static async Task<string?> RunAsync(List<Job> jobs, Run run, bool toPipe, bool fromPipe)
     {
         if (toPipe && !IsText(jobs[0].Target) && run.IsForPeople())
             throw new Mistake($"{jobs[0].Target.Name} files are no text to read here. Use --output, or send it on with > or |.");
@@ -230,7 +238,7 @@ internal static partial class Commands
 
         void Tell(Job job)
         {
-            string name = toPipe && job.Source.Name.StartsWith("pipe", StringComparison.Ordinal) ? "-" : job.Source.Path;
+            string name = fromPipe ? "-" : job.Source.Path;
             IReadOnlyList<string> files = job.State switch
             {
                 State.Done => job.Files,
@@ -305,13 +313,14 @@ internal static partial class Commands
     private static bool IsForPeople(this Run run) => ReferenceEquals(run.Out, Console.Out) && !Console.IsOutputRedirected;
 
     /// <summary>The name a result would get, as far as anyone can tell without making it.</summary>
-    private static string PlannedFor(Job job, List<Job> jobs)
+    private static string PlannedFor(Job job, List<Job> jobs, HashSet<string> planned)
     {
         var (folder, name) = job.IsPageOfOnePdf ? PdfWriter.PlaceFor([.. jobs.Where(other => other.IsPageOfOnePdf)]) : (Conversion.FolderOf(job.Source, job.Options), job.Options.NameFor(job.Source));
         string extension = job.Options.FileName is { } own ? Path.GetExtension(own) : job.Target.Extension;
         string path = Path.Combine(folder, name + extension);
-        for (int number = 2; job.Options.Replace is null && Path.Exists(path) || path.Equals(job.Source.Path, StringComparison.OrdinalIgnoreCase); number++)
+        for (int number = 2; job.Options.Replace is null && Path.Exists(path) || path.Equals(job.Source.Path, StringComparison.OrdinalIgnoreCase) || !job.IsPageOfOnePdf && planned.Contains(path); number++)
             path = Path.Combine(folder, $"{name} ({number}){extension}");
+        planned.Add(path);
         return path;
     }
 
@@ -325,7 +334,7 @@ internal static partial class Commands
         _ when problem == Problems.Missing || problem == NoSuch => "missing",
         _ when problem == Problems.NoAccess => "no-access",
         _ when problem == Problems.NoSaving => "cannot-save",
-        _ when problem == Problems.TooSmall || problem.Text.StartsWith("It would be", StringComparison.Ordinal) => "cannot-fit",
+        _ when problem == Problems.TooSmall || problem.Text.StartsWith("It would be", StringComparison.Ordinal) || Media.IsAboutSize(problem) => "cannot-fit",
         _ when problem == Problems.Unknown => "unknown-format",
         _ when problem.Text.Contains("can't become", StringComparison.Ordinal) || problem.Text.EndsWith("already.", StringComparison.Ordinal) => "cannot-become",
         _ => "other",

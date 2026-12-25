@@ -10,15 +10,21 @@ namespace OddConverter.Tests;
 /// Notices when something becomes many times slower. The limits have much room, because the computers of GitHub are slow
 /// and do other things too. The real numbers are in docs-internal/SPEED.md.
 /// </summary>
+[Collection("Speed")]
 public class SpeedTests(Samples samples)
 {
     private void TakesLessThan(double seconds, string name, Format target)
     {
         samples.Convert(name, target); // The first time, much is still loaded.
-        var watch = Stopwatch.StartNew();
-        var job = samples.Convert(name, target);
-        Assert.Equal(State.Done, job.State);
-        Assert.True(watch.Elapsed.TotalSeconds < seconds, $"{name} to {target.Name} took {watch.Elapsed.TotalSeconds:0.0} s");
+        double best = double.MaxValue;
+        for (int i = 0; i < 3 && best >= seconds; i++)
+        {
+            var watch = Stopwatch.StartNew();
+            Assert.Equal(State.Done, samples.Convert(name, target).State);
+            best = Math.Min(best, watch.Elapsed.TotalSeconds);
+        }
+
+        Assert.True(best < seconds, $"{name} to {target.Name} took {best:0.0} s");
     }
 
     [Fact]
@@ -46,3 +52,7 @@ public class SpeedTests(Samples samples)
         TakesLessThan(4, "large.csv", Formats.Json);
     }
 }
+
+/// <summary>By itself, because the other tests use the processor too.</summary>
+[CollectionDefinition("Speed", DisableParallelization = true)]
+public class Speed;

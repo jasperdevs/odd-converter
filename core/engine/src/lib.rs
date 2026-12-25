@@ -31,7 +31,7 @@ fn table(ask: &mut Ask, call: &Call) -> Result<Answer> {
 
     let rows: usize = sheets.iter().map(Sheet::len).sum();
     let answer = Answer::new().number(rows as i64).yes(is_open);
-    let Some(first) = sheets.first().filter(|_| rows > 0) else {
+    let Some(first) = sheets.first().filter(|_| rows > 0 && sheets.iter().all(|sheet| sheet.columns() > 0)) else {
         return Ok(answer.yes(false).yes(false).bytes(&[]));
     };
     let file = match format {
@@ -39,7 +39,7 @@ fn table(ask: &mut Ask, call: &Call) -> Result<Answer> {
             let is_cut = sheets
                 .iter()
                 .flat_map(Sheet::all)
-                .any(|cell| matches!(cell, Cell::Text(text) if excel::is_too_long(text)));
+                .any(|cell| matches!(cell, Cell::Text(_) | Cell::Plain(_)) && excel::is_too_long(cell.written()));
             let file = excel::write(&sheets, call)?;
             return Ok(answer.yes(is_cut).yes(file.is_none()).bytes(&file.unwrap_or_default()));
         }

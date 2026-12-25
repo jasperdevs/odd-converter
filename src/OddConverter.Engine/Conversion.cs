@@ -73,7 +73,8 @@ public static class Conversion
 
         long memory = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes - GC.GetGCMemoryInfo().MemoryLoadBytes;
         // Most of the work on a picture is done by one core.
-        int light = (int)Math.Clamp(Math.Min(Environment.ProcessorCount, memory / Images.TypicalMemory), 1, 16);
+        int light = Math.Clamp(Environment.ProcessorCount, 1, 16);
+        var room = new Room(memory / 10 * 9);
         using var lightGate = new SemaphoreSlim(light);
         using var heavyGate = new SemaphoreSlim(1);
         var pages = jobs.Where(job => job.IsPageOfOnePdf).ToList();
@@ -91,10 +92,13 @@ public static class Conversion
                 return;
             }
 
+            long needs = 0;
             try
             {
                 if (noFfmpeg is not null && job.NeedsFfmpeg)
                     throw new ConversionException(noFfmpeg, noFfmpegProblem);
+                if (job.Source.Format.Kind == Kind.Picture && jobs.Count > 1)
+                    needs = await room.TakeAsync(await Task.Run(() => Images.MemoryFor(job.Source, job.Target), stop).ConfigureAwait(false), stop).ConfigureAwait(false);
                 Start(job);
                 var (files, note) = await Task.Run(() => Convert(job.Source, job.Target, job.Options, done => Report(job, done), stop), stop).ConfigureAwait(false);
                 Finish(job, State.Done, files, note);
@@ -113,6 +117,7 @@ public static class Conversion
             }
             finally
             {
+                room.Give(needs);
                 gate.Release();
             }
         }

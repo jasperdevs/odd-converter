@@ -20,6 +20,13 @@ internal static class Media
         VideoTooLong = "This video is too long to get that small.",
         SoundTooLong = "This is too long to get that small.";
 
+    /// <summary>Whether a new video of this format can have the codec.</summary>
+    public static bool CanHold(Format format, VideoCodec codec) =>
+        codec == VideoCodec.Auto || (format == Formats.WebM ? codec is VideoCodec.Vp9 or VideoCodec.Av1 : format != Formats.Mov || codec is VideoCodec.H264 or VideoCodec.H265);
+
+    /// <summary>Whether it is about a size that can't be reached.</summary>
+    public static bool IsAboutSize(Message problem) => problem == VideoTooLong || problem == SoundTooLong || problem.Text.Contains("can't get smaller", StringComparison.Ordinal);
+
     public static (string[] Files, Message? Note) Convert(Source source, Format target, Options options, Action<double> progress, CancellationToken stop)
     {
         if (Conversion.FitsAlready(source, target, options))
@@ -54,7 +61,8 @@ internal static class Media
         bool again = source.Format == target;
         bool ordinary = video.Codec == "h264" && video.IsOrdinary;
         // The same kind of file again is only worth it when something about it changes.
-        bool onlySmaller = again && (ordinary || target == Formats.WebM || target == Formats.Mkv) && !(options.RemoveLocation || options.RemoveDetails || options.RemoveSound);
+        bool onlySmaller = again && (ordinary || target == Formats.WebM || target == Formats.Mkv) && !(options.RemoveLocation || options.RemoveDetails || options.RemoveSound)
+            && options.SoundBitrate is null && (options.Codec == VideoCodec.Auto || video.Codec == NameOf(options.Codec));
 
         if (options.LeaveSame && onlySmaller && options.OnlyChangesFormat)
             throw new NothingToDoException(NothingToDoException.Already(target));
@@ -74,8 +82,8 @@ internal static class Media
         using var file = new SafeFile(Conversion.FolderOf(source, options), target.Extension);
         using var logs = new TemporaryFolder();
         var codecToUse = options.Codec != VideoCodec.Auto ? options.Codec : target == Formats.WebM ? VideoCodec.Vp9 : VideoCodec.H264;
-        if (target == Formats.WebM && codecToUse is VideoCodec.H264 or VideoCodec.H265)
-            codecToUse = VideoCodec.Vp9;
+        if (!CanHold(target, codecToUse))
+            codecToUse = target == Formats.WebM ? VideoCodec.Vp9 : VideoCodec.H264;
         if (codecToUse == VideoCodec.Vp9 && !Ffmpeg.Has("libvpx-vp9"))
             codecToUse = VideoCodec.Av1;
 
@@ -112,7 +120,7 @@ internal static class Media
                 Run(Encoder(Software(codecToUse), video, options, VideoKbps()), filters, null, 0, 0, 1);
         }
 
-        if (onlySmaller && new FileInfo(file.Path).Length >= source.Size)
+        if (onlySmaller && !resized && !fewerFrames && new FileInfo(file.Path).Length >= source.Size)
             throw new NothingToDoException(NothingToDoException.AsSmallAsItGets);
         // The original was small enough, but not everything stays that small in another format.
         if (options.MaxBytes is { } most && new FileInfo(file.Path).Length > most)
@@ -420,7 +428,8 @@ internal static class Media
         {
             using var folder = new TemporaryFolder();
             using var file = new SafeFile(Conversion.FolderOf(source, options), target.Extension);
-            string[] input;
+            string[] input, length = [];
+            string rhythm = "";
             int width, height;
             if (source.Format == Formats.Png)
             {
@@ -433,26 +442,29 @@ internal static class Media
                 using var frames = Images.ReadFrames(source, options with { MaxPixels = null });
                 (width, height) = ((int)frames[0].Width, (int)frames[0].Height);
                 var list = new StringBuilder("ffconcat version 1.0\n");
+                // Browsers show pictures without a time for a tenth of a second.
+                double[] times = [.. frames.Select(frame => frame.AnimationDelay <= 1 ? 0.1 : frame.AnimationDelay / (double)Math.Max(1, frame.AnimationTicksPerSecond))];
                 for (int i = 0; i < frames.Count; i++)
                 {
                     stop.ThrowIfCancellationRequested();
                     frames[i].Quality = 10;
                     frames[i].Write(Path.Combine(folder.Path, $"{i:00000}.png"), MagickFormat.Png32);
-                    // Browsers show pictures without a time for a tenth of a second.
-                    list.Append(CultureInfo.InvariantCulture, $"file {i:00000}.png\nduration {(frames[i].AnimationDelay <= 1 ? 0.1 : frames[i].AnimationDelay / (double)Math.Max(1, frames[i].AnimationTicksPerSecond)):0.####}\n");
+                    list.Append(CultureInfo.InvariantCulture, $"file {i:00000}.png\noption framerate 1000\nduration {times[i]:0.####}\n");
                     progress(0.4 * i / frames.Count);
                 }
 
-                list.Append(CultureInfo.InvariantCulture, $"file {frames.Count - 1:00000}.png\n");
+                list.Append(CultureInfo.InvariantCulture, $"file {frames.Count - 1:00000}.png\noption framerate 1000\n");
                 File.WriteAllText(Path.Combine(folder.Path, "frames.txt"), list.ToString());
                 input = ["-f", "concat", "-safe", "0", "-i", "frames.txt"];
+                rhythm = $"fps={Ffmpeg.Number(RhythmOf(times))},";
+                length = ["-t", Ffmpeg.Number(times.Sum())];
             }
 
             for (int attempt = 0; ; attempt++)
             {
                 var (w, h) = options.MaxPixels is { } side && Math.Max(width, height) > side ? (width * side / Math.Max(width, height), height * side / Math.Max(width, height)) : (width, height);
                 double shrink = Math.Pow(0.75, attempt);
-                string size = $"scale={Even(w * shrink)}:{Even(h * shrink)}:flags=lanczos";
+                string size = $"{rhythm}scale={Even(w * shrink)}:{Even(h * shrink)}:flags=lanczos";
                 int quality = 20 + attempt * 4;
                 string[] arguments = target.Id switch
                 {
@@ -464,7 +476,7 @@ internal static class Media
                     "gif" => ["-filter_complex", $"[0:v]{size},split[a][b];[a]palettegen[p];[b][p]paletteuse", "-loop", "0", "-f", "gif"],
                     _ => ["-vf", size, "-c:v", "libwebp_anim", "-quality", $"{options.ExactQuality ?? options.Pick(60, 80, 92) - attempt * 6}", "-loop", "0", "-f", "webp"],
                 };
-                Ffmpeg.Run([.. input, "-an", "-fps_mode", "vfr", .. arguments, "file:" + file.Path], null, stop, folder.Path);
+                Ffmpeg.Run([.. input, "-an", "-fps_mode", rhythm.Length > 0 ? "cfr" : "vfr", .. length, .. arguments, "file:" + file.Path], null, stop, folder.Path);
                 progress(0.95);
                 if (options.MaxBytes is not { } limit || new FileInfo(file.Path).Length <= limit)
                     break;
@@ -478,6 +490,27 @@ internal static class Media
         {
             throw new ConversionException(ex.Explain(), ex);
         }
+    }
+
+    /// <summary>
+    /// Pictures per second, so that each of an animation is shown as long as it should be. A video whose pictures come
+    /// evenly plays everywhere, and one that is the same as the one before takes hardly any room.
+    /// </summary>
+    internal static double RhythmOf(double[] times)
+    {
+        double least = times.Min(), step = times.Where(time => time < least + 0.0025).Average();
+        for (int parts = 1; step / parts >= 0.0195 || parts == 1; parts++)
+        {
+            double each = step / parts, at = 0;
+            if (!Array.TrueForAll(times, time => Math.Abs((at += time) / each - Math.Round(at / each)) * each < 0.004))
+                continue;
+            double rate = 1 / each;
+            while (rate < 10)
+                rate *= 2;
+            return Math.Min(100, rate);
+        }
+
+        return 50;
     }
 
     // Sound

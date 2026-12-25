@@ -69,15 +69,22 @@ pub fn read<'a>(name: &'a str, mut text: &'a str, mut between: Option<char>, cal
     Ok((sheet, is_open))
 }
 
-/// The one that stands most often in the first line.
+/// The one that stands equally often in the most of the first lines. A title above the table has none, and the comma of a
+/// decimal number or of a text comes only here and there. When two are equally good, a comma is the least likely.
 fn find_separator(text: &str) -> char {
-    let known = [',', ';', '\t', '|'];
-    let (mut counts, mut quoted) = ([0; 4], false);
-    for byte in text.bytes() {
+    const LINES: usize = 50;
+    let known = ['\t', ';', '|', ','];
+    let (mut counts, mut quoted, mut lines) = ([0; 4], false, Vec::new());
+    for byte in text.bytes().chain([b'\n']) {
         match byte {
             b'"' => quoted = !quoted,
+            b'\n' | b'\r' if !quoted => {
+                lines.push(std::mem::take(&mut counts));
+                if lines.len() == LINES {
+                    break;
+                }
+            }
             _ if quoted => {}
-            b'\n' | b'\r' => break,
             _ => {
                 if let Some(which) = known.iter().position(|mark| *mark as u8 == byte) {
                     counts[which] += 1;
@@ -85,8 +92,16 @@ fn find_separator(text: &str) -> char {
             }
         }
     }
-    let most = counts.into_iter().max().unwrap_or(0);
-    known[counts.iter().position(|count| *count == most).unwrap_or(0)]
+    let fits = |which: usize| {
+        let same = |count: usize| lines.iter().filter(|line| line[which] == count).count();
+        lines.iter().map(|line| line[which]).filter(|count| *count > 0).map(same).max().unwrap_or(0)
+    };
+    // The last of them, so that nothing at all becomes a comma.
+    (0..known.len())
+        .rev()
+        .map(|which| (fits(which), known[which]))
+        .fold((0, ','), |best, one| if one.0 >= best.0 && one.0 > 0 { one } else { best })
+        .1
 }
 
 pub fn write(sheet: &Sheet, between: u8, call: &Call) -> Result<Vec<u8>> {
@@ -138,6 +153,18 @@ mod tests {
         assert_eq!(again("a, b ,c\n1,,\n,,\n"), "a,\" b \",c\r\n1,,\r\n");
         assert_eq!(again("ä,b"), "\u{FEFF}ä,b\r\n");
         assert_eq!(again("ab,\"\"\"\",\"\""), "ab,\"\"\"\"\r\n");
+    }
+
+    #[test]
+    fn the_separator_is_found() {
+        let first = |text: &str| again(text).lines().next().unwrap().to_owned();
+        let bank = "Account\nOn 01.01.2024\nDay;Text;Amount\n01.01.;Rent, warm;-500,00\n02.01.;Food;-20,50\n";
+        assert!(again(bank).ends_with("02.01.,Food,\"-20,50\"\r\n"), "{}", again(bank));
+        assert_eq!(first("1,5;2,5;3,5\n1,0;2,0;3,0\n"), "\"1,5\",\"2,5\",\"3,5\"");
+        assert_eq!(first("name\tplace\nA, B\tC, D\n"), "name,place");
+        assert_eq!(first("a,b,c\n\"x;y\",2,3\n"), "a,b,c");
+        assert_eq!(first("a,b\n1;2,3\n4,5\n"), "a,b");
+        assert_eq!(first("only one"), "only one");
     }
 
     #[test]

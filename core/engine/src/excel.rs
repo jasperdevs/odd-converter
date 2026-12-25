@@ -14,8 +14,8 @@ const MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const RELATIONS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const PACKAGE: &str = "http://schemas.openxmlformats.org/package/2006";
 const DOCUMENT: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml";
-/// 1 is bold for the first row, 2 a day, 3 a day with a time.
-const STYLES: &str = r#"<numFmts count="2"><numFmt numFmtId="164" formatCode="yyyy\-mm\-dd"/><numFmt numFmtId="165" formatCode="yyyy\-mm\-dd\ hh:mm:ss"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="4"><xf/><xf fontId="1" applyFont="1"/><xf numFmtId="164" applyNumberFormat="1"/><xf numFmtId="165" applyNumberFormat="1"/></cellXfs>"#;
+/// 1 is bold for the first row, 2 a day, 3 a day with a time, 4 a long whole number, which would be 4.00638E+12 without.
+const STYLES: &str = r#"<numFmts count="2"><numFmt numFmtId="164" formatCode="yyyy\-mm\-dd"/><numFmt numFmtId="165" formatCode="yyyy\-mm\-dd\ hh:mm:ss"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="5"><xf/><xf fontId="1" applyFont="1"/><xf numFmtId="164" applyNumberFormat="1"/><xf numFmtId="165" applyNumberFormat="1"/><xf numFmtId="1" applyNumberFormat="1"/></cellXfs>"#;
 
 fn length(text: &str) -> usize {
     text.encode_utf16().count()
@@ -125,7 +125,11 @@ fn write_sheet(sheet: &Sheet, call: &Call) -> Result<Vec<Piece>> {
                     column,
                     &number,
                     "\"",
-                    if matches!(meaning, Meaning::Date { .. }) { "" } else { bold },
+                    match meaning {
+                        Meaning::Date { .. } => "",
+                        Meaning::Number { exact, .. } if exact.len() > 11 && !exact.contains(['.', 'E']) => r#" s="4""#,
+                        _ => bold,
+                    },
                 ] {
                     to.extend_from_slice(part.as_bytes());
                 }

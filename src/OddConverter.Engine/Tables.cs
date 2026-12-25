@@ -27,6 +27,8 @@ internal static partial class Tables
     private static readonly JsonSerializerOptions Readable = new() { WriteIndented = true, NewLine = "\n", Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private static readonly JsonDocumentOptions Forgiving = new() { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip, MaxDepth = 256 };
 
+    private static readonly Message OnlyValues = new("Only the values are in the new file, not the formulas and the formatting.") { IsLoss = true };
+
     public static (string[] Files, Message? Note) Convert(Source source, Format target, Options options, CancellationToken stop)
     {
         string name = options.NameFor(source);
@@ -41,8 +43,10 @@ internal static partial class Tables
             return ([Images.Save(Make(ask, ref note, stop), source, target, options, stop)], note);
         }
 
-        List<Sheet> sheets = source.Format.Kind == Kind.Data ? [FromJson(ReadData(source, out note), name)] : ReadExcel(source);
-        sheets = [.. sheets.Where(sheet => sheet.Rows.Count > 0)];
+        List<Sheet> sheets = source.Format.Kind == Kind.Data ? [FromJson(ReadData(source, out note), name)] : ReadExcel(source, stop);
+        sheets = [.. sheets.Where(sheet => sheet.Rows.Exists(row => row.Length > 0))];
+        if (source.Format.Kind == Kind.Table && target == Formats.Xlsx)
+            note = OnlyValues;
         if (target == Formats.Xlsx || sheets.Count < 2)
             return ([Images.Save(Make(Question(target).Yes(false).List(sheets, Write), ref note, stop), source, target, options, stop)], note);
 
@@ -73,6 +77,8 @@ internal static partial class Tables
             throw new ConversionException("The table is empty.");
         if (isTooLarge)
             throw new ConversionException("The table is too large for Excel.");
+        if (rows == 1 && file.AsSpan().SequenceEqual("[]\n"u8))
+            note = new("The table has only one row. Its values became the names, so the list is empty.") { IsLoss = true };
         if (isOpen)
             note = new("A quotation mark is never closed, so the rest of the table became one cell.") { IsLoss = true };
         else if (isCut)
@@ -82,14 +88,13 @@ internal static partial class Tables
 
     private static void Write(Ask ask, Sheet sheet) => ask.Text(sheet.Name).List(sheet.Rows, (_, row) => ask.List(row, Write));
 
-    /// <summary>The number before each value says what it is. See <c>Sheet::ask</c> in core/engine/src/sheet.rs.</summary>
+    /// <summary>The number before each value says what it is: text stays text, even when it looks like a number. See <c>Sheet::ask</c> in core/engine/src/sheet.rs.</summary>
     private static void Write(Ask ask, object? value)
     {
         string written = Written(value);
         _ = value switch
         {
             null => ask.Count(0),
-            string => ask.Count(1).Text(written),
             bool yes => ask.Count(3).Yes(yes),
             double or decimal or int => ask.Count(4).Text(written).Text(((IFormattable)value).ToString(null, CultureInfo.InvariantCulture)),
             DateTime { Year: >= 1901 } date => ask.Count(5).Text(written).Text(date.ToOADate().ToString(CultureInfo.InvariantCulture)).Yes(date.TimeOfDay != TimeSpan.Zero),
@@ -125,7 +130,7 @@ internal static partial class Tables
 
     // Excel
 
-    private static List<Sheet> ReadExcel(Source source)
+    private static List<Sheet> ReadExcel(Source source, CancellationToken stop)
     {
         _ = Texts.Decode([], out _); // the letters of old files
         try
@@ -138,9 +143,10 @@ internal static partial class Tables
                 var rows = new List<object?[]>();
                 while (reader.Read())
                 {
+                    stop.ThrowIfCancellationRequested();
                     var row = new object?[reader.FieldCount];
                     for (int i = 0; i < row.Length; i++)
-                        row[i] = reader.GetCellError(i) is not null ? null : reader.GetValue(i) is DateTime { Year: 1899 } hour ? hour.TimeOfDay : reader.GetValue(i);
+                        row[i] = reader.GetCellError(i) is { } error ? Shown(error) : reader.GetValue(i) is DateTime { Year: 1899 } hour ? hour.TimeOfDay : reader.GetValue(i);
                     rows.Add(row);
                 }
 
@@ -159,6 +165,18 @@ internal static partial class Tables
             throw new ConversionException(Problems.Damaged, ex);
         }
     }
+
+    private static string Shown(CellError error) => error switch
+    {
+        CellError.DIV0 => "#DIV/0!",
+        CellError.NA => "#N/A",
+        CellError.NAME => "#NAME?",
+        CellError.NULL => "#NULL!",
+        CellError.NUM => "#NUM!",
+        CellError.REF => "#REF!",
+        CellError.VALUE => "#VALUE!",
+        _ => "#" + error,
+    };
 
     /// <summary>Leaves out the empty rows and columns at the end, of which Excel files often have thousands.</summary>
     private static void Trim(List<object?[]> rows)
@@ -251,7 +269,11 @@ internal static partial class Tables
         try
         {
             if (source.Format == Formats.Json)
-                return JsonNode.Parse(text, documentOptions: Forgiving);
+            {
+                using var document = JsonDocument.Parse(text, Forgiving);
+                return FromJson(document.RootElement, ref note);
+            }
+
             if (source.Format == Formats.Toml)
                 return FromToml(TomlSerializer.Deserialize<TomlTable>(text) ?? []);
             var yaml = new YamlStream();
@@ -264,6 +286,10 @@ internal static partial class Tables
         {
             throw new ConversionException(new("There is a mistake in line {0}.", (ex.LineNumber ?? 0) + 1), ex);
         }
+        catch (InvalidOperationException ex)
+        {
+            throw new ConversionException(Problems.Damaged, ex); // half of an emoji
+        }
         catch (YamlException ex)
         {
             throw new ConversionException(new("There is a mistake in line {0}.", ex.Start.Line), ex);
@@ -271,6 +297,34 @@ internal static partial class Tables
         catch (TomlException ex)
         {
             throw new ConversionException(ex.Line is { } line ? new("There is a mistake in line {0}.", line) : Problems.Damaged, ex);
+        }
+    }
+
+    private static JsonNode? FromJson(JsonElement value, ref Message? note)
+    {
+        switch (value.ValueKind)
+        {
+            case JsonValueKind.Null:
+                return null;
+            case JsonValueKind.Array:
+                var list = new JsonArray();
+                foreach (var item in value.EnumerateArray())
+                    list.Add(FromJson(item, ref note));
+                return list;
+            case JsonValueKind.Object:
+                var fields = new JsonObject();
+                foreach (var field in value.EnumerateObject())
+                {
+                    if (fields.ContainsKey(field.Name))
+                        note ??= new("A name is there twice, so only its last value is in the result.") { IsLoss = true };
+                    fields[field.Name] = FromJson(field.Value, ref note);
+                }
+
+                return fields;
+            case JsonValueKind.String:
+                return JsonValue.Create(value.GetString());
+            default:
+                return JsonValue.Create(value.Clone());
         }
     }
 
@@ -285,7 +339,7 @@ internal static partial class Tables
         {
             var writer = new StringWriter { NewLine = "\n" };
             new YamlStream(new YamlDocument(ToYaml(data))).Save(writer, assignAnchors: false);
-            text = writer.ToString();
+            text = writer.ToString().Replace("\r\n", "\n", StringComparison.Ordinal); // it has its own idea of how a line ends
             text = text.EndsWith("...\n", StringComparison.Ordinal) ? text[..^4] : text;
         }
         else

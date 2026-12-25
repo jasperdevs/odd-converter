@@ -1,7 +1,7 @@
 use crate::in_pieces;
 use crate::sheet::{Meaning, Sheet};
 use odd_border::{Call, Result};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 
 /// A list with an object for each row. The first row has the names.
@@ -32,15 +32,14 @@ pub fn write(sheet: &Sheet, call: &Call) -> Result<Vec<u8>> {
 
 /// In quotation marks. No name stands there twice.
 fn names(sheet: &Sheet) -> Vec<Vec<u8>> {
-    let mut known = HashSet::new();
+    let (mut known, mut next) = (HashSet::new(), HashMap::new());
     let name = |(column, cell): (usize, &crate::sheet::Cell)| {
         let name = cell.written();
         let mut unique = if name.is_empty() { format!("column{}", column + 1) } else { name.to_owned() };
-        for number in 2.. {
-            if known.insert(unique.clone()) {
-                break;
-            }
+        let number = next.entry(name.to_owned()).or_insert(2);
+        while !known.insert(unique.clone()) {
             unique = format!("{name}{number}");
+            *number += 1;
         }
         let mut to = Vec::new();
         quote(&unique, &mut to);

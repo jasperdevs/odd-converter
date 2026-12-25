@@ -45,7 +45,11 @@ internal sealed class SafeFile : IDisposable
     /// <returns>Where it is now.</returns>
     public string Keep(string name, string extension, Source? datesOf = null, CancellationToken stop = default, Replacing? replace = null)
     {
+        stop.ThrowIfCancellationRequested();
         bool isFolder = Directory.Exists(Path);
+        // Windows leaves out a space or a dot at the end of a folder, so nobody would find it under that name.
+        if (isFolder && name.TrimEnd(' ', '.') is { Length: > 0 } clean)
+            name = clean;
         if (datesOf is not null)
             CopyDates(datesOf.Path, isFolder ? Directory.GetFiles(Path) : [Path]);
         for (int number = 1; ; number++)
