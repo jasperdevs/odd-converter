@@ -41,7 +41,7 @@ internal sealed class EditWindow : Window
     private readonly Button _done;
     private readonly TextBox? _start, _end, _pages;
     private readonly StackPanel? _endPlace;
-    private readonly StackPanel _strip = new() { Margin = new Thickness(Sizes.WindowEdge, 12, Sizes.WindowEdge, 0), Visibility = Visibility.Collapsed };
+    private readonly Grid _strip = new() { Margin = new Thickness(Sizes.WindowEdge, 12, Sizes.WindowEdge, 0), Visibility = Visibility.Collapsed };
     private TimelineBar? _bar;
     private Preview.About? _about;
     private CancellationTokenSource _guessing = new();
@@ -174,7 +174,6 @@ internal sealed class EditWindow : Window
             // There is nothing to see but the strip.
             Height = MinHeight = 340;
             _view.Visibility = Visibility.Collapsed;
-            _strip.VerticalAlignment = VerticalAlignment.Center;
         }
 
         foreach (var height in (GridLength[])[isSound ? GridLength.Auto : new(1, GridUnitType.Star), isSound ? new(1, GridUnitType.Star) : GridLength.Auto, GridLength.Auto, GridLength.Auto])
@@ -393,7 +392,7 @@ internal sealed class EditWindow : Window
             }
 
             // A sound has no picture, so the strip is large and shows where it is loud.
-            bar.Height = 160;
+            (bar.Height, bar.MaxHeight) = (double.NaN, 160); // less when the words below need two lines
             var wave = await Preview.WaveAsync(_source, Count, 1200, 142, _closing.Token);
             for (int i = 0; i < Count; i++)
                 bar.AddPicture(i, Count, Open(wave[i]));

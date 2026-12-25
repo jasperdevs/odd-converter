@@ -332,5 +332,6 @@
   "{0} s left": "Liko {0} s",
   "{0} min left": "Liko {0} min.",
   "{0} h {1} min left": "Liko {0} val. {1} min.",
-  "Find a setting": "Rasti nustatymą"
+  "Find a setting": "Rasti nustatymą",
+  "{0} → about {1}": "{0} → apie {1}"
 }

@@ -332,5 +332,6 @@
   "{0} s left": "Nog {0} s",
   "{0} min left": "Nog {0} min",
   "{0} h {1} min left": "Nog {0} u {1} min",
-  "Find a setting": "Zoek een instelling"
+  "Find a setting": "Zoek een instelling",
+  "{0} → about {1}": "{0} → ongeveer {1}"
 }

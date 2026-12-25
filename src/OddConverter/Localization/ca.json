@@ -332,5 +332,6 @@
   "{0} s left": "Queden {0} s",
   "{0} min left": "Queden {0} min",
   "{0} h {1} min left": "Queden {0} h {1} min",
-  "Find a setting": "Cerca un ajust"
+  "Find a setting": "Cerca un ajust",
+  "{0} → about {1}": "{0} → uns {1}"
 }

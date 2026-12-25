@@ -332,5 +332,6 @@
   "{0} s left": "Noch {0} s",
   "{0} min left": "Noch {0} min",
   "{0} h {1} min left": "Noch {0} h {1} min",
-  "Find a setting": "Einstellung suchen"
+  "Find a setting": "Einstellung suchen",
+  "{0} → about {1}": "{0} → etwa {1}"
 }

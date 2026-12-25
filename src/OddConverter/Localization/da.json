@@ -332,5 +332,6 @@
   "{0} s left": "{0} sek. tilbage",
   "{0} min left": "{0} min. tilbage",
   "{0} h {1} min left": "{0} t. {1} min. tilbage",
-  "Find a setting": "Søg i indstillinger"
+  "Find a setting": "Søg i indstillinger",
+  "{0} → about {1}": "{0} → ca. {1}"
 }

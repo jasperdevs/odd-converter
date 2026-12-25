@@ -332,5 +332,6 @@
   "{0} s left": "Še {0} s",
   "{0} min left": "Še {0} min",
   "{0} h {1} min left": "Še {0} h {1} min",
-  "Find a setting": "Poišči nastavitev"
+  "Find a setting": "Poišči nastavitev",
+  "{0} → about {1}": "{0} → približno {1}"
 }

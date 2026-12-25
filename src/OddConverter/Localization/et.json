@@ -332,5 +332,6 @@
   "{0} s left": "Jäänud {0} s",
   "{0} min left": "Jäänud {0} min",
   "{0} h {1} min left": "Jäänud {0} h {1} min",
-  "Find a setting": "Otsi sätet"
+  "Find a setting": "Otsi sätet",
+  "{0} → about {1}": "{0} → umbes {1}"
 }

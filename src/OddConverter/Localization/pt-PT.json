@@ -332,5 +332,6 @@
   "{0} s left": "Faltam {0} s",
   "{0} min left": "Faltam {0} min",
   "{0} h {1} min left": "Faltam {0} h {1} min",
-  "Find a setting": "Procurar uma definição"
+  "Find a setting": "Procurar uma definição",
+  "{0} → about {1}": "{0} → cerca de {1}"
 }

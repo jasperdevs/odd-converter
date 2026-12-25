@@ -93,6 +93,18 @@ public class WindowLookTests
     [InlineData("ar", "Files")]
     [InlineData("ar", "Converting")]
     [InlineData("ja", "Options")]
+    [InlineData("ru", "Narrow")]
+    [InlineData("ru", "Cut")]
+    [InlineData("fr", "Settings")]
+    [InlineData("el", "Options")]
+    [InlineData("el", "Sound")]
+    [InlineData("hu", "Start")]
+    [InlineData("hu", "Joined")]
+    [InlineData("fi", "Compare")]
+    [InlineData("fi", "Done")]
+    [InlineData("bg", "Working")]
+    [InlineData("de", "Narrow")]
+    [InlineData("de", "Settings")]
     public void Opens_in_other_languages(string language, string name) => On(() =>
     {
         LocalizationService.ApplyCurrentCulture(language);
@@ -121,14 +133,26 @@ public class WindowLookTests
     private static void Show(string name, bool dark, string look)
     {
         SetTheme(dark);
+        Motion.Disabled = true; // where nobody looks, nothing moves on, and a page would stay where it comes from
         var window = Scenes.Open(name, WaitFor);
         WaitFor(() => window.IsLoaded);
         Pump(300);
+        Motion.Disabled = false;
         if (Environment.GetEnvironmentVariable("ODDCONVERTER_TEST_PICTURES") is { Length: > 0 } folder)
             Save(window, Path.Combine(folder, $"windows-{look}-{name}.png"), 1.5);
         Assert.True(window.IsVisible);
+        if (name == "Sound")
+            Assert.InRange(Strip(window)!.ActualHeight, 100, 160); // also when the words below need two lines
         window.Close();
         Pump(20);
+    }
+
+    private static TimelineBar? Strip(DependencyObject parent)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            if (VisualTreeHelper.GetChild(parent, i) is var child && (child as TimelineBar ?? Strip(child)) is { } strip)
+                return strip;
+        return null;
     }
 
     /// <summary>What Windows is set to does not matter here.</summary>

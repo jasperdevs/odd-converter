@@ -543,6 +543,7 @@ internal sealed class FileGroup
         {
             var text = Parts.Words(Parts.T(label), Sizes.SmallText, quiet: true, wraps: false);
             text.Margin = new Thickness(0, 0, 0, 4);
+            control.HorizontalAlignment = System.Windows.HorizontalAlignment.Left; // the words above can be longer
             fields.Children.Add(new StackPanel { Margin = new Thickness(0, 0, 16, 8), Children = { text, control } });
         }
 

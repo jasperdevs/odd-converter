@@ -332,5 +332,6 @@
   "{0} s left": "{0} s jäljellä",
   "{0} min left": "{0} min jäljellä",
   "{0} h {1} min left": "{0} t {1} min jäljellä",
-  "Find a setting": "Etsi asetus"
+  "Find a setting": "Etsi asetus",
+  "{0} → about {1}": "{0} → noin {1}"
 }

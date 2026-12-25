@@ -332,5 +332,6 @@
   "{0} s left": "Pozostało: {0} s",
   "{0} min left": "Pozostało: {0} min",
   "{0} h {1} min left": "Pozostało: {0} godz. {1} min",
-  "Find a setting": "Znajdź ustawienie"
+  "Find a setting": "Znajdź ustawienie",
+  "{0} → about {1}": "{0} → około {1}"
 }

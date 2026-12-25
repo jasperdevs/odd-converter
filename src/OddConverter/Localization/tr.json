@@ -332,5 +332,6 @@
   "{0} s left": "{0} sn kaldı",
   "{0} min left": "{0} dk kaldı",
   "{0} h {1} min left": "{0} sa {1} dk kaldı",
-  "Find a setting": "Ayar bul"
+  "Find a setting": "Ayar bul",
+  "{0} → about {1}": "{0} → yaklaşık {1}"
 }

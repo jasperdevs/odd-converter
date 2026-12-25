@@ -332,5 +332,6 @@
   "{0} s left": "Quedan {0} s",
   "{0} min left": "Quedan {0} min",
   "{0} h {1} min left": "Quedan {0} h {1} min",
-  "Find a setting": "Buscar un ajuste"
+  "Find a setting": "Buscar un ajuste",
+  "{0} → about {1}": "{0} → unos {1}"
 }

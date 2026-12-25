@@ -21,6 +21,35 @@ NOT_SEEN = re.compile(r"^(Display P3|Adobe RGB|No space left|Disk full|Permissio
 SKIP = ("AppCommands.cs", "MediaInfo.cs", "PdfWriter.cs.x")
 
 
+def strings(line, at=0, inside=False):
+    """Every text in quotes with what comes before it, also inside the braces of one that is put together ($"..."), which itself is not one."""
+    begin, depth = at, 0
+    while at < len(line):
+        sign = line[at]
+        if sign == "'" and re.match(r"'(\\.[^']*|[^'\\])'", line[at:]):
+            at += re.match(r"'(\\.[^']*|[^'\\])'", line[at:]).end()
+            continue
+        if inside and sign in "{}":
+            depth += 1 if sign == "{" else -1
+            if depth < 0:
+                return at
+        if sign == '"':
+            start, together, raw = at, "$" in line[max(begin, at - 2):at], "@" in line[max(begin, at - 2):at]
+            at += 1
+            while at < len(line) and line[at] != '"':
+                if line[at] == "\\" and not raw:
+                    at += 1
+                elif together and line[at] in "{}" and line[at:at + 2] in ("{{", "}}"):
+                    at += 1
+                elif together and line[at] == "{":
+                    at = yield from strings(line, at + 1, True)
+                at += 1
+            if not together and not raw and not (start and re.match(r"\w", line[start - 1])):
+                yield line[start + 1:at], line[:start]
+        at += 1
+    return at
+
+
 def texts():
     found = {}
     files = [*(SRC / "OddConverter").rglob("*.cs"), *(SRC / "OddConverter.Desktop").glob("*.cs"), *(SRC / "OddConverter.Engine").glob("*.cs"), *(SRC / "OddConverter.Engine/App").glob("*.cs")]
@@ -30,11 +59,10 @@ def texts():
         for number, line in enumerate(file.read_text(encoding="utf-8-sig").splitlines(), 1):
             if line.strip().startswith("//"):
                 continue
-            line = line.replace("'\"'", "' '")  # the sign itself, which begins no text
-            for match in re.finditer(r'(?<![$@\w])"((?:[^"\\]|\\.)*)"', line):
-                text = match[1].replace('\\"', '"')
+            for text, before in strings(line):
+                text = text.replace('\\"', '"')
                 seen = text in WORDS or (" " in text and re.search("[a-z]{2}", text) and (text.startswith("{") and re.match(r"\{(\d|name)\} ", text) or text[0].isupper()) and not NOT_SEEN.search(text))
-                shown = re.search(r"\b(T|Heading|Opens|Setting|Answer|IconButton|Labelled|Typed|Here|Choice|Field|Side|Number|Tick)\((?:'[^']+', )?$", line[:match.start()])
+                shown = re.search(r"\b(T|Heading|Opens|Setting|Answer|IconButton|Labelled|Typed|Here|Choice|Field|Side|Number|Tick)\((?:'[^']+', )?$", before)
                 if shown and not seen and re.fullmatch(r"[A-Z][a-z]+(\.\.\.)?", text):
                     seen = text not in NAMES
                 if seen:

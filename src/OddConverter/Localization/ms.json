@@ -332,5 +332,6 @@
   "{0} s left": "{0} saat lagi",
   "{0} min left": "{0} min lagi",
   "{0} h {1} min left": "{0} j {1} min lagi",
-  "Find a setting": "Cari tetapan"
+  "Find a setting": "Cari tetapan",
+  "{0} → about {1}": "{0} → kira-kira {1}"
 }

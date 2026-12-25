@@ -332,5 +332,6 @@
   "{0} s left": "Zbývá {0} s",
   "{0} min left": "Zbývá {0} min",
   "{0} h {1} min left": "Zbývá {0} h {1} min",
-  "Find a setting": "Najít nastavení"
+  "Find a setting": "Najít nastavení",
+  "{0} → about {1}": "{0} → asi {1}"
 }

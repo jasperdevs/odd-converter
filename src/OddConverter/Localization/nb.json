@@ -332,5 +332,6 @@
   "{0} s left": "{0} s igjen",
   "{0} min left": "{0} min igjen",
   "{0} h {1} min left": "{0} t {1} min igjen",
-  "Find a setting": "Finn en innstilling"
+  "Find a setting": "Finn en innstilling",
+  "{0} → about {1}": "{0} → ca. {1}"
 }

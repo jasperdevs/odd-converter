@@ -332,5 +332,6 @@
   "{0} s left": "{0}초 남음",
   "{0} min left": "{0}분 남음",
   "{0} h {1} min left": "{0}시간 {1}분 남음",
-  "Find a setting": "설정 찾기"
+  "Find a setting": "설정 찾기",
+  "{0} → about {1}": "{0} → 약 {1}"
 }

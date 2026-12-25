@@ -47,7 +47,7 @@
   "After": "Utána",
   "Mirrored": "Tükrözve",
   "Cropped": "Körbevágva",
-  "More options": "További beállítások",
+  "More options": "További lehetőségek",
   "Animations": "Animációk",
   "Pictures": "Képek",
   "Videos": "Videók",
@@ -61,8 +61,8 @@
   "Own settings": "Saját beállítások",
   "Save as preset...": "Mentés előbeállításként...",
   "Quality and size": "Minőség és méret",
-  "Options": "Beállítások",
-  "Fewer options": "Kevesebb beállítás",
+  "Options": "Lehetőségek",
+  "Fewer options": "Kevesebb lehetőség",
   "Files": "Fájlok",
   "One for each": "Mindegyikből külön",
   "Join into one": "Egyesítés egy fájlba",
@@ -269,7 +269,7 @@
   "There is no sound in this file.": "Ebben a fájlban nincs hang.",
   "Part {0}": "{0}. rész",
   "{0} keeps everything, so it can't get smaller. Choose MP3 or Opus.": "A(z) {0} mindent megőriz, ezért nem lehet kisebb. Válassza az MP3 vagy az Opus formátumot.",
-  "This Dolby Vision video can only be copied as it is. Choose “Keep as it is” in the options.": "Ezt a Dolby Vision videót csak változatlanul lehet átmásolni. Válassza a beállításoknál a „Maradjon, ahogy van” lehetőséget.",
+  "This Dolby Vision video can only be copied as it is. Choose “Keep as it is” in the options.": "Ezt a Dolby Vision videót csak változatlanul lehet átmásolni. Válassza ezt a lehetőségek közül: „Maradjon, ahogy van”.",
   "This video is too long to get that small.": "Ez a videó túl hosszú ahhoz, hogy ilyen kicsi legyen.",
   "This is too long to get that small.": "Ez túl hosszú ahhoz, hogy ilyen kicsi legyen.",
   "It can't be kept as it is like this, so it is encoded again.": "Így nem maradhat úgy, ahogy van, ezért újrakódolással készül.",
@@ -332,5 +332,6 @@
   "{0} s left": "{0} mp van hátra",
   "{0} min left": "{0} perc van hátra",
   "{0} h {1} min left": "{0} óra {1} perc van hátra",
-  "Find a setting": "Beállítás keresése"
+  "Find a setting": "Beállítás keresése",
+  "{0} → about {1}": "{0} → kb. {1}"
 }

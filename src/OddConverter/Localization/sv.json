@@ -332,5 +332,6 @@
   "{0} s left": "{0} s kvar",
   "{0} min left": "{0} min kvar",
   "{0} h {1} min left": "{0} h {1} min kvar",
-  "Find a setting": "Sök inställning"
+  "Find a setting": "Sök inställning",
+  "{0} → about {1}": "{0} → cirka {1}"
 }

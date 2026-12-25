@@ -332,5 +332,6 @@
   "{0} s left": "Još {0} s",
   "{0} min left": "Još {0} min",
   "{0} h {1} min left": "Još {0} h {1} min",
-  "Find a setting": "Pronađi postavku"
+  "Find a setting": "Pronađi postavku",
+  "{0} → about {1}": "{0} → oko {1}"
 }

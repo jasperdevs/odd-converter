@@ -332,5 +332,6 @@
   "{0} s left": "Mancano {0} s",
   "{0} min left": "Mancano {0} min",
   "{0} h {1} min left": "Mancano {0} h {1} min",
-  "Find a setting": "Cerca un'impostazione"
+  "Find a setting": "Cerca un'impostazione",
+  "{0} → about {1}": "{0} → circa {1}"
 }

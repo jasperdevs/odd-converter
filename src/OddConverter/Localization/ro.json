@@ -332,5 +332,6 @@
   "{0} s left": "Au mai rămas {0} s",
   "{0} min left": "Au mai rămas {0} min",
   "{0} h {1} min left": "Au mai rămas {0} h {1} min",
-  "Find a setting": "Caută o setare"
+  "Find a setting": "Caută o setare",
+  "{0} → about {1}": "{0} → aprox. {1}"
 }

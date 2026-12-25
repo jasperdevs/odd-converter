@@ -332,5 +332,6 @@
   "{0} s left": "Atlicis: {0} s",
   "{0} min left": "Atlicis: {0} min",
   "{0} h {1} min left": "Atlicis: {0} h {1} min",
-  "Find a setting": "Atrast iestatījumu"
+  "Find a setting": "Atrast iestatījumu",
+  "{0} → about {1}": "{0} → apm. {1}"
 }
