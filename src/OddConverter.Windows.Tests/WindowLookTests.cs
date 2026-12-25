@@ -112,3 +112,16 @@ public class WindowLookTests
         timer.Stop();
     }
 }
+
+public sealed class WindowsColorTests
+{
+    [Fact]
+    public void The_accent_color_is_that_of_Windows()
+    {
+        var color = new global::Windows.UI.ViewManagement.UISettings().GetColorValue(global::Windows.UI.ViewManagement.UIColorType.Accent);
+        Assert.Equal(255, color.A);
+        // The same color, as Windows keeps it: the fourth of eight, red first.
+        if (Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent", "AccentPalette", null) is byte[] { Length: 32 } palette)
+            Assert.Equal((palette[12], palette[13], palette[14]), (color.R, color.G, color.B));
+    }
+}

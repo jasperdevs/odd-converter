@@ -5,9 +5,10 @@
        not copied. docs-internal/SHARED-CODE.md says which and why. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net9.0-windows10.0.19041.0</TargetFramework>
+    <TargetFramework>net9.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Without a Windows version here, the 25 MB of Windows Runtime that nothing uses stay out. -->
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <NoWarn>$(NoWarn);WPF0001;WFO0003</NoWarn>
@@ -28,8 +29,6 @@
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
-    <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
-    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <PublishReadyToRun>true</PublishReadyToRun>
     <PublishReadyToRunComposite>false</PublishReadyToRunComposite>
   </PropertyGroup>
@@ -53,7 +52,7 @@
     <Page Include="$(Shared)UI\Controls\OddSnapTitleBar.xaml" Link="OddSnap\OddSnapTitleBar.xaml" />
     <Resource Include="Assets\oddconverter.ico" />
     <Resource Include="Assets\*.png" />
-    <Content Include="Localization\*.json" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="Localization\*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

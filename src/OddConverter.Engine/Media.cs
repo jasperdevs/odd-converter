@@ -194,12 +194,13 @@ internal static class Media
             if (seconds <= 0)
                 throw new ConversionException(Problems.Damaged);
             double bits = bytes * 8 * 0.97 / seconds;
+            int level = 0; // for an encoder that does not keep to the bits it gets: how much worse each time
             for (int attempt = 0; attempt < 5; attempt++)
             {
                 var fit = Fit.Choose(bits, width, height, options.Fps ?? video.Fps, info.Sound is not null && !options.RemoveSound) ?? throw new ConversionException("This video is too long to get that small.");
                 var filters = Filters(video, codecToUse, fit.Width, fit.Height, (fit.Width, fit.Height) != video.Shown, fit.Fps < video.Fps - 0.01 ? fit.Fps : null);
                 string encoder = Software(codecToUse);
-                string[] codec = [.. WithoutQuality(Encoder(encoder, video, options)), "-b:v", fit.VideoBits.ToString(CultureInfo.InvariantCulture)];
+                string[] codec = [.. WithoutQuality(Encoder(encoder, video, options)), .. level > 0 ? ["-crf", $"{level}"] : (string[])["-b:v", $"{fit.VideoBits}"]];
                 double from = attempt == 0 ? 0 : 0.9 + 0.02 * attempt, to = attempt == 0 ? 0.9 : 0.92 + 0.02 * attempt;
                 if (encoder is "libx264" or "libvpx-vp9")
                 {
@@ -214,7 +215,11 @@ internal static class Media
                 long size = new FileInfo(file.Path).Length;
                 if (size <= bytes)
                     return;
-                bits *= Math.Min(0.95, 0.97 * bytes / size);
+                double over = (double)size / bytes;
+                if (encoder == "libsvtav1" && level < 63)
+                    level = Math.Min(63, Math.Max(level, 35) + 2 + (int)Math.Ceiling(Math.Log2(over) * 6)); // 6 more is about half the size
+                else
+                    bits *= Math.Min(0.95, 0.97 / over);
             }
 
             throw new ConversionException("This video is too long to get that small.");

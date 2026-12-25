@@ -25,7 +25,7 @@ public partial class App : Application
         // Velopack starts the program for a moment while it installs, updates or removes it.
         VelopackApp.Build()
 #if WINDOWS
-            .OnBeforeUninstallFastCallback(_ => FileMenu.TrySet(false))
+            .OnBeforeUninstallFastCallback(_ => CleanUp())
             .OnAfterUpdateFastCallback(_ => FileMenu.Refresh())
 #endif
             .Run();
@@ -34,6 +34,10 @@ public partial class App : Application
         // The same program is the command line where there is only one file: in an AppImage, or an app of macOS.
         if (args is ["convert", ..])
             return RunCommandLine(args[1..]);
+
+        // For scripts, and for trying it out.
+        if (args is ["--file-menu", "on" or "off"])
+            return FileMenu.TrySet(args[1] == "on") ? 0 : 1;
 
         string[] files = [.. args.Where(arg => !arg.StartsWith("--", StringComparison.Ordinal)).Select(Path.GetFullPath)];
         if (!SingleInstance.TryBeFirst() && SingleInstance.HandOver(files))
@@ -44,6 +48,16 @@ public partial class App : Application
         app.InitializeComponent();
         return app.Run();
     }
+
+#if WINDOWS
+    /// <summary>OddConverter is being removed. Settings stay for the next time, what can be downloaded again does not.</summary>
+    private static void CleanUp()
+    {
+        FileMenu.TrySet(false);
+        try { Directory.Delete(AppPaths.Parts, recursive: true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+#endif
 
     private static int RunCommandLine(string[] args)
     {
@@ -130,7 +144,7 @@ public partial class App : Application
         }
     }
 
-    private static async Task AfterStartAsync()
+    private async Task AfterStartAsync()
     {
         await Task.Run(() => Unfinished.CleanUp(AppPaths.Data));
         await WhatsNewWindow.ShowIfDueAsync(Version, _isNewHere);
@@ -138,6 +152,8 @@ public partial class App : Application
         {
             await Task.Delay(TimeSpan.FromSeconds(5));
             await Updates.CheckAsync();
+            if (_arguments.Contains("--quit-when-updated"))
+                Shutdown(Updates.Ready is null ? 1 : 0);
         }
     }
 

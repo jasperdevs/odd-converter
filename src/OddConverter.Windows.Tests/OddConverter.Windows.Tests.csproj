@@ -3,7 +3,7 @@
   <!-- The Windows version: every window opens dark and light, and is saved as a picture when ODDCONVERTER_TEST_PICTURES
        names a folder. The windows do appear for a moment, so on a computer that is in use, run it on another desktop. -->
   <PropertyGroup>
-    <TargetFramework>net9.0-windows10.0.19041.0</TargetFramework>
+    <TargetFramework>net9.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>

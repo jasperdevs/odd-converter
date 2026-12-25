@@ -1,0 +1,88 @@
+name: Packages
+
+# Makes what people download, for every system, and tries it out there: installs, converts, updates and removes it.
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scripts/package/**', '.github/workflows/package.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, rid: win-x64, name: Windows x64 }
+          - { os: windows-11-arm, rid: win-arm64, name: Windows Arm }
+          - { os: ubuntu-22.04, rid: linux-x64, name: Linux x64 }
+          - { os: ubuntu-22.04-arm, rid: linux-arm64, name: Linux Arm }
+          - { os: macos-15, rid: osx-arm64, name: Mac Apple silicon }
+          - { os: macos-15-intel, rid: osx-x64, name: Mac Intel }
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.name }}
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Build packages
+        shell: bash
+        run: |
+          dotnet tool install -g vpk --version 0.0.1298
+          export PATH="$PATH:$HOME/.dotnet/tools"
+          scripts/package/pack.sh ${{ matrix.rid }} dist
+          AS=99.0.0 scripts/package/pack.sh ${{ matrix.rid }} newer
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Package-${{ matrix.rid }}
+          path: dist/
+          if-no-files-found: error
+
+      - name: Try it on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: scripts/package/try.ps1 -Setup (Get-Item dist/*-Setup-*.exe) -Updates newer -Pictures pictures
+
+      # On a screen that is only in memory, with a window manager.
+      - name: Try it on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb openbox imagemagick dbus-x11 x11-xserver-utils desktop-file-utils fonts-cantarell fonts-noto-core
+          cat > try-here.sh <<'TRY'
+          openbox & sleep 1
+          xsetroot -solid '#4a6fa5'
+          # Unpacked, because there is no FUSE. Every start uses the same folder, so none may delete it at its end.
+          export APPIMAGE_EXTRACT_AND_RUN=1 NO_CLEANUP=1
+          mkdir here && cp dist/App-OddConverter-Linux-*.AppImage here/OddConverter.AppImage && chmod +x here/OddConverter.AppImage
+          bash scripts/package/try.sh here/OddConverter.AppImage newer pictures
+          TRY
+          xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- bash try-here.sh
+
+      - name: Try it on macOS
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach dist/App-OddConverter-Mac-*.dmg -nobrowse -mountpoint image
+          cp -R image/OddConverter.app /Applications/
+          hdiutil detach image
+          codesign --verify --deep --strict --verbose=2 /Applications/OddConverter.app
+          bash scripts/package/try.sh /Applications/OddConverter.app/Contents/MacOS/OddConverter newer pictures
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Tried-${{ matrix.rid }}
+          path: pictures/
+          if-no-files-found: ignore

@@ -10,4 +10,5 @@ Console.CancelKeyPress += (_, press) =>
 };
 try { Console.OutputEncoding = Encoding.UTF8; }
 catch (IOException) { } // no terminal
+Unfinished.CleanUp(Path.GetDirectoryName(Ffmpeg.Folder)!);
 return await CommandLine.RunAsync(args, Console.Out, Console.Error, !Console.IsOutputRedirected, stopping.Token);

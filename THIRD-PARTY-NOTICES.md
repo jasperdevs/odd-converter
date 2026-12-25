@@ -1,0 +1,55 @@
+# What OddConverter is made of
+
+OddConverter is free software under the GNU General Public License, version 3 ([LICENSE](LICENSE)). Its source code is at https://github.com/jasperdevs/odd-converter, and each release has the code it was built from.
+
+It includes the software below. The `licenses` folder has the longer license texts and notices.
+
+## In the app
+
+| What | From | License |
+|---|---|---|
+| [OddSnap](https://github.com/jasperdevs/odd-snap): the look, the window parts and the toolkit for Linux and macOS | jasperdevs | GPL-3.0 |
+| [.NET](https://github.com/dotnet/runtime), Windows Presentation Foundation, Windows Forms, System.Text.Encoding.CodePages | .NET Foundation and contributors | MIT |
+| [Magick.NET](https://github.com/dlemstra/Magick.NET) | Dirk Lemstra | Apache-2.0 |
+| [ImageMagick](https://imagemagick.org) and the libraries in it, such as libheif, libde265, LibRaw, libjxl, libwebp, aom, librsvg and Little CMS | See [licenses/Magick.NET.txt](licenses/Magick.NET.txt) | ImageMagick License, LGPL-3.0, LGPL-2.1, BSD and others |
+| [PDFium](https://pdfium.googlesource.com/pdfium/), built by [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) | The PDFium Authors, Benoit Blanchon | Apache-2.0, BSD, MIT and others, see [licenses/PDFium.txt](licenses/PDFium.txt) |
+| [ExcelDataReader](https://github.com/ExcelDataReader/ExcelDataReader) | ExcelDataReader contributors | MIT |
+| [YamlDotNet](https://github.com/aaubry/YamlDotNet) | Antoine Aubry and contributors | MIT |
+| [Tomlyn](https://github.com/xoofx/Tomlyn), [Markdig](https://github.com/xoofx/markdig) | Alexandre Mutel | BSD-2-Clause |
+| [Velopack](https://github.com/velopack/velopack) | Velopack Ltd. | MIT |
+| [WPF UI](https://github.com/lepoco/wpfui) (Windows) | Leszek Pomianowski and WPF UI contributors | MIT |
+| [Avalonia](https://github.com/AvaloniaUI/Avalonia) (Linux, macOS) | The AvaloniaUI Project | MIT |
+| [SkiaSharp](https://github.com/mono/SkiaSharp) with Skia and HarfBuzz (Linux, macOS) | Microsoft Corporation, Google LLC, HarfBuzz contributors | MIT, BSD-3-Clause |
+| [Tmds.DBus.Protocol](https://github.com/tmds/Tmds.DBus) (Linux) | Tom Deseyn | MIT |
+| [Fluent System Icons](https://github.com/microsoft/fluentui-system-icons) (Linux, macOS) | Microsoft Corporation | MIT, see [licenses/FluentSystemIcons.txt](licenses/FluentSystemIcons.txt) |
+
+## Downloaded when it is first needed
+
+**FFmpeg** converts video and sound. It is not in the app. The first time you convert a video or a sound, OddConverter downloads it from the Python package index (files.pythonhosted.org), checks its SHA-256 and keeps it in OddConverter's own folder. OddConverter starts it as a separate program.
+
+- License: GPL-3.0. It was configured with `--enable-gpl --enable-version3`.
+- It is the unchanged file from the package [imageio-ffmpeg 0.8.2](https://pypi.org/project/imageio-ffmpeg/0.8.2/). Where those builds come from and how they are made is at https://github.com/imageio/imageio-binaries/tree/master/ffmpeg.
+- Source code: https://ffmpeg.org/download.html and, for the libraries in it, https://code.videolan.org/videolan/x264, https://bitbucket.org/multicoreware/x265_git, https://aomedia.googlesource.com/aom, https://gitlab.com/AOMediaCodec/SVT-AV1, https://chromium.googlesource.com/webm/libvpx, https://gitlab.xiph.org/xiph/opus and https://lame.sourceforge.io.
+
+FFmpeg is a trademark of Fabrice Bellard. OddConverter is not part of the FFmpeg project.
+
+## MIT License
+
+The parts above marked MIT are Copyright (c) their authors named there.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## BSD 2-Clause License
+
+The parts above marked BSD-2-Clause are Copyright (c) their authors named there. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

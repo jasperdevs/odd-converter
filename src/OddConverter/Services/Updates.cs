@@ -32,7 +32,7 @@ internal static class Updates
     {
         get
         {
-            try { return (_manager ??= new UpdateManager(new SimpleWebSource(Links.LatestFiles))).IsInstalled; }
+            try { return (_manager ??= new UpdateManager(new SimpleWebSource(Environment.GetEnvironmentVariable("ODDCONVERTER_UPDATES") is { Length: > 0 } test ? test : Links.LatestFiles))).IsInstalled; }
             catch (Exception ex)
             {
                 Log.Warning("updates", ex.Message);
