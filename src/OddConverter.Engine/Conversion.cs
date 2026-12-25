@@ -72,7 +72,8 @@ public static class Conversion
         }
 
         long memory = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes - GC.GetGCMemoryInfo().MemoryLoadBytes;
-        int light = (int)Math.Clamp(Math.Min(Environment.ProcessorCount / 2, memory / Images.TypicalMemory), 1, 8);
+        // Most of the work on a picture is done by one core.
+        int light = (int)Math.Clamp(Math.Min(Environment.ProcessorCount, memory / Images.TypicalMemory), 1, 16);
         using var lightGate = new SemaphoreSlim(light);
         using var heavyGate = new SemaphoreSlim(1);
         var pages = jobs.Where(job => job.IsPageOfOnePdf).ToList();

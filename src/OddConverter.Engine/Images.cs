@@ -373,6 +373,9 @@ internal static class Images
         throw new ConversionException(Problems.TooSmall);
     }
 
+    /// <summary>From a camera, by the kind of file it was. Drawings and screenshots are something else for a format that packs them.</summary>
+    private static bool IsPhoto(IMagickImage<ushort> picture) => picture.Format is MagickFormat.Jpeg or MagickFormat.Heic or MagickFormat.Dng || picture.GetExifProfile() is not null;
+
     private static byte[] Write(IMagickImage<ushort> picture, Format target, int quality)
     {
         picture.Quality = (uint)quality;
@@ -384,7 +387,8 @@ internal static class Images
                 picture.Settings.SetDefine(MagickFormat.Jpeg, "sampling-factor", quality >= 88 ? "4:4:4" : "4:2:0");
                 return picture.ToByteArray(MagickFormat.Jpeg);
             case "png":
-                picture.Quality = 95; // how hard it tries, not how it looks
+                // How hard it tries, not how it looks. On a photo, the last 4 % take five times as long.
+                picture.Quality = IsPhoto(picture) ? 35u : 75;
                 return picture.ToByteArray(MagickFormat.Png);
             case "webp":
                 picture.Settings.SetDefine(MagickFormat.WebP, "lossless", quality == 100);
@@ -394,7 +398,7 @@ internal static class Images
                 picture.Settings.SetDefine(MagickFormat.Heic, "speed", "6");
                 return picture.ToByteArray(MagickFormat.Avif);
             case "jxl":
-                picture.Settings.SetDefine(MagickFormat.Jxl, "effort", "5");
+                picture.Settings.SetDefine(MagickFormat.Jxl, "effort", IsPhoto(picture) ? "4" : "5");
                 return picture.ToByteArray(MagickFormat.Jxl);
             case "tiff":
                 picture.Settings.Compression = CompressionMethod.Zip;
