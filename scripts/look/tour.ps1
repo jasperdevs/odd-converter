@@ -70,7 +70,7 @@ function Find-Window([string] $title = 'OddConverter', [int] $seconds = 20) {
     Note "NOT FOUND: window $title"
 }
 
-function Find-Part([string] $name, $in = $null, [int] $seconds = 5) {
+function Find-Part([string] $name, $in = $null, [int] $seconds = 5, [switch] $quiet) {
     for ($i = 0; $i -lt $seconds * 10; $i++) {
         foreach ($root in @($in ?? $A::RootElement.FindAll($Tree::Children, [System.Windows.Automation.PropertyCondition]::new($A::ProcessIdProperty, $script:app.Id)))) {
             $found = $root.FindFirst($Tree::Descendants, [System.Windows.Automation.PropertyCondition]::new($A::NameProperty, $name))
@@ -78,7 +78,7 @@ function Find-Part([string] $name, $in = $null, [int] $seconds = 5) {
         }
         Start-Sleep -Milliseconds 100
     }
-    Note "NOT FOUND: $name"
+    if (-not $quiet) { Note "NOT FOUND: $name" }
 }
 
 $script:x, $script:y = 400, 300
@@ -128,7 +128,7 @@ function Close-App {
     if (-not $script:app.WaitForExit(8000)) { Note 'DID NOT CLOSE'; $script:app.Kill() }
 }
 
-function Wait-For([string] $name, [int] $seconds) { for ($i = 0; $i -lt $seconds * 5; $i++) { if (Find-Part $name -seconds 0.1 2>$null) { return }; Start-Sleep -Milliseconds 200 }; Note "NEVER CAME: $name" }
+function Wait-For([string] $name, [int] $seconds) { for ($i = 0; $i -lt $seconds; $i++) { if (Find-Part $name -seconds 1 -quiet) { return } }; Note "NEVER CAME: $name" }
 
 function Scene([string] $name, [scriptblock] $do) {
     if ($Only.Count -and $name -notin $Only) { return }

@@ -59,6 +59,7 @@ Scene 'cut' {
     # The strip has no name of its own. It lies above the box for the start.
     $box = (Find-Part 'Start' $view).Current.BoundingRectangle; $all = $view.Current.BoundingRectangle
     if ($box) { $y = $box.Y - 75; $left = $all.X + 27; $right = $all.Right - 27; $width = $right - $left; Drag $left $y ($left + $width * 0.3) $y; Start-Sleep 2; Drag $right $y ($left + $width * 0.7) $y; Start-Sleep 3 }
+    Click 'Play' 2500; Click 'Pause' 1000
     Click 'Done' 1500
     Click 'Convert' 6000
 }
@@ -75,7 +76,7 @@ Scene 'preset' {
 Scene 'convert' {
     Open-App (@($photos) + "$Files\Summer"); Start-Sleep 3
     Click 'Convert' 200
-    Wait-For 'Show in folder' 300; Start-Sleep 1
+    Wait-For 'Start over' 300; Start-Sleep 1
     Click 'Start over' 900
 }
 
