@@ -15,8 +15,8 @@ internal static class AppCommands
         {
             return question switch
             {
-                ["file-menu", var wanted] => Switch(wanted, FileMenu.IsOn, FileMenu.TrySet),
-                ["terminal", var wanted] => Switch(wanted, TerminalCommand.IsOn, TerminalCommand.TrySet),
+                ["file-menu", var wanted] => Switch(wanted, FileMenu.IsOn, FileMenu.TrySet, asked => asked.AskedAboutFileMenu = true),
+                ["terminal", var wanted] => Switch(wanted, TerminalCommand.IsOn, TerminalCommand.TrySet, asked => asked.AskedAboutTerminal = true),
                 ["update", var how] => await UpdateAsync(install: how == "install").ConfigureAwait(false),
                 ["news", var version] => await NewsAsync(version).WaitAsync(stop).ConfigureAwait(false),
                 ["show", var path] => Show(path),
@@ -31,10 +31,12 @@ internal static class AppCommands
         }
     }
 
-    private static (int, string) Switch(string wanted, bool isOn, Func<bool, bool> set)
+    /// <param name="remember">Then the window doesn't ask about it any more.</param>
+    private static (int, string) Switch(string wanted, bool isOn, Func<bool, bool> set, Action<Preferences> remember)
     {
         if (wanted == "status")
             return (0, isOn ? "on" : "off");
+        Preferences.Change(remember);
         return set(wanted == "on") ? (0, "") : (1, $"It did not work. The reason is in {Log.Folder}.");
     }
 
