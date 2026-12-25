@@ -145,7 +145,7 @@ public sealed class EditTests(Samples samples)
         Ffmpeg.Run(["-i", part, "-frames:v", "1", still], null, default);
         using var frame = new MagickImage(still);
         var color = frame.GetPixels().GetPixel(32, 32).ToColor()!;
-        Assert.True(color.G > 200 && color.R < 60 && color.B < 60, color.ToString());
+        Assert.True(color.G > 0xC000 && color.R < 0x3000 && color.B < 0x3000, color.ToString());
     }
 
     [Fact]

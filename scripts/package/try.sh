@@ -122,7 +122,7 @@ check "the menu is gone again" bash -c "! ls ~/Library/Services/*OddConverter* ~
 # An update, from a server on this machine.
 (cd "$updates" && python3 -m http.server 8765 > /dev/null 2>&1) &
 server=$!
-sleep 2
+for _ in $(seq 60); do curl -s -o /dev/null http://127.0.0.1:8765 && break; sleep 1; done
 # The app updates itself, and later a copy of the old one is updated from the terminal.
 if [ "$(uname)" = Darwin ]; then
     cp -R "$(dirname "$program")/../.." "$work/Copy.app"

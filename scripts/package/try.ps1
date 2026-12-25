@@ -132,7 +132,7 @@ Stop-App
 
 # An update, from a server on this machine.
 $server = Start-Process python -ArgumentList '-m http.server 8765 --bind 127.0.0.1' -WorkingDirectory $Updates -WindowStyle Hidden -PassThru
-Start-Sleep 2
+for ($i = 0; $i -lt 60 -and -not (Test-NetConnection 127.0.0.1 -Port 8765 -InformationLevel Quiet -WarningAction Ignore); $i++) { Start-Sleep 1 }
 $env:ODDCONVERTER_UPDATES = 'http://127.0.0.1:8765'
 Check 'finds the update from a terminal' ([bool]((oddconverter update --check) -match '99.0.0'))
 $run = Start-Process $program -ArgumentList '--quit-when-updated' -Wait -PassThru
