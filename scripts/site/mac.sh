@@ -50,21 +50,15 @@ end tell
 SCRIPT
 sleep 3
 mac take "$out" finder-files Finder
-# The menu is another one with every macOS, so its last entries are all opened: up, and then to the right.
-for n in 1 2 3 4 5; do
-    mac click 370 230
-    sleep 2
-    [ $n = 1 ] && mac take "$out" finder-menu Finder
-    for i in $(seq $n); do mac key 126; done
-    mac key 124
-    sleep 2
-    mac take "$out" "finder-up$n" Finder
-    mac key 125
-    sleep 1
-    mac take "$out" "finder-up$n-down" Finder
-    mac key 53 53 53
-    sleep 1
-done
+# On macOS 26 the entry is the second from the end, before "Set Desktop Picture".
+mac click 370 230
+sleep 2
+mac take "$out" finder-menu Finder
+mac key 126 126
+sleep 2
+mac take "$out" finder-entry Finder
+mac key 53 53 53
+sleep 1
 "$program" --cli settings file-menu off
 osascript -e 'tell application "Finder" to close every window'
 

@@ -23,7 +23,7 @@ Mail has a catch: attachments grow by about a third on their way, because mail c
 
 ## Type the size
 
-![A video of 66 MB is made to fit into 25 MB](fit)
+![A video of 53 MB is made to fit into 25 MB](fit)
 
 1. Drop the video on OddConverter.
 2. Choose **Fit into a size** and type a number, like 18 MB. For Discord there is **Small enough for Discord**.

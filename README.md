@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="site/public/assets/site/fit.webp" alt="A video of 66 MB is made to fit into 25 MB" width="100%" />
+  <img src="site/public/assets/site/fit.webp" alt="A video of 53 MB is made to fit into 25 MB" width="100%" />
 </p>
 
 ## Everything it does

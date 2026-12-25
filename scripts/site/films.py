@@ -274,43 +274,48 @@ def play(folder, name):
 
 
 def taken(film, name, zoom, corner):
-    """The windows that scripts/site/mac.sh took of the screen of a Mac, from the back to the front."""
+    """What scripts/site/mac.sh took of the screen of a Mac."""
     film.origin, film.scale = (-corner[0] * zoom, -corner[1] * zoom), zoom
     shown = desktop(film.width, film.height).copy()
-    for window in json.loads((FOLDER / f"{name}.json").read_text())["windows"]:
-        picture = Image.open(FOLDER / window["file"]).convert("RGBA").resize((round(window["width"] * zoom), round(window["height"] * zoom)), Image.Resampling.LANCZOS)
-        whole = Image.new("RGBA", picture.size, (*GLASS, 255))
-        whole.alpha_composite(picture)
-        there = picture.getchannel("A").point(lambda alpha: min(255, alpha * 2))  # glass is a little see-through
-        x, y = map(round, film.place(window["x"], window["y"]))
-        shade = Image.new("L", shown.size)
-        shade.paste(there, (x, y + round(film.width / 90)))
-        shown.paste((0, 0, 0), (0, 0), shade.filter(ImageFilter.GaussianBlur(film.width / 52)).point(lambda alpha: round(alpha * 0.45)))
-        shown.paste(whole.convert("RGB"), (x, y), there)
+    windows = json.loads((FOLDER / f"{name}.json").read_text())["windows"]
+    # The picture of a window has its menus in it.
+    left, top = min(window["x"] for window in windows), min(window["y"] for window in windows)
+    right, bottom = max(window["x"] + window["width"] for window in windows), max(window["y"] + window["height"] for window in windows)
+    picture = Image.open(FOLDER / windows[0]["file"]).convert("RGBA").resize((round((right - left) * zoom), round((bottom - top) * zoom)), Image.Resampling.LANCZOS)
+    whole = Image.new("RGBA", picture.size, (*GLASS, 255))
+    whole.alpha_composite(picture)
+    there = picture.getchannel("A").point(lambda alpha: min(255, alpha * 2))  # glass is a little see-through
+    x, y = map(round, film.place(left, top))
+    shade = Image.new("L", shown.size)
+    shade.paste(there, (x, y + round(film.width / 90)))
+    shown.paste((0, 0, 0), (0, 0), shade.filter(ImageFilter.GaussianBlur(film.width / 52)).point(lambda alpha: round(alpha * 0.45)))
+    shown.paste(whole.convert("RGB"), (x, y), there)
     film.base = shown
 
 
-# On the screen of mac.sh: a photo, "Quick Actions" in the menu, and "Convert with OddConverter" beside it.
-FINDER = {"photo": (370, 215), "actions": (420, 640), "entry": (720, 640)}
+# On the screen of mac.sh: a photo, and "Convert with OddConverter" in its menu.
+FINDER = {"photo": (371, 224), "entry": (465, 668)}
 
 
 def menu():
     """The menu of Finder, and then what OddConverter shows."""
     film = Film("menu")
-    zoom, corner = 1.12, (30, 40)
+    zoom, corner = 1.12, (-46, 25)
     taken(film, "finder-files", zoom, corner)
     film.hold(0.5)
     film.move(film.place(*FINDER["photo"]), 0.7)
     film.click()
     taken(film, "finder-menu", zoom, corner)
     film.hold(0.2)
-    film.move(film.place(*FINDER["actions"]), 0.6)
-    taken(film, "finder-actions", zoom, corner)
-    film.hold(0.2)
-    film.move(film.place(*FINDER["entry"]), 0.6)
+    film.move(film.place(*FINDER["entry"]), 0.9)
+    taken(film, "finder-entry", zoom, corner)
+    film.hold(0.3)
     film.still = len(film.frames) - 1
     film.hold(0.2)
     film.click()
+    # Without this, WebP keeps parts of Finder that have nearly the same color.
+    film.base = desktop(film.width, film.height).copy()
+    film.hold(0.15)
     shots = json.loads((FOLDER / "menu.json").read_text())
     for shot in (shots[0], shots[-1]):
         picture = Image.open(FOLDER / f"menu-{shot['name']}.png")
@@ -330,13 +335,13 @@ def commands():
     corner = (window["x"] + (window["width"] - film.width / zoom) / 2, window["y"] + (window["height"] - film.height / zoom) / 2)
     for file, begin, end in zip(files, times, [*times[1:], times[-1] + 1.5]):
         taken(film, file.stem, zoom, corner)
-        film.hold(min(end - begin, 0.5) if end != times[-1] + 1.5 else 1.5)
+        film.hold(min(end - begin, 0.1) if end != times[-1] + 1.5 else 1.5)
     film.still = len(film.frames) - 1
     film.save()
 
 
 if __name__ == "__main__":
-    drawn_films = {name: film for name, film, needs in (("menu", menu, "finder-actions.json"), ("commands", commands, "terminal-000.json")) if (FOLDER / needs).exists()}
+    drawn_films = {name: film for name, film, needs in (("menu", menu, "finder-entry.json"), ("commands", commands, "terminal-000.json")) if (FOLDER / needs).exists()}
     names = ONLY or [path.stem for path in FOLDER.glob("*.json") if (FOLDER / f"{path.stem}-files.png").exists() and path.stem not in ("menu", "three") or path.stem == "location"] + list(drawn_films)
     for name in names:
         drawn_films[name]() if name in drawn_films else play(FOLDER, name)
