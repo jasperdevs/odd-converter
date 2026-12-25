@@ -76,6 +76,8 @@ def prepare():
             shutil.copy(FILES / f"{name}/{n % 8:03}.{name}", FILES / f"{name}/{n:03}.{name}")
     run([given.ffmpeg, "-v", "error", "-y", "-loop", "1", "-framerate", "30", "-i", FILES / "jpg/001.jpg", "-f", "lavfi", "-i", "sine=440:r=48000", "-t", "40",
          "-vf", "crop=1920:1080:x='1000+900*sin(t/3)':y='900+700*cos(t/4)',noise=alls=6:allf=t", "-c:v", "libx264", "-preset", "veryfast", "-crf", "17", "-pix_fmt", "yuv420p", "-c:a", "aac", FILES / "video.mkv"])
+    # As a phone records it. The other video can be copied into an MP4, this one has to be encoded again.
+    run([given.ffmpeg, "-v", "error", "-y", "-i", FILES / "video.mkv", "-c:v", "libx265", "-preset", "veryfast", "-crf", "22", "-tag:v", "hvc1", "-c:a", "copy", FILES / "phone.mov"])
     with wave.open(str(FILES / "sound.wav"), "wb") as sound:
         sound.setnchannels(2)
         sound.setsampwidth(2)
@@ -127,7 +129,7 @@ def measure(command, cwd):
 def tasks():
     """What to do, and the command of each converter. {out} is an empty folder that each run gets."""
     ours, ffmpeg, magick, handbrake, office = given.ours, given.ffmpeg, given.magick, given.handbrake, given.office
-    video, sound, table = FILES / "video.mkv", FILES / "sound.wav", FILES / "table.csv"
+    video, phone, sound, table = FILES / "video.mkv", FILES / "phone.mov", FILES / "sound.wav", FILES / "table.csv"
 
     def folder(name, to, quality):
         return {
@@ -142,10 +144,10 @@ def tasks():
     yield "heic", f"{given.photos} HEIC photos to JPG", folder("heic", "jpg", 90)
     yield "webp", f"{given.photos} JPG photos to WebP", folder("jpg", "webp", 86)
     yield "png", f"{given.photos} PNG pictures to JPG", folder("png", "jpg", 90)
-    yield "video", "40 s of 1080p video to H.264, on the processor", {
-        "OddConverter": ours and [ours, video, "--to", "mp4", "--codec", "h264", "--quality", "good", "--size", "1080", "--fps", "30", "--graphics", "never", "-o", OUT],
-        "HandBrake": handbrake and [handbrake, "--preset", "Fast 1080p30", "-i", video, "-o", OUT / "v.mp4"],
-        "FFmpeg": ffmpeg and [ffmpeg, "-i", video, "-c:v", "libx264", OUT / "v.mp4"]}
+    yield "video", "40 s of 1080p H.265 video to H.264, on the processor", {
+        "OddConverter": ours and [ours, phone, "--to", "mp4", "--codec", "h264", "--graphics", "never", "-o", OUT],
+        "HandBrake": handbrake and [handbrake, "--preset", "Fast 1080p30", "-i", phone, "-o", OUT / "v.mp4"],
+        "FFmpeg": ffmpeg and [ffmpeg, "-i", phone, "-c:v", "libx264", OUT / "v.mp4"]}
     yield "copy", "MKV to MP4, as the app does it by itself", {
         "OddConverter": ours and [ours, video, "--to", "mp4", "-o", OUT],
         "HandBrake": handbrake and [handbrake, "--preset", "Fast 1080p30", "-i", video, "-o", OUT / "v.mp4"],
