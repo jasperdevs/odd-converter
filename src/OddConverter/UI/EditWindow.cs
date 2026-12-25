@@ -22,7 +22,8 @@ namespace OddConverter.UI;
 /// </summary>
 internal sealed class EditWindow : Window
 {
-    private const int Pixels = 1600;
+    /// <summary>As much as a window shows. To compare them, every pixel can matter.</summary>
+    private int Pixels => _isComparing ? 5000 : 1600;
     private static readonly (string Name, string? Shape)[] Shapes = [("Whole picture", null), ("Free", "free"), ("1:1", "1:1"), ("4:3", "4:3"), ("3:2", "3:2"), ("16:9", "16:9"), ("9:16", "9:16"), ("4:5", "4:5")];
 
     private readonly Source _source;
@@ -34,7 +35,7 @@ internal sealed class EditWindow : Window
     private readonly CancellationTokenSource _closing = new();
     private readonly DispatcherTimer _soon = new() { Interval = TimeSpan.FromMilliseconds(350) };
     private readonly System.Windows.Controls.ComboBox? _shapes;
-    private readonly Button? _compare, _play;
+    private readonly Button? _compare, _play, _zoom;
     private Player? _player;
     private readonly Button _done;
     private readonly TextBox? _start, _end, _pages;
@@ -125,7 +126,11 @@ internal sealed class EditWindow : Window
             var target = Parts.Choice("Convert to", _targets.Select(format => (format.Name, format, (string?)null)), Target, format =>
             {
                 _own = format == _usual ? null : format;
-                ShowCut();
+                // Who paused it and now wants a picture wants this one.
+                if (TakesMoment && _bar is not null)
+                    SetMoment(_bar.Position);
+                else
+                    ShowCut();
                 Changed();
             }, 112);
             target.ToolTip = Parts.T("Convert to");
@@ -138,6 +143,10 @@ internal sealed class EditWindow : Window
             _compare = Parts.IconButton('\uE890', "Compare", ToggleCompare, showText: true, quiet: false);
             _compare.ToolTip = Parts.T("The original on the left, the new file on the right.");
             Tool(_compare, 12);
+            _zoom = Parts.IconButton('\uE721', "Zoom", () => _view.Zoom(!_view.IsZoomed), showText: true, quiet: false);
+            _zoom.Visibility = Visibility.Collapsed;
+            _view.Zoomed += () => MarkOn(_zoom, _view.IsZoomed);
+            Tool(_zoom, 12);
         }
 
         about.Children.Add(_size);
@@ -413,7 +422,7 @@ internal sealed class EditWindow : Window
         {
             var whole = RecordingTimeline.Whole(_about.Length);
             _bar.Timeline = TakesMoment ? whole : whole.WithEnd(Edit.End ?? _about.Length).WithStart(Edit.Start);
-            if (TakesMoment && _player is null)
+            if (TakesMoment && _player is null && _bar.Position != Edit.Start)
                 _bar.MoveTo(Edit.Start);
             ShowNow();
         }
@@ -433,7 +442,7 @@ internal sealed class EditWindow : Window
             var at = _bar.Position;
             StopPlaying(draws: false);
             box.Text = Edit.Time(Rounded(at)); // the rest happens as if it was typed
-        });
+        }, quiet: false);
         button.Width = double.NaN;
         button.Padding = new Thickness(8, 0, 8, 0);
         button.Content = Parts.Words(Parts.T(word), wraps: false);
@@ -779,6 +788,8 @@ internal sealed class EditWindow : Window
 
         _isComparing = true;
         MarkCompare();
+        _original = null; // in full
+        _ = DrawAsync();
         _ = GuessAsync();
     }
 
@@ -786,17 +797,24 @@ internal sealed class EditWindow : Window
     {
         _isComparing = false;
         _view.Result = null;
+        _view.Zoom(false);
         MarkCompare();
     }
 
     private void MarkCompare()
     {
         _view.IsWaiting = _isComparing;
-        if (_compare is null)
-            return;
-        _compare.Appearance = _isComparing ? Wpf.Ui.Controls.ControlAppearance.Primary : Wpf.Ui.Controls.ControlAppearance.Secondary;
-        foreach (var part in ((StackPanel)_compare.Content).Children.OfType<TextBlock>())
-            part.SetResourceReference(TextBlock.ForegroundProperty, _isComparing ? "TextOnAccentFillColorPrimaryBrush" : "TextFillColorPrimaryBrush");
+        if (_zoom is not null)
+            _zoom.Visibility = _isComparing ? Visibility.Visible : Visibility.Collapsed;
+        if (_compare is not null)
+            MarkOn(_compare, _isComparing);
+    }
+
+    private static void MarkOn(Button button, bool on)
+    {
+        button.Appearance = on ? Wpf.Ui.Controls.ControlAppearance.Primary : Wpf.Ui.Controls.ControlAppearance.Secondary;
+        foreach (var part in ((StackPanel)button.Content).Children.OfType<TextBlock>())
+            part.SetResourceReference(TextBlock.ForegroundProperty, on ? "TextOnAccentFillColorPrimaryBrush" : "TextFillColorPrimaryBrush");
     }
 
     private void Finish()

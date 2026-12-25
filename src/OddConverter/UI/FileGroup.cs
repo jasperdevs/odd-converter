@@ -231,22 +231,28 @@ internal sealed class FileGroup
 
     private void ShowChoices() => Parts.KeepFocus(_choices, MakeChoices);
 
+    /// <summary>All of them become this.</summary>
+    internal void Choose(Format format)
+    {
+        Target = format;
+        _targetWasChosen = true;
+        BecomeAlike();
+        // A preset is for its format. Its size must not stay behind where nobody sees it.
+        if (_chosen.Name is not null)
+            _chosen = new Choices();
+        Fit();
+        // Who once made a GIF of a video doesn't want that of the next film.
+        if (Kind != Kind.Video || format.Kind == Kind.Video)
+            Preferences.Change(preferences => preferences.LastTargets[Key] = format.Id);
+        Again();
+    }
+
     private void MakeChoices()
     {
         _wrong.Clear(); // the fields are made anew, or are gone
         _title.Text = $"{Parts.T(Title)} ({Items.Count.ToString("N0", CultureInfo.CurrentCulture)})";
         _choices.Children.Clear();
-        var target = Parts.Choice("Convert to", Targets().Select(format => (WouldBeOne(format) ? Parts.T("One {0}", format.Name) : IsAllOf(format) ? !IsForDetails && Items.TrueForAll(item => item.Edit == Edit.None && item.Pages is null) ? Parts.T("Smaller {0}", format.Name) : format.Name : format.Name, format, (string?)null)), Target, format =>
-        {
-            Target = format;
-            _targetWasChosen = true;
-            BecomeAlike();
-            Fit();
-            // Who once made a GIF of a video doesn't want that of the next film.
-            if (Kind != Kind.Video || format.Kind == Kind.Video)
-                Preferences.Change(preferences => preferences.LastTargets[Key] = format.Id);
-            Again();
-        }, 112);
+        var target = Parts.Choice("Convert to", Targets().Select(format => (WouldBeOne(format) ? Parts.T("One {0}", format.Name) : format.Name, format, (string?)null)), Target, Choose, 112);
         _choices.Children.Add(target);
 
         if (Ways() is { Count: > 0 } ways)
@@ -281,8 +287,6 @@ internal sealed class FileGroup
         {
             _more.Visibility = Visibility.Collapsed;
         }
-
-        bool IsAllOf(Format format) => Items.TrueForAll(item => item.Source.Format == format);
     }
 
     /// <summary>What is chosen for the list is for all of them. A PDF of three photos in which two are missing would be bad to find out later.</summary>
@@ -588,7 +592,7 @@ internal sealed class FileGroup
         {
             int? number = int.TryParse(text, NumberStyles.None, CultureInfo.CurrentCulture, out int typed) && typed >= least && typed <= most ? typed : null;
             if (number is null && text.Trim().Length > 0)
-                _wrong[name] = $"{Parts.T(name)}: {right}";
+                _wrong[name] = right;
             else
                 _wrong.Remove(name);
             changed(number);
@@ -656,6 +660,16 @@ internal sealed class FileGroup
         Changed?.Invoke();
     }
 
+    /// <summary>Files that become one do so in the order of the list.</summary>
+    private void Move(FileItem item, int by)
+    {
+        int from = Items.IndexOf(item), to = from + by;
+        if (_isLocked || to < 0 || to >= Items.Count)
+            return;
+        (Items[from], Items[to]) = (Items[to], Items[from]);
+        Again();
+    }
+
     private void ChooseTarget(FileItem item, Format target)
     {
         item.Target = target == Target ? null : target;
@@ -691,6 +705,8 @@ internal sealed class FileGroup
     private void SaySize(string text)
     {
         _saidSize = text;
+        if (_chosen.Side is { } side && _chosen.IsRight)
+            text += $" · {(side.EndsWith('%') ? side : Kind == Kind.Video ? side + "p" : side + " px")}";
         // The date is in the file, and reading that would take too long here.
         _guess.Text = _ownPattern is { } own ? $"{text} · {(own.Contains("{date}", StringComparison.OrdinalIgnoreCase) ? own : Engine.Names.First(own, Items[0].Source, Items.Count))}" : _usualPattern is null ? text : $"{text} · {_usualPattern}";
     }
@@ -774,7 +790,7 @@ internal sealed class FileGroup
         _shown.Clear();
         foreach (var item in Items.Take(_room))
         {
-            var row = new FileRow(item, new RowActions(Remove, CanEdit(item) ? Open : null, Items.Count > 1 ? Formats.TargetsOf(item.Source) : [], () => Target, ChooseTarget)) { IsLocked = _isLocked };
+            var row = new FileRow(item, new RowActions(Remove, CanEdit(item) ? Open : null, Items.Count > 1 && !BecomesOne ? Formats.TargetsOf(item.Source) : [], () => Target, ChooseTarget, BecomesOne ? Move : null) { Place = Items.IndexOf(item) + 1, IsLast = item == Items[^1] }) { IsLocked = _isLocked };
             _shown.Add(item, row);
             _rows.Children.Add(row.View);
         }

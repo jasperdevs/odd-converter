@@ -10,6 +10,7 @@ internal sealed record Preset(string Name, string Note, Func<Options, Options> A
     public static readonly Preset
         Good = new("Good quality", "Looks the same, and is a lot smaller than it could be.", options => options),
         Small = new("Smaller file", "A bit less detail for a much smaller file.", options => options with { Quality = Quality.Small }),
+        Smallest = new("Smallest file", "For reading on a screen. Its pictures lose detail.", options => options with { Quality = Quality.Small, ExactQuality = 40 }),
         Best = new("Best quality", "For editing later. The files are larger.", options => options with { Quality = Quality.Best }),
         Fit = new("Fit into a file size", "Never larger than the size you type.", options => options, AsksSize: true),
         Everywhere = new("Plays everywhere", "Every phone, TV, and browser can play it.", options => options),
@@ -27,7 +28,7 @@ internal sealed record Preset(string Name, string Note, Func<Options, Options> A
         "mkv" => from == Kind.Video ? [AsIs with { Name = "Good quality", Note = "What fits is copied, so nothing is lost." }, Small, Discord, Fit, Best] : [Good, Discord, Fit],
         "webm" => from == Kind.Video ? [Good, Small, Discord, Fit, Best] : [Good, Discord, Fit],
         "gif" => from == Kind.Video ? [Good, Small, Discord, Fit, Best] : [Good, Discord, Fit],
-        "pdf" when from == Kind.Document => [Same, Small, Fit],
+        "pdf" when from == Kind.Document => [Same, Small, Smallest, Fit],
         "pdf" when from != Kind.Picture => [],
         "jpg" when from == Kind.Video => [Good, Small, Best],
         "jpg" or "webp" or "avif" or "jxl" or "pdf" => [Good, Small, Best, Fit],

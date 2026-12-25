@@ -6,8 +6,8 @@ The first version of OddConverter.
 - **Documents.** Word, OpenDocument, EPUB, HTML, and Markdown become a PDF, or each other. For some of them, a part is downloaded the first time.
 - **PDFs.** Pictures into one PDF, and a PDF into pictures or text. Join PDFs, take pages out, or make them smaller.
 - **Tables and data.** Between Excel, CSV, JSON, YAML, and TOML.
-- **Cut, crop, and turn.** Click the pencil beside a file, and play it to find the right moment. Several videos, sounds, or PDFs can become one file.
-- **See it first.** Small pictures in the list show which file is which. Compare a picture before and after, and see how large new files will be.
+- **Cut, crop, and turn.** Click the pencil beside a file, and play it to find the right moment. Several videos, sounds, or PDFs can become one file, in the order you like.
+- **See it first.** Small pictures in the list show which file is which. Compare a picture before and after, pixel by pixel if you like, and see how large new files will be.
 - **Nothing gets worse for nothing.** The location comes out of a JPG without touching the picture, and a video that only needs another wrapper is copied.
 - **Make it fit.** Choose "Small enough for Discord", or type a size.
 - **Your own way.** Save what you chose as a preset, and name new files by a pattern. Single files can get another format.

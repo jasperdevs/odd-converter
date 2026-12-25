@@ -18,7 +18,14 @@ namespace OddConverter.UI;
 /// <param name="Open">Shows the file by itself. Null when there is nothing to change about it.</param>
 /// <param name="Targets">What it could become by itself. Empty when it is the only one, because then the list says it.</param>
 /// <param name="Usual">What the others become.</param>
-internal sealed record RowActions(Action<FileItem> Remove, Action<FileItem>? Open, IReadOnlyList<Format> Targets, Func<Format> Usual, Action<FileItem, Format> Choose);
+/// <param name="Move">Puts it before or behind the next one. Null when their order makes no difference.</param>
+internal sealed record RowActions(Action<FileItem> Remove, Action<FileItem>? Open, IReadOnlyList<Format> Targets, Func<Format> Usual, Action<FileItem, Format> Choose, Action<FileItem, int>? Move)
+{
+    /// <summary>Which one it is, from 1.</summary>
+    public int Place { get; init; }
+
+    public bool IsLast { get; init; }
+}
 
 /// <summary>One file in the list: its name, its size, what it becomes, how it is going, and what went wrong.</summary>
 internal sealed class FileRow
@@ -29,6 +36,7 @@ internal sealed class FileRow
     private readonly TextBlock _becomes = Parts.Words("", quiet: true, wraps: false);
     private readonly Button _remove, _show;
     private readonly Button? _target, _edit;
+    private readonly StackPanel? _moves;
     private readonly StackPanel _texts;
     private readonly Border? _small;
     private readonly ProgressBar _progress = new() { Height = 3, Maximum = 1, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 12, 1), Visibility = Visibility.Collapsed };
@@ -40,7 +48,7 @@ internal sealed class FileRow
     public FileRow(FileItem item, RowActions does)
     {
         (_item, _does) = (item, does);
-        var name = Parts.Words(item.Source.Name, wraps: false);
+        var name = Parts.Words(does.Move is null ? item.Source.Name : $"{does.Place}.  {item.Source.Name}", wraps: false);
         name.ToolTip = item.Source.Path;
         Parts.KeepOrder(name);
         Parts.KeepOrder(_size);
@@ -60,6 +68,20 @@ internal sealed class FileRow
             _target.Content = WindowParts.Row(6, _becomes, Parts.Glyph('\uE70D', 10, "TextFillColorSecondaryBrush"));
         }
 
+        if (does.Move is { } move)
+        {
+            var up = Parts.IconButton('\uE70D', "Move up", () => move(item, -1));
+            var glyph = (TextBlock)up.Content;
+            (glyph.RenderTransformOrigin, glyph.RenderTransform) = (new System.Windows.Point(0.5, 0.5), new System.Windows.Media.ScaleTransform(1, -1));
+            var down = Parts.IconButton('\uE70D', "Move down", () => move(item, 1));
+            // The first and the last keep the place of theirs, so that all are below each other.
+            (up.Opacity, up.IsEnabled) = does.Place == 1 ? (0, false) : (1, true);
+            (down.Opacity, down.IsEnabled) = does.IsLast ? (0, false) : (1, true);
+            foreach (var button in (Button[])[up, down])
+                AutomationProperties.SetHelpText(button, item.Source.Name);
+            _moves = WindowParts.Row(0, up, down);
+        }
+
         var line = new Grid { MinHeight = 44 };
         // With many of them, the name says which one it is.
         if (Thumbnails.Has(item.Source))
@@ -73,7 +95,7 @@ internal sealed class FileRow
             ShowSmall();
         }
 
-        UIElement?[] parts = [_mark, _small, _texts, _size, _target, _edit, new Grid { Children = { _remove, _show } }];
+        UIElement?[] parts = [_mark, _small, _texts, _size, _target ?? (UIElement?)_moves, _edit, new Grid { Children = { _remove, _show } }];
         for (int column = 0; column < parts.Length; column++)
         {
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = column switch { 0 => new(28), 2 => new(1, GridUnitType.Star), _ => GridLength.Auto } });
@@ -208,6 +230,8 @@ internal sealed class FileRow
         AutomationProperties.SetName(_remove, says);
         if (_edit is not null)
             Turn(_edit, !_isLocked);
+        if (_moves is not null)
+            _moves.Visibility = _isLocked ? Visibility.Hidden : Visibility.Visible;
         if (_target is not null)
             _target.IsHitTestVisible = _target.Focusable = !_isLocked;
 

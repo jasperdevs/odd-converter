@@ -13,7 +13,7 @@ namespace OddConverter.WindowTests;
 /// <summary>Every window in every state worth looking at, with files made for it. Both versions of the app are tested with these.</summary>
 internal static class Scenes
 {
-    public static readonly string[] Names = ["Start", "Empty", "Files", "Options", "Damaged", "Working", "Done", "Message", "Settings", "Search", "Converting", "About", "Narrow", "WhatsNew", "Sure", "Three", "Crop", "Compare", "Cut", "Sound", "Pages", "Name"];
+    public static readonly string[] Names = ["Start", "Empty", "Files", "Options", "Damaged", "Working", "Done", "Message", "Settings", "Search", "Converting", "About", "Narrow", "WhatsNew", "Sure", "Three", "Crop", "Compare", "Zoom", "Joined", "Cut", "Sound", "Pages", "Name"];
 
     /// <param name="wait">Lets the windows work until this is true.</param>
     public static Window Open(string name, Action<Func<bool>> wait)
@@ -35,7 +35,7 @@ internal static class Scenes
                 if (name == "Narrow")
                     settings.Width = settings.MinWidth;
                 return settings;
-            case "Crop" or "Compare" or "Cut" or "Sound" or "Pages":
+            case "Crop" or "Compare" or "Zoom" or "Cut" or "Sound" or "Pages":
                 return One(name, folder, wait);
             case "Name":
                 return Shown(new NameWindow("JPG, 1920 px"));
@@ -63,6 +63,7 @@ internal static class Scenes
         {
             "Files" => [Photo(folder, "Holiday 01.jpg", 900), Photo(folder, "Holiday 02.jpg", 700), Photo(folder, "Recipe.png", 800), Film(folder, "Birthday party.mov", 84), Film(folder, "A very long name of a video that somebody downloaded from somewhere, final version (2).mkv", 612), Text(folder, "Budget.csv", "Month;Rent\nMay;800\n")],
             "Three" => [Photo(folder, "Beach.jpg", 2400), Photo(folder, "Mountains.jpg", 2000), Photo(folder, "Red panda.jpg", 1800), Film(folder, "Birthday party.mov", 65_700), Text(folder, "Budget.csv", string.Concat(Enumerable.Repeat("Month;Rent\nMay;800\n", 900)))],
+            "Joined" => [Photo(folder, "Page 2.jpg", 900), Photo(folder, "Page 1.jpg", 800), Photo(folder, "Page 3.jpg", 700)],
             "Options" => [Film(folder, "Birthday party.mov", 84), Photo(folder, "Holiday 01.jpg", 900)],
             "Damaged" => [Photo(folder, "Holiday 01.jpg", 900), Text(folder, "Notes.xyz", "?"), Text(folder, "Empty.jpg", "")],
             _ => [Photo(folder, "Holiday 01.jpg", 900), Photo(folder, "Photo ελληνικά 日本.jpg", 700), Text(folder, "Broken.jpg", "\u00FF\u00D8\u00FF\u00E0 this is no picture"), Photo(folder, "Small.png", 200)],
@@ -74,6 +75,10 @@ internal static class Scenes
             case "Options":
                 foreach (var group in window.Groups)
                     group.OpenMore();
+                break;
+            case "Joined":
+                window.Groups[0].Choose(Formats.Pdf);
+                wait(() => !window.Groups[0].IsGuessing);
                 break;
             case "Working":
                 window.ShowForTest([0.35, 0, 1, 0]);
@@ -111,10 +116,11 @@ internal static class Scenes
         };
         var window = Shown(new EditWindow(new FileItem(source) { Edit = edit, Pages = name == "Pages" ? "1-2" : null }, Formats.TargetsOf(source), target, format => new Options { Quality = Quality.Small }));
         wait(() => window.IsReadyForTest);
-        if (name == "Compare")
+        if (name is "Compare" or "Zoom")
         {
             window.CompareForTest();
-            wait(() => window.IsReadyForTest);
+            wait(() => window.IsReadyForTest && window.ViewForTest.Result is not null);
+            window.ViewForTest.Zoom(name == "Zoom");
         }
 
         return window;

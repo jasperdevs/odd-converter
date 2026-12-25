@@ -24,6 +24,42 @@ internal static partial class Media
     public static bool CanHold(Format format, VideoCodec codec) =>
         codec == VideoCodec.Auto || (format == Formats.WebM ? codec is VideoCodec.Vp9 or VideoCodec.Av1 : format != Formats.Mov || codec is VideoCodec.H264 or VideoCodec.H265);
 
+    /// <summary>A copy can only begin at a picture that is whole by itself. There is one every few seconds.</summary>
+    /// <returns>Where to look for it, and where it is.</returns>
+    internal static (TimeSpan Seek, TimeSpan Begins) StartOfCopy(Source source, VideoStream video, TimeSpan start, CancellationToken stop)
+    {
+        foreach (int back in new[] { 0, 1, 4, 12, 40 })
+        {
+            var seek = start - TimeSpan.FromSeconds(back);
+            if (seek <= TimeSpan.Zero)
+                break;
+            // Some kinds of files go to the next one instead of the one before.
+            if (First(seek) is not { } begins || begins > start + TimeSpan.FromSeconds(0.02))
+                continue;
+            if (begins <= TimeSpan.Zero)
+                return default;
+            // The sound begins where it was looked for, so that has to be close.
+            if (begins - seek > TimeSpan.FromSeconds(0.2) && begins - TimeSpan.FromSeconds(0.1) is var closer && First(closer) is { } same && (same - begins).Duration() < TimeSpan.FromSeconds(0.02))
+                seek = closer;
+            return (seek, begins);
+        }
+
+        return default;
+
+        TimeSpan? First(TimeSpan seek)
+        {
+            double? unit = null, first = null;
+            Ffmpeg.Start(["-hide_banner", "-loglevel", "error", "-nostdin", "-ss", Ffmpeg.Number(seek.TotalSeconds), "-i", "file:" + source.Path, "-map", $"0:{video.Index}", "-c", "copy", "-frames:v", "1", "-f", "framecrc", "-"], null, null, TimeSpan.FromMinutes(1), stop, line =>
+            {
+                if (line.StartsWith("#tb 0:", StringComparison.Ordinal) && line[6..].Split('/') is [var one, var many])
+                    unit = double.Parse(one, CultureInfo.InvariantCulture) / double.Parse(many, CultureInfo.InvariantCulture);
+                else if (unit is { } each && line.Split(',') is { Length: > 4 } words && double.TryParse(words[2], NumberStyles.Float, CultureInfo.InvariantCulture, out double at))
+                    first ??= at * each;
+            });
+            return first is { } found ? seek + TimeSpan.FromSeconds(found) : null;
+        }
+    }
+
     /// <summary>Whether it is about a size that can't be reached.</summary>
     public static bool IsAboutSize(Message problem) => problem == VideoTooLong || problem == SoundTooLong || problem.Text.Contains("can't get smaller", StringComparison.Ordinal);
 
@@ -116,6 +152,16 @@ internal static partial class Media
 
         if (copies)
         {
+            if (edit.Start > TimeSpan.Zero)
+            {
+                // What comes before the start would stay in the file, hidden from players but not from people who look for it.
+                var (seek, begins) = StartOfCopy(source, video, edit.Start, stop);
+                if (edit.Start - begins > TimeSpan.FromSeconds(0.05))
+                    note = new("It begins at {0}, because only from there it can be copied.", Edit.Time(begins));
+                info = info with { Length = info.Length + edit.Start - begins };
+                edit = edit with { Start = seek };
+            }
+
             Run(["-c:v", "copy", .. video.Codec == "hevc" && target != Formats.Mkv ? ["-tag:v", "hvc1"] : Array.Empty<string>()], null, null, 0, 0, 1);
         }
         else if (isTooLarge)
@@ -155,11 +201,10 @@ internal static partial class Media
             if (video.DolbyProfile == 5)
                 throw new ConversionException(OnlyCopies);
             copies = false;
+            edit = options.Edit;
             FitInto(most);
         }
 
-        if (copies && edit.Start > TimeSpan.Zero)
-            note ??= "It is copied as it is, so it can begin a few seconds earlier.";
         note = Check(file.Path, info, stop) ?? (isWhole ? note : Problems.PartsDamaged);
         if (video.IsHdr && !copies && codecToUse is VideoCodec.H264 or VideoCodec.Vp9)
             note ??= "It was HDR. Its colors are adjusted, so it looks right everywhere.";
@@ -170,7 +215,11 @@ internal static partial class Media
 
         void Run(string[] codec, string? filters, int? soundBits, int pass, double from, double to)
         {
-            List<string> arguments = [.. copies && onlyNoted ? ["-display_rotation:v:0", $"{(video.Rotation - edit.Turn + 720) % 360}"] : Array.Empty<string>(), .. Input(source, edit), "-map", $"0:{video.Index}"];
+            bool cutsCopy = copies && edit.Start > TimeSpan.Zero;
+            List<string> arguments = [.. copies && onlyNoted ? ["-display_rotation:v:0", $"{(video.Rotation - edit.Turn + 720) % 360}"] : Array.Empty<string>(), .. cutsCopy ? ["-noaccurate_seek"] : Array.Empty<string>(), .. Input(source, edit), "-map", $"0:{video.Index}"];
+            // Everything that is in the file is played, also what comes before the place that was looked for.
+            if (cutsCopy)
+                arguments.AddRange(["-avoid_negative_ts", "make_zero"]);
             if (filters is not null)
                 arguments.AddRange(["-vf", filters]);
             arguments.AddRange(codec);

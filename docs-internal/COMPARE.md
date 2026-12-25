@@ -28,13 +28,14 @@ The order is a judgment. Nobody publishes good numbers. It follows what Smallpdf
 | Another format for one file | HandBrake, Permute | A small list in its row |
 | Trim, crop, turn, mirror | Permute, Shutter Encoder, HandBrake | "Preview and edit" in the row |
 | Mute, even volume, louder | HandBrake, Permute, Shutter Encoder | "Options" |
-| Play it while cutting | Shutter Encoder (not checked in the research, from memory) | Play button in the editor, or the space bar |
+| Play it while cutting | Shutter Encoder (not checked in the research, from memory) | Play button in the editor, or the space bar. "Start here" and "End here" take the moment that is shown |
 | Take the location out of a JPG and leave the picture alone | ExifTool, in a terminal (from memory) | Yes, and that is what it does by itself |
-| Join files | Permute, Shutter Encoder | "Join into one" for videos, sound and PDFs |
+| Join files | Permute, Shutter Encoder | "Join into one" for videos, sound and PDFs, with arrows for their order |
 | Expected size | None of the three before converting | For every list and every file. Exact for pictures and documents, "about" for videos |
-| Before and after | Squoosh, one picture at a time | For each picture |
+| Before and after | Squoosh, one picture at a time | For each picture, also pixel by pixel |
+| Small pictures in the list | XnConvert | Yes, also of videos and PDFs |
 | Own presets | HandBrake, File Converter, Permute | "Save as preset...", also with `--preset` |
-| Names by a pattern | HandBrake, File Converter | {name}, {number}, {date} |
+| Names by a pattern | HandBrake, File Converter | {name}, {number}, {date}, only for the list it is typed for |
 | Skip what is there | XnConvert | A switch |
 | Pause, time left | HandBrake | For all, time left for each file too |
 | Files dropped while it works | HandBrake's queue | They are next |
@@ -54,11 +55,14 @@ The order is a judgment. Nobody publishes good numbers. It follows what Smallpdf
 | Editing titles and artists | Music players and tag editors do it better. Details are kept or removed |
 | Choosing sound tracks | All of them are kept, so nothing has to be chosen |
 | Sound from another file | It is editing. A video editor shows whether both are in time |
+| A WhatsApp size beside Discord | Its limits differ by phone and by what is sent. A size can be typed |
+| One folder where everything goes | Beside the original is where people look first. Another folder can be chosen before converting |
 | Deleting originals | They are never touched. That is a promise of the app |
 | Quality slider for videos | "Smaller", "Good", "Best" and a size cover what people want from it |
 
 ## Still worse than the best other app
 
+- **Copying a part of a video** can only begin where a picture is whole by itself, so a few seconds earlier than chosen. The app says from when. Encoding it is exact.
 - **PDF to Word** is not possible.
 - **Word to PDF**: in an independent test of 1,000 files, the engine in the app came closer to Word than LibreOffice only when changes were shown, and less close as it comes (52 against 59 of 100). Without the fonts of a document, lines break elsewhere.
 - **HandBrake** lets people choose far more about a video: tracks, filters, encoder settings.

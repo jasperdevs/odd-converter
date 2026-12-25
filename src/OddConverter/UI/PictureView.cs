@@ -30,12 +30,13 @@ internal sealed class PictureView : FrameworkElement
     private Rect _kept = new(0, 0, 1, 1);
     private bool _cuts;
     private double? _shape;
-    private double _line = 0.5;
+    private double _line = 0.5, _zoom = 1;
+    private Point _middle = new(0.5, 0.5);
     private Grab _grab;
     private Point _from;
     private Rect _before;
 
-    [Flags] private enum Grab { None = 0, Left = 1, Top = 2, Right = 4, Bottom = 8, All = 16, Line = 32 }
+    [Flags] private enum Grab { None = 0, Left = 1, Top = 2, Right = 4, Bottom = 8, All = 16, Line = 32, Picture = 64 }
 
     public PictureView()
     {
@@ -105,8 +106,55 @@ internal sealed class PictureView : FrameworkElement
     private Rect Area(BitmapSource picture)
     {
         double scale = Math.Min(ActualWidth / picture.PixelWidth, ActualHeight / picture.PixelHeight);
-        double width = picture.PixelWidth * scale, height = picture.PixelHeight * scale;
-        return new Rect((ActualWidth - width) / 2, (ActualHeight - height) / 2, width, height);
+        double width = picture.PixelWidth * scale * _zoom, height = picture.PixelHeight * scale * _zoom;
+        return new Rect(Place(ActualWidth, width, _middle.X), Place(ActualHeight, height, _middle.Y), width, height);
+
+        // In the middle, or so that there is no room beside it.
+        static double Place(double room, double size, double middle) => size <= room ? (room - size) / 2 : Math.Clamp(room / 2 - size * middle, room - size, 0);
+    }
+
+    /// <summary>What can be seen of it.</summary>
+    private Rect Seen(Rect area)
+    {
+        double left = Math.Max(0, area.X), top = Math.Max(0, area.Y);
+        return new Rect(left, top, Math.Max(0, Math.Min(ActualWidth, area.Right) - left), Math.Max(0, Math.Min(ActualHeight, area.Bottom) - top));
+    }
+
+    public bool IsZoomed => _zoom > 1;
+
+    /// <summary>Shows every pixel of the pictures that are compared, or all of them.</summary>
+    public void Zoom(bool on)
+    {
+        _middle = new Point(0.5, 0.5);
+        SetZoom(on ? Closest : 1);
+    }
+
+    /// <summary>One pixel of the picture is one of the screen, but it always becomes clearly larger.</summary>
+    private double Closest => _result is null || ActualWidth < 1 || ActualHeight < 1 ? 1
+        : Math.Max(2, Math.Max(_result.PixelWidth / ActualWidth, _result.PixelHeight / ActualHeight) / VisualTreeHelper.GetDpi(this).PixelsPerDip);
+
+    private void SetZoom(double zoom)
+    {
+        _zoom = Math.Clamp(zoom, 1, Math.Max(1, Closest * 4));
+        InvalidateVisual();
+        Zoomed?.Invoke();
+    }
+
+    /// <summary>It was made larger or smaller.</summary>
+    public event Action? Zoomed;
+
+    protected override void OnMouseWheel(MouseWheelEventArgs e)
+    {
+        if (_result is null || Area(_result) is not { Width: > 0, Height: > 0 } area)
+            return;
+        e.Handled = true;
+        var at = e.GetPosition(this);
+        // What is under the mouse stays there.
+        double x = Math.Clamp((at.X - area.X) / area.Width, 0, 1), y = Math.Clamp((at.Y - area.Y) / area.Height, 0, 1), before = _zoom;
+        SetZoom(_zoom * Math.Pow(1.25, e.Delta / 120.0));
+        double grown = _zoom / before;
+        _middle = new Point(x + (ActualWidth / 2 - at.X) / (area.Width * grown), y + (ActualHeight / 2 - at.Y) / (area.Height * grown));
+        InvalidateVisual();
     }
 
     private static Rect Part(Rect area, Rect share) => new(area.X + share.X * area.Width, area.Y + share.Y * area.Height, share.Width * area.Width, share.Height * area.Height);
@@ -145,7 +193,8 @@ internal sealed class PictureView : FrameworkElement
     {
         // The original as far as it is kept, in the place of the result.
         var area = Area(result);
-        double line = Math.Round(area.X + area.Width * _line);
+        var seen = Seen(area);
+        double line = Math.Round(seen.X + seen.Width * _line);
         drawing.PushClip(new RectangleGeometry(new Rect(area.X, area.Y, Math.Max(0, line - area.X), area.Height)));
         var whole = new Rect(area.X - _kept.X / _kept.Width * area.Width, area.Y - _kept.Y / _kept.Height * area.Height, area.Width / _kept.Width, area.Height / _kept.Height);
         drawing.DrawImage(_picture!, whole);
@@ -153,8 +202,8 @@ internal sealed class PictureView : FrameworkElement
         drawing.PushClip(new RectangleGeometry(new Rect(line, area.Y, Math.Max(0, area.Right - line), area.Height)));
         drawing.DrawImage(result, area);
         drawing.Pop();
-        drawing.DrawRectangle(Brushes.White, null, new Rect(line - 1, area.Y, 2, area.Height));
-        var middle = new Point(line, area.Y + area.Height / 2);
+        drawing.DrawRectangle(Brushes.White, null, new Rect(line - 1, seen.Y, 2, seen.Height));
+        var middle = new Point(line, seen.Y + seen.Height / 2);
         drawing.DrawEllipse(Brushes.White, new Pen(Label, 1), middle, 13, 13);
         var arrow = new Pen(Brushes.Black, 1.5);
         foreach (int side in new[] { -1, 1 })
@@ -169,8 +218,8 @@ internal sealed class PictureView : FrameworkElement
         void Say(string words, bool left)
         {
             var text = new FormattedText(words, CultureInfo.CurrentUICulture, System.Windows.FlowDirection.LeftToRight, new Typeface(UiChrome.UiFontFamily, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), 12, Brushes.White, VisualTreeHelper.GetDpi(this).PixelsPerDip);
-            var box = new Rect(left ? area.X + 8 : area.Right - 8 - text.Width - 16, area.Y + 8, text.Width + 16, text.Height + 8);
-            if (words.Length == 0 || box.Width > area.Width / 2)
+            var box = new Rect(left ? seen.X + 8 : seen.Right - 8 - text.Width - 16, seen.Y + 8, text.Width + 16, text.Height + 8);
+            if (words.Length == 0 || box.Width > seen.Width / 2)
                 return;
             drawing.DrawRoundedRectangle(Label, null, box, 4, 4);
             drawing.DrawText(text, new Point(box.X + 8, box.Y + 4));
@@ -182,7 +231,11 @@ internal sealed class PictureView : FrameworkElement
         if (_picture is null)
             return Grab.None;
         if (_result is not null)
-            return Grab.Line;
+        {
+            var seen = Seen(Area(_result));
+            return _zoom > 1 && Math.Abs(at.X - (seen.X + seen.Width * _line)) > Reach ? Grab.Picture : Grab.Line;
+        }
+
         if (!_cuts || IsWaiting)
             return Grab.None;
         var kept = Part(Area(_picture), _kept);
@@ -219,7 +272,7 @@ internal sealed class PictureView : FrameworkElement
             Cursor = At(at) switch
             {
                 Grab.None => Cursors.Arrow,
-                Grab.All => Cursors.SizeAll,
+                Grab.All or Grab.Picture => Cursors.SizeAll,
                 Grab.Left or Grab.Right or Grab.Line => Cursors.SizeWE,
                 Grab.Top or Grab.Bottom => Cursors.SizeNS,
                 Grab.Left | Grab.Top or Grab.Right | Grab.Bottom => Cursors.SizeNWSE,
@@ -230,15 +283,29 @@ internal sealed class PictureView : FrameworkElement
 
         if (_grab == Grab.Line)
             MoveLine(at.X);
+        else if (_grab == Grab.Picture)
+            Pull(at);
         else if (_picture is not null && Area(_picture) is { Width: > 0, Height: > 0 } area)
             Move(_grab, (at.X - _from.X) / area.Width, (at.Y - _from.Y) / area.Height);
+    }
+
+    /// <summary>Another part of the picture comes into view.</summary>
+    private void Pull(Point to)
+    {
+        if (_result is null || Area(_result) is not { Width: > 0, Height: > 0 } area)
+            return;
+        // Never further than its edge, or it would seem stuck on the way back.
+        double x = Math.Min(0.5, ActualWidth / 2 / area.Width), y = Math.Min(0.5, ActualHeight / 2 / area.Height);
+        _middle = new Point(Math.Clamp(Math.Clamp(_middle.X, x, 1 - x) - (to.X - _from.X) / area.Width, x, 1 - x), Math.Clamp(Math.Clamp(_middle.Y, y, 1 - y) - (to.Y - _from.Y) / area.Height, y, 1 - y));
+        _from = to;
+        InvalidateVisual();
     }
 
     private void MoveLine(double x)
     {
         if (_result is null)
             return; // it ended while the line was held
-        var area = Area(_result);
+        var area = Seen(Area(_result));
         _line = Math.Clamp((x - area.X) / Math.Max(1, area.Width), 0, 1);
         InvalidateVisual();
     }

@@ -315,6 +315,73 @@ public class MainWindowTests
     });
 
     [Fact]
+    public void Who_pauses_a_video_and_then_wants_a_picture_gets_that_one() => AppThread.Run(() =>
+    {
+        Assert.SkipUnless(Ffmpeg.IsReady, "It needs FFmpeg.");
+        AppThread.UseLook(mac: false, dark: false);
+        var window = (EditWindow)Scenes.Open("Cut", AppThread.WaitFor);
+        try
+        {
+            window.PlayForTest();
+            AppThread.WaitFor(() => window.PositionForTest > TimeSpan.FromSeconds(3));
+            window.PlayForTest();
+            var at = window.PositionForTest;
+            var target = All(window).OfType<ComboBox>().First(box => AutomationProperties.GetName(box) == "Convert to");
+            target.SelectedItem = target.Items.OfType<ComboBoxItem>().First(item => item.Tag is Format { Id: "jpg" });
+            Assert.Equal(at.TotalSeconds, window.Edit.Start.TotalSeconds, 0.011);
+            Assert.Equal(at.TotalSeconds, window.PositionForTest.TotalSeconds, 0.011);
+        }
+        finally
+        {
+            window.Close();
+            AppThread.Settle();
+        }
+    });
+
+    [Fact]
+    public void What_a_preset_brought_goes_with_its_format() => With("Files", window =>
+    {
+        try
+        {
+            Services.Preferences.Change(to => to.Presets = [new Services.Choices { Name = "For the shop", For = "picture", To = "avif", Way = "Smaller file", Side = "1000" }]);
+            var group = window.Groups.First(group => group.Kind == Kind.Picture);
+            group.Rebuild();
+            var preset = Choice(group, "Quality and size");
+            preset.SelectedItem = preset.Items.OfType<ComboBoxItem>().First(item => item.Content as string == "For the shop");
+            AppThread.Settle();
+            Assert.Equal(1000, group.Options().MaxPixels);
+            AppThread.WaitFor(() => !group.IsGuessing);
+            Assert.Contains(Texts(window), text => text.EndsWith("1000 px", StringComparison.Ordinal));
+            var target = Choice(group, "Convert to");
+            target.SelectedItem = target.Items.OfType<ComboBoxItem>().First(item => item.Tag is Format { Id: "png" });
+            AppThread.Settle();
+            Assert.True(group.Options().KeepsSize);
+        }
+        finally
+        {
+            Services.Preferences.Change(to => to.Presets = []);
+        }
+    });
+
+    [Fact]
+    public void Files_that_become_one_can_change_places() => With("Files", window =>
+    {
+        var group = window.Groups.First(group => group.Kind == Kind.Picture);
+        var (first, second) = (group.Items[0], group.Items[1]);
+        Assert.DoesNotContain(All(group.View).OfType<Button>(), button => AutomationProperties.GetName(button) == "Move down");
+        var target = Choice(group, "Convert to");
+        target.SelectedItem = target.Items.OfType<ComboBoxItem>().First(item => item.Tag is Format { Id: "pdf" });
+        AppThread.Settle();
+        Assert.Contains(Texts(window), text => text == "1.  " + first.Source.Name);
+        All(group.View).OfType<Button>().First(button => AutomationProperties.GetName(button) == "Move down").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        AppThread.Settle();
+        Assert.Equal([second, first], group.Items.Take(2));
+        Assert.Contains(Texts(window), text => text == "2.  " + first.Source.Name);
+        // The first one can't go further up.
+        Assert.False(All(group.View).OfType<Button>().First(button => AutomationProperties.GetName(button) == "Move up").IsEnabled);
+    });
+
+    [Fact]
     public void A_moment_that_was_found_becomes_the_start_or_the_end() => AppThread.Run(() =>
     {
         Assert.SkipUnless(Ffmpeg.IsReady, "It needs FFmpeg.");

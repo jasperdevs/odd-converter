@@ -187,7 +187,12 @@ public static class Preview
         var length = options.Edit.LengthOf(info.Length);
         double share = length / info.Length;
         if (target.Kind == Kind.Video && info.Video is not null && Media.IsCopied(source, info with { Length = length }, target, options))
+        {
+            if (options.Edit.Start > TimeSpan.Zero)
+                share = (length + options.Edit.Start - Media.StartOfCopy(source, info.Video, options.Edit.Start, stop).Begins) / info.Length;
             return new((long)(source.Size * share), false);
+        }
+
         long most = Math.Min(options.MaxBytes ?? long.MaxValue, Media.MostBytes(info, target, options, length) ?? long.MaxValue);
         if (target == Formats.Gif && length.TotalSeconds > 2)
             return Moving();

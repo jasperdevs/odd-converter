@@ -130,7 +130,7 @@ internal static partial class PdfReader
     private static (string[], Message?) ToPdf(Source source, Options options, Action<double> progress, CancellationToken stop)
     {
         using var file = new SafeFile(Conversion.FolderOf(source, options), ".pdf");
-        bool isSmaller = options.Quality == Quality.Small || options.MaxBytes is not null;
+        bool isSmaller = options.Quality == Quality.Small || options.ExactQuality is not null || options.MaxBytes is not null;
         if (options.Pages is null && options.Edit.Turn == 0)
             File.WriteAllBytes(file.Path, Images.ReadFile(source.Path));
         else
@@ -146,7 +146,7 @@ internal static partial class PdfReader
     internal static void Shrink(string path, Options options, Action<double> progress, CancellationToken stop)
     {
         var bytes = File.ReadAllBytes(path);
-        (int Dots, int Quality)[] steps = options.MaxBytes is null ? [(150, options.ExactQuality ?? 62), (110, 50)] : [(200, 78), (150, 68), (120, 58), (96, 48), (72, 38), (50, 30)];
+        (int Dots, int Quality)[] steps = options.MaxBytes is null ? options.ExactQuality is { } exact ? [(exact < 50 ? 96 : 150, exact)] : [(150, 62), (110, 50)] : [(200, 78), (150, 68), (120, 58), (96, 48), (72, 38), (50, 30)];
         for (int i = 0; i < steps.Length; i++)
         {
             if (bytes.Length <= options.MaxBytes)

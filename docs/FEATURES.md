@@ -5,6 +5,7 @@ Whatever the window can do, the command `oddconverter` can do too, with the same
 | In the window | In a terminal |
 |---|---|
 | "Choose files", "Add files", "Add folder", or drop them | `oddconverter <files or folders>` |
+| "Move up", "Move down", for files that become one | The order in which they are written |
 | "Remove from the list" | Leave the file out, or use `--no-subfolders` |
 | "Convert to" | `--to jpg` |
 | "What this file becomes" beside one file | A command for this file |
@@ -18,6 +19,7 @@ Whatever the window can do, the command `oddconverter` can do too, with the same
 | "Quality and size": "Good quality", "Same quality" | Without any option |
 | "Quality and size": "Same quality", from JPG to JPG | `--quality same` |
 | "Quality and size": "Smaller file", "Best quality" | `--quality small`, `--quality best` |
+| "Quality and size": "Smallest file", for PDFs | `--quality 40` |
 | "Quality and size": "Fit into a file size" | `--fit 10MB` |
 | "Quality and size": "Small enough for Discord" | `--fit 20MB` |
 | "Quality and size": "Plays everywhere" | Without any option |
@@ -34,7 +36,7 @@ Whatever the window can do, the command `oddconverter` can do too, with the same
 | "Crop" | `--crop 16:9`, or `--crop 800x600+100+50` |
 | "Start", "End", also by "Start here" and "End here" | `--start 0:05 --end 1:20` |
 | "Pages" | `--pages 1-3,7` |
-| "Play", "Pause", "Compare", "Previous page", "Next page", "Reset", "Done" | None. They only show something in the window |
+| "Play", "Pause", "Compare", "Zoom", "Previous page", "Next page", "Reset", "Done" | None. They only show something in the window |
 | "Frames per second" | `--fps 30` |
 | "Video codec" | `--codec h265` |
 | "Bitrate" | `--sound-bitrate 192` |

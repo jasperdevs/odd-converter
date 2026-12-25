@@ -57,6 +57,30 @@ public sealed class MediaTests(Samples samples)
     }
 
     [Fact]
+    public void A_copy_has_nothing_from_before_its_start_that_nobody_was_told_about()
+    {
+        using var folder = new TemporaryFolder();
+        foreach (string name in new[] { "secret.mp4", "secret.mkv", "secret.ts" })
+        {
+            // A whole picture every four seconds
+            string film = Path.Combine(folder.Path, name);
+            Ffmpeg.Run(["-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=20", "-f", "lavfi", "-i", "sine=duration=20", "-c:v", "libx264", "-g", "100", "-keyint_min", "100", "-sc_threshold", "0", "-c:a", "aac", film], null, default);
+            var source = Source.Open(film);
+            var edit = new Edit { Start = TimeSpan.FromSeconds(9.5), End = TimeSpan.FromSeconds(14) };
+            var options = new Options { Goal = VideoGoal.KeepAsIs, Edit = edit, Folder = Path.Combine(folder.Path, "out " + name) };
+            Directory.CreateDirectory(options.Folder);
+            var (files, note) = Conversion.Convert(source, Formats.Mp4, options, _ => { }, default);
+            // It says where it begins, plays from there, and has no more pictures in it than that.
+            Assert.Contains("It begins at 0:08", note!.ToString(), StringComparison.Ordinal);
+            var info = MediaInfo.Read(files[0], default);
+            Assert.InRange(info.Length.TotalSeconds, 5.8, 6.5); // of a TS, the sound begins a moment earlier than the picture
+            int pictures = 0;
+            Ffmpeg.Start(["-hide_banner", "-loglevel", "error", "-nostdin", "-ignore_editlist", "1", "-i", "file:" + files[0], "-map", "0:v:0", "-c", "copy", "-f", "framecrc", "-"], null, null, TimeSpan.FromMinutes(1), default, line => pictures += line.StartsWith("0,", StringComparison.Ordinal) ? 1 : 0);
+            Assert.InRange(pictures, 145, 156);
+        }
+    }
+
+    [Fact]
     public void Upright_videos_stay_upright()
     {
         // Copied: the note about it stays. Encoded: the picture itself is turned.
