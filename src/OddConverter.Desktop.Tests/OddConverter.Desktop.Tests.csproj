@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The Linux and macOS version in memory: every window opens in the look of both systems, dark and light, and is
+       saved as a picture when ODDCONVERTER_TEST_PICTURES names a folder. Runs on every system, without showing a window. -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+    <RollForward>Major</RollForward>
+    <NoWarn>$(NoWarn);CS0436</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Headless" Version="12.2.2" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />
+    <PackageReference Include="xunit.v3" Version="3.2.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OddConverter.Desktop\OddConverter.Desktop.csproj" />
+    <ProjectReference Include="..\OddConverter.Toolkit\OddConverter.Toolkit.csproj" />
+    <!-- OddSnap's stand-in for a system where nothing happens. -->
+    <Compile Include="$(OddSnap)OddSnap.Desktop.Tests\QuietDesktop.cs" Link="OddSnap\QuietDesktop.cs" />
+  </ItemGroup>
+
+</Project>

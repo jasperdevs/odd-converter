@@ -1,0 +1,70 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- OddConverter for Windows, and the source of the Linux and macOS version (../OddConverter.Desktop compiles these
+       files again). The look comes from OddSnap: the files listed under "From OddSnap" are compiled from the submodule,
+       not copied. docs-internal/SHARED-CODE.md says which and why. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows10.0.19041.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <NoWarn>$(NoWarn);WPF0001;WFO0003</NoWarn>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\oddconverter.ico</ApplicationIcon>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <AssemblyName>OddConverter</AssemblyName>
+    <RootNamespace>OddConverter</RootNamespace>
+    <Title>OddConverter</Title>
+    <Description>File converter for pictures, video, sound and documents</Description>
+    <StartupObject>OddSnap.App</StartupObject>
+    <SelfContained>false</SelfContained>
+    <RollForward>Major</RollForward>
+    <Shared>$(OddSnap)OddSnap\</Shared>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <PublishReadyToRunComposite>false</PublishReadyToRunComposite>
+  </PropertyGroup>
+
+  <Import Project="..\Shared.props" />
+
+  <!-- From OddSnap, for Windows only. -->
+  <ItemGroup>
+    <FromOddSnap Include="$(Shared)Presentation\Theme.Windows.cs;$(Shared)Presentation\Look.Windows.cs;$(Shared)Presentation\ContrastPalette.Windows.cs;$(Shared)Presentation\FlatPopup.cs" />
+    <FromOddSnap Include="$(Shared)UI\OddSnapWindowChrome.cs;$(Shared)UI\WindowReveal.cs;$(Shared)UI\SnapLayouts.cs" />
+    <FromOddSnap Include="$(Shared)Helpers\UiChrome.Windows.cs" />
+    <FromOddSnap Include="$(Shared)Native\Dwm.cs;$(Shared)Native\User32.cs;$(Shared)Native\PerMonitorDpiScope.cs;$(Shared)Native\Shcore.cs;$(Shared)UI\PopupWindowHelper.Windows.cs" />
+    <FromOddSnap Include="$(Shared)Services\LocalizationService.Windows.cs" />
+    <FromOddSnap Include="$(Shared)App\App.Look.Windows.cs" />
+    <Compile Include="@(FromOddSnap)" Link="OddSnap\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Include="$(Shared)App.xaml" Link="OddSnap\App.xaml" />
+    <Page Include="$(Shared)UI\Controls\OddSnapTitleBar.xaml" Link="OddSnap\OddSnapTitleBar.xaml" />
+    <Resource Include="Assets\oddconverter.ico" />
+    <Resource Include="Assets\*.png" />
+    <Content Include="Localization\*.json" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OddConverter.Tests" />
+    <ProjectReference Include="..\OddConverter.Engine\OddConverter.Engine.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WPF-UI" Version="4.3.0" />
+    <PackageReference Include="System.Text.Json" Version="9.0.10" NoWarn="NU1605" />
+    <PackageReference Include="Velopack" Version="0.0.1298" />
+  </ItemGroup>
+
+</Project>

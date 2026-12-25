@@ -1,0 +1,9 @@
+/.claude/
+bin/
+obj/
+/.shots/
+/artifacts/
+node_modules/
+*.user
+.vs/
+/site/dist/

@@ -1,0 +1,13 @@
+<Project>
+  <!-- The one place for the version. A release is this number, a line in docs/CHANGELOG.md, and a tag v<number>. -->
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <Authors>jasperdevs</Authors>
+    <Product>OddConverter</Product>
+    <RepositoryUrl>https://github.com/jasperdevs/odd-converter</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <RestoreDisableParallel>true</RestoreDisableParallel>
+    <!-- The look, the toolkit and the window parts come from OddSnap, pinned as a submodule. See docs-internal/SHARED-CODE.md. -->
+    <OddSnap>$(MSBuildThisFileDirectory)external\odd-snap\src\</OddSnap>
+  </PropertyGroup>
+</Project>
