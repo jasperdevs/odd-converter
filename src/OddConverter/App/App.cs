@@ -81,11 +81,13 @@ public partial class App : Application
     /// <summary>For the text in the right-click menu.</summary>
     private static void LoadLanguage()
     {
+        PrepareWithoutScreen();
         Preferences.Load();
         LocalizationService.ApplyCurrentCulture(Preferences.Current.Language);
     }
 
     static partial void PrepareSystem();
+    static partial void PrepareWithoutScreen();
     partial void WatchSystem();
 
     private string[] _files = [], _arguments = [];

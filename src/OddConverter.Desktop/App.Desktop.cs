@@ -1,4 +1,5 @@
 using System.IO;
+using System.Reflection;
 using System.Windows;
 using OddSnap.Toolkit;
 
@@ -24,6 +25,15 @@ public partial class App
 
         Theme.OnSystemThemeChanged();
         ApplyFluentControlTheme();
+    }
+
+    /// <summary>For the command line, which works without a screen. The language wants to tell the system how it reads.</summary>
+    static partial void PrepareWithoutScreen() => Desktop.Current = DispatchProxy.Create<IDesktop, NoScreen>();
+
+    /// <summary>Does nothing, whatever it is told.</summary>
+    public class NoScreen : DispatchProxy
+    {
+        protected override object? Invoke(MethodInfo? method, object?[]? args) => null;
     }
 
     /// <summary>The controls look like those of the system, in its light or dark mode and its accent.</summary>
