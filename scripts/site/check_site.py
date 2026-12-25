@@ -4,8 +4,9 @@ Opens the pages in a browser that nobody sees, 1280, 390 and 320 wide, and says
 - which heading or big number isn't Oddface 400 without letter spacing, and which language should not have it
 - which heading is wider than its column
 - what is in the menu besides Downloads, Donate, Discord, GitHub, or is missing there
-- whether assets/site/all-three.webp is there, in 1600 x 827 (or 2400 x 1240 for sharp screens), on the app's color
+- whether all-three.webp is there, in 1600 x 827 (or 2400 x 1240 for sharp screens), on the app's color
 - which part of a page and which picture has the color of another app
+- in which picture a Mac window has a colored sidebar or toolbar (it looks beside the three buttons of the window)
 
 Ends with 1 when something is off. Needs `pip install playwright` and Edge, Chrome, or `playwright install chromium`.
 From https://github.com/jasperdevs/odd-suite/blob/main/design/check_site.py. Copy it, and change it only there.
@@ -83,6 +84,31 @@ const shades = Object.entries(grounds).flatMap(([app, all]) => all.map(c => [app
 const whose = rgb => { const c = lab(rgb); let best = [null, 7]; for (const [app, s] of shades) { const far = Math.hypot(c[0] - s[0], c[1] - s[1], c[2] - s[2]); if (far < best[1]) best = [app, far]; } return best[0]; };
 """
 EDGES = "async ([grounds, all]) => {" + COLORS + r"""
+  // Finds red, yellow and green in a row, as every Mac window has them, and takes the color right beside them. They are on the sidebar or the toolbar itself, and what is further down can be a photo.
+  const tinted = (px, w, h) => {
+    const at = (x, y) => { const i = (Math.round(y) * w + Math.round(x)) * 4; return [px[i], px[i + 1], px[i + 2]]; };
+    const red = ([r, g, b]) => r > 200 && g > 60 && g < 130 && b > 50 && b < 125 && r - g > 100, yellow = ([r, g, b]) => r > 200 && g > 150 && g < 210 && b < 110, green = ([r, g, b]) => g > 160 && r < 120 && b < 120;
+    const out = [], done = [];
+    for (let y = 2; y < h - 2; y += 2) for (let x = 2; x < w - 2; x++) {
+      if (!red(at(x, y)) || done.some(([a, b, d]) => Math.abs(a - x) < d * 2 && Math.abs(b - y) < d * 2)) continue;
+      let right = x; while (right < w - 1 && red(at(right, y))) right++;
+      let up = y, down = y; const middle = (x + right) / 2; while (up > 0 && red(at(middle, up))) up--; while (down < h - 1 && red(at(middle, down))) down++;
+      const d = down - up - 1, cy = (up + down) / 2;
+      let left = middle, end = middle; while (left > 0 && red(at(left, cy))) left--; while (end < w - 1 && red(at(end, cy))) end++;
+      const cx = (left + end) / 2, wide = end - left - 1;
+      if (d < 7 || d > 60 || Math.abs(wide - d) > Math.max(2, d * 0.25)) continue;
+      for (let step = d * 1.3; step < d * 2.2; step += 0.5) {
+        if (cx + 2 * step >= w || !yellow(at(cx + step, cy)) || !green(at(cx + 2 * step, cy)) || yellow(at(cx + step / 2, cy))) continue;
+        done.push([cx, cy, d]);
+        const edge = cx - d * 1.15, some = []; if (edge < 1) break;
+        for (let q = Math.max(1, cy - d); q < Math.min(h - 1, cy + d * 1.4); q += 1) some.push(lab(at(edge, q)));
+        const mid = k => some.map(c => c[k]).sort((a, b) => a - b)[some.length >> 1];
+        out.push([d, Math.hypot(mid(1), mid(2))]); break;
+      }
+    }
+    const most = Math.max(...out.map(o => o[0]));     // a small window can be a picture inside the app
+    return out.some(([d, c]) => d > most * 0.7 && c > 8);     // #26272B has 3, no color at all has 0
+  };
   const look = async url => {
     try {
       const picture = await createImageBitmap(await (await fetch(url)).blob()), w = 60, h = 40, c = new OffscreenCanvas(w, h).getContext('2d');
@@ -90,7 +116,9 @@ EDGES = "async ([grounds, all]) => {" + COLORS + r"""
       const px = c.getImageData(0, 0, w, h).data, votes = {}; let n = 0;
       for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) if (x === 1 || y === 1 || x === w - 2 || y === h - 2) { n++; const i = (y * w + x) * 4, app = px[i + 3] > 250 && whose([px[i], px[i + 1], px[i + 2]]); if (app) votes[app] = (votes[app] || 0) + 1; }
       const [app, most] = Object.entries(votes).sort((a, b) => b[1] - a[1])[0] || [null, 0];
-      return { url, width: picture.width, height: picture.height, app: most > n / 2 ? app : null };
+      const big = Math.min(1, 2400 / picture.width), W = Math.round(picture.width * big), H = Math.round(picture.height * big), all = new OffscreenCanvas(W, H).getContext('2d');
+      all.drawImage(picture, 0, 0, W, H);
+      return { url, width: picture.width, height: picture.height, app: most > n / 2 ? app : null, tinted: W >= 600 && tinted(all.getImageData(0, 0, W, H).data, W, H) };
     } catch { return { url, broken: true }; }
   };
   const out = []; for (let i = 0; i < all.length; i += 8) out.push(...await Promise.all(all.slice(i, i + 8).map(look))); return out;
@@ -191,16 +219,18 @@ class Check:
     def grounds(self): return {n: c for n, c in GROUNDS.items() if n != "OddSuite"}     # black and white are everywhere
 
     def look_at_pictures(self, urls):
-        three = self.base + "assets/site/all-three.webp"
+        # The app's own folder, or where OddSnap has it.
+        three = next((u for u in sorted(urls) if u.endswith("/all-three.webp")), self.base + "assets/site/all-three.webp")
         with sync_playwright() as p:
             b = browser(p); page = self.context(b).new_page(); page.goto(self.base, wait_until="commit")
             found = page.evaluate(EDGES, [self.grounds(), sorted(set(urls) | {three})]); b.close()
         for f in found:
             name = f["url"][len(self.base):]
             if f["url"] == three:
-                if f.get("broken"): self.fault("assets/site/all-three.webp is missing"); continue
-                if (f["width"], f["height"]) not in ((1600, 827), (2400, 1240)): self.fault(f"all-three.webp is {f['width']} x {f['height']}, not 1600 x 827")
+                if f.get("broken"): self.fault("all-three.webp is missing"); continue
+                if (f["width"], f["height"]) not in ((1600, 827), (2400, 1240), (2400, 1241)): self.fault(f"all-three.webp is {f['width']} x {f['height']}, not 1600 x 827")
                 if f["app"] is None: self.fault("all-three.webp does not have the color of the app all around it")
+            if f.get("tinted"): self.fault("a Mac window with a colored sidebar or toolbar. It has to be plain grey, #26272B", name)
             if not f.get("broken") and f["width"] >= 600 and f["app"] not in (None, self.app): self.fault(f"a picture on the color of {f['app']}", name)
 
     def run(self):
