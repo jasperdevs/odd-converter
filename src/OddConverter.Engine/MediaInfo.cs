@@ -11,6 +11,9 @@ internal sealed record VideoStream(int Index, string Codec, string Pixels, strin
 
     public bool IsHdr => Colors.Contains("smpte2084", StringComparison.Ordinal) || Colors.Contains("arib-std-b67", StringComparison.Ordinal);
 
+    /// <summary>How wide a pixel is for its height. On DVDs and old camcorders they are not square.</summary>
+    public double PixelShape { get; init; } = 1;
+
     /// <summary>8 bits and the colors in half the size, which is what every player can show.</summary>
     public bool IsOrdinary => Pixels is "yuv420p" or "yuvj420p" && !IsHdr;
 
@@ -73,6 +76,7 @@ internal sealed partial record MediaInfo(TimeSpan Length, IReadOnlyList<VideoStr
                 var fps = Fps().Match(rest);
                 var turned = Turned().Match(part);
                 var dolby = Dolby().Match(part);
+                var shape = Shape().Match(rest);
                 videos.Add(new VideoStream(index, codec, pixels.Groups[1].Value, pixels.Groups[2].Value,
                     int.Parse(size.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(size.Groups[2].Value, CultureInfo.InvariantCulture),
                     fps.Success ? double.Parse(fps.Groups[1].Value, CultureInfo.InvariantCulture) * (fps.Groups[2].Value == "k" ? 1000 : 1) : 0, kbps, isDefault)
@@ -80,6 +84,7 @@ internal sealed partial record MediaInfo(TimeSpan Length, IReadOnlyList<VideoStr
                     Rotation = turned.Success ? (int)Math.Round(double.Parse(turned.Groups[1].Value, CultureInfo.InvariantCulture)) : 0,
                     DolbyProfile = dolby.Success ? int.Parse(dolby.Groups[1].Value, CultureInfo.InvariantCulture) : null,
                     IsInterlaced = Interlaced().IsMatch(rest),
+                    PixelShape = shape.Success && double.Parse(shape.Groups[1].Value, CultureInfo.InvariantCulture) / double.Parse(shape.Groups[2].Value, CultureInfo.InvariantCulture) is > 0.1 and < 10 and var wide ? wide : 1,
                 });
             }
             else if (kind == "Audio" && codec != "none")
@@ -105,6 +110,7 @@ internal sealed partial record MediaInfo(TimeSpan Length, IReadOnlyList<VideoStr
     [GeneratedRegex(@", (\d{1,5})x(\d{1,5})\b")] private static partial Regex Size();
     [GeneratedRegex(@", ((?:yuv|yuvj|yuva|gbr|gbra|rgb|bgr|rgba|bgra|argb|abgr|gray|pal|nv|p0|p2|p4|mono|ya|x2|0rgb|0bgr|uyvy|yuyv|yvyu|bayer|xyz)\w*)(?:\(([^)]*)\))?")] private static partial Regex Pixels();
     [GeneratedRegex(@", ([\d.]+)(k?) fps")] private static partial Regex Fps();
+    [GeneratedRegex(@"\bSAR (\d+):(\d+)")] private static partial Regex Shape();
     [GeneratedRegex(@"rotation of (-?[\d.]+) degrees")] private static partial Regex Turned();
     [GeneratedRegex(@"DOVI configuration record:.*?profile: (\d+)")] private static partial Regex Dolby();
     [GeneratedRegex(@"\b(top|bottom) (first|coded first)")] private static partial Regex Interlaced();

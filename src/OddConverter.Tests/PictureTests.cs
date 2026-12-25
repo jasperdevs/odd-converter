@@ -166,6 +166,76 @@ public sealed class PictureTests(Samples samples)
     }
 
     [Fact]
+    public void Half_a_photo_is_damaged_and_a_strange_one_is_not()
+    {
+        using (var noise = new MagickImage("plasma:red-blue", 300, 300) { Quality = 90 })
+            noise.Write(samples["noise.jpg"]);
+        var whole = File.ReadAllBytes(samples["noise.jpg"]);
+        File.WriteAllBytes(samples["half.jpg"], whole[..(whole.Length / 2)]);
+        File.WriteAllBytes(samples["no-end.jpg"], whole[..^2]);
+        File.WriteAllBytes(samples["strange.jpg"], [.. whole[..^2], 0, 0, 0, .. whole[^2..], 1, 2, 3]);
+        foreach (var target in new[] { Formats.Bmp, Formats.Pdf, Formats.WebP })
+        {
+            Assert.Equal((State.Failed, Problems.Damaged), samples.Convert("half.jpg", target) is var job ? (job.State, job.Message!) : default);
+            Make("no-end.jpg", target);
+            Make("strange.jpg", target);
+        }
+    }
+
+    [Fact]
+    public async Task A_photo_that_goes_away_does_not_stop_the_pdf()
+    {
+        File.Copy(samples["photo.jpg"], samples["leaves.jpg"]);
+        var options = new Options { Folder = samples.Empty() };
+        var jobs = new[] { "photo.jpg", "leaves.jpg", "clear.png" }.Select(name => new Job(Source.Open(samples[name]), Formats.Pdf, options)).ToList();
+        File.Delete(samples["leaves.jpg"]);
+        await Conversion.RunAsync(jobs, stop: TestContext.Current.CancellationToken);
+        Assert.Equal([State.Done, State.Failed, State.Done], jobs.Select(job => job.State));
+        Assert.Equal(Problems.Missing, jobs[1].Message);
+    }
+
+    [Fact]
+    public void Animations_that_stop_say_so()
+    {
+        using var frames = new MagickImageCollection(samples["moving.gif"]);
+        frames.Coalesce();
+        foreach (var name in new[] { "moving.avif", "moving.jxl" })
+        {
+            frames.Write(samples[name]);
+            using var there = new MagickImageCollection(samples[name]);
+            Assert.True(there.Count > 1, name);
+            foreach (var target in new[] { Formats.Gif, Formats.Jpg })
+                Assert.Equal(Images.OnlyFirst, samples.Convert(name, target).Message);
+        }
+
+        Assert.Null(samples.Convert("clear.avif", Formats.Gif).Message);
+        Assert.Null(samples.Convert("clear.jxl", Formats.Gif).Message);
+    }
+
+    [Fact]
+    public void Pictures_too_large_for_a_format_say_so()
+    {
+        using (var wide = new MagickImage(MagickColors.Red, 17_000, 4))
+            wide.Write(samples["wide.png"]);
+        Assert.Equal("WebP can't hold pictures with more than 16383 pixels on a side.", samples.Convert("wide.png", Formats.WebP).Message!.ToString());
+        Make("wide.png", Formats.Jpg);
+    }
+
+    [Fact]
+    public void Icon_has_the_usual_colors_and_fits()
+    {
+        using var icon = new MagickImage(Make("photo.jpg", Formats.Ico));
+        using var usual = new MagickImage(samples["photo.jpg"]);
+        usual.TransformColorSpace(ColorProfiles.SRGB);
+        using var one = icon.GetPixels();
+        using var two = usual.GetPixels();
+        var (made, right) = (one.GetPixel(64, 64).ToColor()!, two.GetPixel(80, 60).ToColor()!);
+        Assert.InRange(Math.Abs(made.R - right.R) + Math.Abs(made.G - right.G) + Math.Abs(made.B - right.B), 0, 6000);
+        Assert.InRange(new FileInfo(Make("phone.heic", Formats.Ico, new Options { MaxBytes = 20_000 })).Length, 1000, 20_000);
+        Assert.Equal(State.Failed, samples.Convert("phone.heic", Formats.Ico, new Options { MaxBytes = 500 }).State);
+    }
+
+    [Fact]
     public void Icon_has_all_sizes()
     {
         using var icon = new MagickImageCollection(Make("phone.heic", Formats.Ico));

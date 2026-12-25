@@ -38,7 +38,7 @@ internal sealed class SafeFile : IDisposable
 
     /// <summary>Gives the complete file its name, with a number if that is taken.</summary>
     /// <returns>Where it is now.</returns>
-    public string Keep(string name, string extension, Source? datesOf = null)
+    public string Keep(string name, string extension, Source? datesOf = null, CancellationToken stop = default)
     {
         bool isFolder = Directory.Exists(Path);
         if (datesOf is not null)
@@ -50,15 +50,38 @@ internal sealed class SafeFile : IDisposable
                 continue;
             try
             {
-                if (isFolder)
-                    Directory.Move(Path, target);
-                else
-                    File.Move(Path, target, overwrite: false);
+                WhenFree(() =>
+                {
+                    if (isFolder)
+                        Directory.Move(Path, target);
+                    else
+                        File.Move(Path, target, overwrite: false);
+                }, stop);
                 return target;
             }
             catch (IOException) when (number < 10_000 && (File.Exists(target) || Directory.Exists(target)))
             {
                 // Someone else took the name in this moment.
+            }
+        }
+    }
+
+    /// <summary>Virus scanners open new files for a moment, and Windows moves nothing that is open. So this tries for a few seconds.</summary>
+    internal static void WhenFree(Action move, CancellationToken stop)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                move();
+                return;
+            }
+            catch (Exception ex) when (OperatingSystem.IsWindows() && ex is IOException or UnauthorizedAccessException && (ex.HResult & 0xFFFF) is 5 or 32 or 33)
+            {
+                if (attempt == 80)
+                    throw new ConversionException(Problems.InUse, ex);
+                stop.WaitHandle.WaitOne(100);
+                stop.ThrowIfCancellationRequested();
             }
         }
     }
@@ -124,6 +147,7 @@ public static class Unfinished
     /// <param name="folder">Every running program has a list of its own in there.</param>
     public static void CleanUp(string folder)
     {
+        DeleteTemporary(System.IO.Path.GetTempPath());
         try
         {
             Directory.CreateDirectory(folder);
@@ -140,6 +164,18 @@ public static class Unfinished
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         lock (Gate)
             _file = System.IO.Path.Combine(folder, $"{Environment.ProcessId}.unfinished");
+    }
+
+    /// <summary>What a run that was ended by force left in the folder for temporary files.</summary>
+    internal static void DeleteTemporary(string folder)
+    {
+        try
+        {
+            foreach (var old in Directory.GetDirectories(folder, "oddconverter-*"))
+                if (System.IO.Path.GetFileName(old).Split('-') is [_, var number, _] && int.TryParse(number, out int id) && !IsRunning(id) && Directory.GetLastWriteTimeUtc(old) < DateTime.UtcNow.AddDays(-1))
+                    SafeFile.Delete(old);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     private static bool IsRunning(int id)

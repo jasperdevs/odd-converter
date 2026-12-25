@@ -34,11 +34,11 @@ public static class CommandLine
           --sound-bitrate N    In kbit/s, such as 192.
 
           --formats            Shows everything that can be converted.
-          --quiet              Only says what went wrong.
+          --quiet              Only says what went wrong or got lost.
           --version, --help
 
         Originals are never changed or deleted, and nothing is overwritten.
-        It ends with 0 when all went well, 1 when a file failed and 2 when it did not understand.
+        It ends with 0 when all went well, 1 when a file could not be converted and 2 when it did not understand.
         """;
 
     public static string Version => typeof(CommandLine).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "";
@@ -60,14 +60,14 @@ public static class CommandLine
             for (int i = 0; i < arguments.Count; i++)
             {
                 string argument = arguments[i];
-                if (onlyFiles || !argument.StartsWith("--", StringComparison.Ordinal))
+                if (onlyFiles || argument.Length < 2 || argument[0] != '-' || File.Exists(argument))
                 {
                     paths.AddRange(Expand(argument));
                     continue;
                 }
 
                 var parts = argument.Split('=', 2);
-                string Value() => parts.Length == 2 ? parts[1] : ++i < arguments.Count ? arguments[i] : throw new FormatException($"{parts[0]} needs a value.");
+                string Value() => (parts.Length == 2 ? parts[1] : ++i < arguments.Count ? arguments[i] : "") is { Length: > 0 } value ? value : throw new FormatException($"{parts[0]} needs a value.");
                 int Number(int from, int until) => int.TryParse(Value(), NumberStyles.None, CultureInfo.InvariantCulture, out int number) && number >= from && number <= until ? number : throw new FormatException($"{parts[0]} needs a number from {from} to {until}.");
                 T One<T>(params (string Name, T Value)[] choices)
                 {
@@ -158,6 +158,8 @@ public static class CommandLine
                 Clear();
                 if (job.State == State.Failed)
                     Fail(job.Source.Path, job.Message!.ToString());
+                else if (quiet && job.Message is { IsLoss: true } lost)
+                    errors.WriteLine($"{job.Source.Path}: {lost}");
                 else if (job.State == State.Skipped && !quiet)
                     output.WriteLine($"{job.Source.Name}: {job.Message}");
                 else if (job.State == State.Done && !quiet && job.IsPageOfOnePdf)
@@ -172,7 +174,7 @@ public static class CommandLine
         void Fail(string path, string reason)
         {
             failed++;
-            errors.WriteLine($"{path}: {reason}");
+            errors.WriteLine($"{(path.Length == 0 ? "\"\"" : path)}: {reason}");
         }
 
         void Show(string text)

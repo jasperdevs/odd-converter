@@ -5,6 +5,9 @@ namespace OddConverter.Engine;
 /// <summary>Something to tell the user. The text is in English; the app looks up its translation and then fills in the values.</summary>
 public sealed record Message(string Text, params object[] Values)
 {
+    /// <summary>Something of the original is not in the result. Even who wants to hear nothing has to know that.</summary>
+    public bool IsLoss { get; init; }
+
     public override string ToString() => Values.Length == 0 ? Text : string.Format(CultureInfo.CurrentCulture, Text, Values);
 
     public static implicit operator Message(string text) => new(text);
@@ -32,11 +35,17 @@ public static class Problems
         Damaged = "The file is damaged, or it is not what its name says.",
         Empty = "The file is empty.",
         Full = "There is not enough space on the disk.",
-        InUse = "Another program is using the file.",
+        InUse = "Another app is using the file.",
         Missing = "The file is not there anymore.",
         NoAccess = "You are not allowed to open this file.",
         NoSaving = "You can't save files in this folder. Choose another one.",
+        TooSmall = "It can't get that small.",
         Unknown = "OddConverter can't read this kind of file.";
+
+    /// <summary>Good to know about a result that is there.</summary>
+    public static readonly Message
+        PartsDamaged = new("Parts of this file are damaged, so something may be missing or look wrong.") { IsLoss = true },
+        LettersGuessed = new("The file does not say how its letters are stored, so check that they are right.") { IsLoss = true };
 
     /// <summary>What went wrong, in plain words.</summary>
     public static Message Explain(Exception problem) => problem switch

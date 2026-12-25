@@ -15,6 +15,11 @@ internal static class Media
         [Formats.WebM] = (["vp8", "vp9", "av1"], ["opus", "vorbis"]),
     };
 
+    private static readonly Message
+        OnlyCopies = "This Dolby Vision video can only be copied as it is. Choose “Keep as it is” in the options.",
+        VideoTooLong = "This video is too long to get that small.",
+        SoundTooLong = "This is too long to get that small.";
+
     public static (string[] Files, Message? Note) Convert(Source source, Format target, Options options, Action<double> progress, CancellationToken stop)
     {
         if (Conversion.FitsAlready(source, target, options))
@@ -24,6 +29,8 @@ internal static class Media
             var info = MediaInfo.Read(source.Path, stop);
             if (info.Video is null && info.Sound is null)
                 throw new ConversionException(Problems.Damaged);
+            if (info.Length <= TimeSpan.Zero && Ffmpeg.Measure(source.Path, stop) is { TotalSeconds: > 0 } length)
+                info = info with { Length = length, Kbps = (int)(source.Size / 125 / length.TotalSeconds) };
             if (target.Kind == Kind.Sound)
                 return ConvertSound(source, info, target, options, progress, stop);
             if (info.Video is null)
@@ -41,7 +48,7 @@ internal static class Media
     private static (string[], Message?) ConvertVideo(Source source, MediaInfo info, Format target, Options options, Action<double> progress, CancellationToken stop)
     {
         var video = info.Video!;
-        long? limit = options.MaxBytes is { } most && source.Size > most ? most : null;
+        bool isTooLarge = source.Size > options.MaxBytes;
         var (width, height) = ShrinkTo(video.Shown, options.MaxPixels);
         bool resized = (width, height) != video.Shown, fewerFrames = options.Fps is { } fps && fps < video.Fps - 0.01;
         bool again = source.Format == target;
@@ -58,11 +65,12 @@ internal static class Media
             VideoCodec.Auto => target == Formats.Mkv || target == Formats.WebM || options.Goal == VideoGoal.KeepAsIs || ordinary,
             var codec => video.Codec == NameOf(codec),
         };
-        bool copies = fits && wanted && !resized && !fewerFrames && limit is null && !onlySmaller && options.Quality != Quality.Small && options.ExactQuality is null;
+        bool copies = fits && wanted && !resized && !fewerFrames && !isTooLarge && !onlySmaller && options.Quality != Quality.Small && options.ExactQuality is null;
         if (!copies && video.DolbyProfile == 5)
-            throw new ConversionException("This Dolby Vision video can only be copied as it is. Choose “Keep as it is” in the options.");
+            throw new ConversionException(OnlyCopies);
 
         Message? note = null;
+        bool isWhole = true;
         using var file = new SafeFile(Conversion.FolderOf(source, options), target.Extension);
         using var logs = new TemporaryFolder();
         var codecToUse = options.Codec != VideoCodec.Auto ? options.Codec : target == Formats.WebM ? VideoCodec.Vp9 : VideoCodec.H264;
@@ -75,9 +83,9 @@ internal static class Media
         {
             Run(["-c:v", "copy", .. video.Codec == "hevc" && target != Formats.Mkv ? ["-tag:v", "hvc1"] : Array.Empty<string>()], null, null, 0, 0, 1);
         }
-        else if (limit is { } bytes)
+        else if (isTooLarge)
         {
-            FitInto(bytes);
+            FitInto(options.MaxBytes!.Value);
         }
         else
         {
@@ -104,13 +112,21 @@ internal static class Media
                 Run(Encoder(Software(codecToUse), video, options, VideoKbps()), filters, null, 0, 0, 1);
         }
 
-        long size = new FileInfo(file.Path).Length;
-        if (onlySmaller && size >= source.Size)
+        if (onlySmaller && new FileInfo(file.Path).Length >= source.Size)
             throw new NothingToDoException(NothingToDoException.AsSmallAsItGets);
-        note = Check(file.Path, info, stop) ?? note;
+        // The original was small enough, but not everything stays that small in another format.
+        if (options.MaxBytes is { } most && new FileInfo(file.Path).Length > most)
+        {
+            if (video.DolbyProfile == 5)
+                throw new ConversionException(OnlyCopies);
+            copies = false;
+            FitInto(most);
+        }
+
+        note = Check(file.Path, info, stop) ?? (isWhole ? note : Problems.PartsDamaged);
         if (video.IsHdr && !copies && codecToUse is VideoCodec.H264 or VideoCodec.Vp9)
             note ??= "It was HDR. Its colors are adjusted, so it looks right everywhere.";
-        return ([file.Keep(Path.GetFileNameWithoutExtension(source.Path), target.Extension, options.KeepDates ? source : null)], note);
+        return ([file.Keep(Path.GetFileNameWithoutExtension(source.Path), target.Extension, options.KeepDates ? source : null, stop)], note);
 
         // MKV and WebM only say how much everything takes together.
         int VideoKbps() => video.Kbps > 0 ? video.Kbps : Math.Max(0, info.Kbps - info.Sounds.Sum(sound => sound.Kbps));
@@ -126,7 +142,7 @@ internal static class Media
             if (pass != 1)
             {
                 AddSound(arguments, soundBits);
-                note = AddTexts(arguments) ?? note;
+                note ??= AddTexts(arguments);
                 AddDetails(arguments, options);
                 if (target == Formats.Mp4 || target == Formats.Mov)
                     arguments.AddRange(["-movflags", "+faststart"]);
@@ -138,7 +154,7 @@ internal static class Media
             }
 
             double seconds = Math.Max(0.1, info.Length.TotalSeconds);
-            Ffmpeg.Run(arguments, done => progress(from + (to - from) * Math.Clamp(done.TotalSeconds / seconds, 0, 1)), stop, logs.Path);
+            isWhole &= Ffmpeg.Run(arguments, done => progress(from + (to - from) * Math.Clamp(done.TotalSeconds / seconds, 0, 1)), stop, logs.Path);
         }
 
         void AddSound(List<string> arguments, int? bits)
@@ -146,6 +162,8 @@ internal static class Media
             if (options.RemoveSound)
                 return;
             var tracks = bits is null ? info.Sounds : info.Sound is { } first ? [first] : [];
+            if (tracks.Count < info.Sounds.Count)
+                note = new("There was only room for one of the {0} sound tracks.", info.Sounds.Count) { IsLoss = true };
             int number = 0;
             foreach (var track in tracks)
             {
@@ -185,7 +203,7 @@ internal static class Media
 
             if (target == Formats.Mkv && source.Format == Formats.Mkv)
                 arguments.AddRange(["-map", "0:t?", "-c:t", "copy"]); // the fonts of subtitles
-            return usable.Count < info.Texts.Count ? new("The subtitles are pictures, and {0} can't hold those.", target.Name) : null;
+            return usable.Count < info.Texts.Count ? new("The subtitles are pictures, and {0} can't hold those.", target.Name) { IsLoss = true } : null;
         }
 
         void FitInto(long bytes)
@@ -197,7 +215,7 @@ internal static class Media
             int level = 0; // for an encoder that does not keep to the bits it gets: how much worse each time
             for (int attempt = 0; attempt < 5; attempt++)
             {
-                var fit = Fit.Choose(bits, width, height, options.Fps ?? video.Fps, info.Sound is not null && !options.RemoveSound) ?? throw new ConversionException("This video is too long to get that small.");
+                var fit = Fit.Choose(bits, width, height, options.Fps ?? video.Fps, info.Sound is not null && !options.RemoveSound) ?? throw new ConversionException(VideoTooLong);
                 var filters = Filters(video, codecToUse, fit.Width, fit.Height, (fit.Width, fit.Height) != video.Shown, fit.Fps < video.Fps - 0.01 ? fit.Fps : null);
                 string encoder = Software(codecToUse);
                 string[] codec = [.. WithoutQuality(Encoder(encoder, video, options)), .. level > 0 ? ["-crf", $"{level}"] : (string[])["-b:v", $"{fit.VideoBits}"]];
@@ -222,7 +240,7 @@ internal static class Media
                     bits *= Math.Min(0.95, 0.97 / over);
             }
 
-            throw new ConversionException("This video is too long to get that small.");
+            throw new ConversionException(VideoTooLong);
         }
     }
 
@@ -346,7 +364,7 @@ internal static class Media
         if (made.Video is null && made.Sound is null)
             throw new ConversionException(Problems.Damaged);
         return made.Length.TotalSeconds < original.Length.TotalSeconds * 0.95 - 0.4
-            ? new("Only the first {0} could be read. The rest of the file is damaged.", made.Length.ToString(made.Length.TotalHours >= 1 ? @"h\:mm\:ss" : @"m\:ss", CultureInfo.InvariantCulture))
+            ? new("Only the first {0} could be read. The rest of the file is damaged.", made.Length.ToString(made.Length.TotalHours >= 1 ? @"h\:mm\:ss" : @"m\:ss", CultureInfo.InvariantCulture)) { IsLoss = true }
             : null;
     }
 
@@ -356,14 +374,17 @@ internal static class Media
     {
         var video = info.Video!;
         if (video.DolbyProfile == 5)
-            throw new ConversionException("This Dolby Vision video can only be copied as it is. Choose “Keep as it is” in the options.");
+            throw new ConversionException(OnlyCopies);
         double fps = Math.Min(options.Fps ?? options.Pick(10, 15, 25), Math.Min(50, video.Fps > 0 ? video.Fps : 50));
-        var (width, height) = video.Shown;
+        // A GIF has only square pixels.
+        double wide = Math.Abs(video.Rotation) % 180 == 90 ? 1 : video.PixelShape, high = Math.Abs(video.Rotation) % 180 == 90 ? video.PixelShape : 1;
+        var (width, height) = (video.Shown.Width * wide, video.Shown.Height * high);
         double wanted = options.MaxPixels ?? options.Pick(320, 480, 720);
         double scale = Math.Min(1, wanted / Math.Min(width, height));
         using var file = new SafeFile(Conversion.FolderOf(source, options), Formats.Gif.Extension);
         using var folder = new TemporaryFolder();
         double seconds = Math.Max(0.1, info.Length.TotalSeconds);
+        bool isWhole = true;
         for (int attempt = 0; ; attempt++)
         {
             // Two steps instead of one: in one, FFmpeg would keep the whole video in memory.
@@ -371,7 +392,7 @@ internal static class Media
             string[] input = ["-i", "file:" + source.Path];
             double share = attempt == 0 ? 0.9 : 0, start = attempt == 0 ? 0 : 0.9;
             Ffmpeg.Run([.. input, "-map", $"0:{video.Index}", "-vf", filters + ",palettegen=stats_mode=diff", "-update", "1", "-frames:v", "1", "palette.png"], done => progress(start + share * 0.4 * done.TotalSeconds / seconds), stop, folder.Path);
-            Ffmpeg.Run([.. input, "-i", "palette.png", "-filter_complex", $"[0:{video.Index}]{filters}[v];[v][1:v]paletteuse=dither=sierra2_4a:diff_mode=rectangle", "-an", "-f", "gif", "file:" + file.Path], done => progress(start + share * (0.4 + 0.6 * done.TotalSeconds / seconds)), stop, folder.Path);
+            isWhole &= Ffmpeg.Run([.. input, "-i", "palette.png", "-filter_complex", $"[0:{video.Index}]{filters}[v];[v][1:v]paletteuse=dither=sierra2_4a:diff_mode=rectangle", "-an", "-f", "gif", "file:" + file.Path], done => progress(start + share * (0.4 + 0.6 * done.TotalSeconds / seconds)), stop, folder.Path);
             long size = new FileInfo(file.Path).Length;
             if (options.MaxBytes is not { } limit || size <= limit)
                 break;
@@ -386,10 +407,10 @@ internal static class Media
 
             scale *= Math.Min(1, Math.Sqrt(fits) * 0.95);
             if (attempt == 5 || scale * Math.Min(width, height) < 80)
-                throw new ConversionException("This video is too long to get that small.");
+                throw new ConversionException(VideoTooLong);
         }
 
-        return ([file.Keep(Path.GetFileNameWithoutExtension(source.Path), Formats.Gif.Extension, options.KeepDates ? source : null)], null);
+        return ([file.Keep(Path.GetFileNameWithoutExtension(source.Path), Formats.Gif.Extension, options.KeepDates ? source : null, stop)], isWhole ? null : Problems.PartsDamaged);
     }
 
     /// <summary>A GIF, WebP or PNG that moves becomes a video, or a PNG another kind of moving picture.</summary>
@@ -448,10 +469,10 @@ internal static class Media
                 if (options.MaxBytes is not { } limit || new FileInfo(file.Path).Length <= limit)
                     break;
                 if (attempt == 7)
-                    throw new ConversionException("It can't get that small.");
+                    throw new ConversionException(Problems.TooSmall);
             }
 
-            return ([file.Keep(Path.GetFileNameWithoutExtension(source.Path), target.Extension, options.KeepDates ? source : null)], null);
+            return ([file.Keep(Path.GetFileNameWithoutExtension(source.Path), target.Extension, options.KeepDates ? source : null, stop)], null);
         }
         catch (FfmpegException ex)
         {
@@ -471,6 +492,7 @@ internal static class Media
         double seconds = Math.Max(0.1, info.Length.TotalSeconds);
         bool plain = options is { SoundBitrate: null, ExactQuality: null, Quality: Quality.Good } && !(again && !options.RemoveDetails);
         using var file = new SafeFile(Conversion.FolderOf(source, options), target.Extension);
+        bool isMono = sound.Channels.StartsWith("mono", StringComparison.Ordinal), isWhole = true;
         double shrink = 1;
         for (int attempt = 0; ; attempt++)
         {
@@ -497,10 +519,10 @@ internal static class Media
                 int kbps = options.SoundBitrate ?? (options.ExactQuality is { } exact ? 32 + exact * 288 / 100 : NoMoreThan(sound, target.Id == "opus" ? options.Pick(64, 128, 192) : options.Pick(128, 192, 320), options));
                 if (limit is { } most)
                 {
-                    int room = (int)(most * 8 * 0.97 * shrink / seconds / 1000);
-                    if (room < (target.Id == "opus" ? 12 : 24))
-                        throw new ConversionException("This is too long to get that small.");
-                    kbps = Math.Min(kbps, target.Id == "mp3" ? Steps.Last(step => step <= Math.Max(24, room)) : room);
+                    int room = (int)(Math.Min(kbps, most * 8 * 0.97 / seconds / 1000) * shrink);
+                    if (room < Math.Min(kbps, target.Id == "opus" ? 12 : 24))
+                        throw new ConversionException(SoundTooLong);
+                    kbps = target.Id == "mp3" ? Steps.Last(step => step <= Math.Max(24, room)) : room;
                 }
 
                 arguments.AddRange(target.Id switch
@@ -508,14 +530,15 @@ internal static class Media
                     "mp3" => ["-c:a", "libmp3lame", "-b:a", kbps + "k"],
                     "m4a" => ["-c:a", "aac", "-b:a", kbps + "k"],
                     "opus" => ["-c:a", "libopus", "-b:a", kbps + "k"],
-                    _ => ["-c:a", "libvorbis", "-b:a", Math.Max(48, kbps) + "k"],
+                    _ => ["-c:a", "libvorbis", "-q:a", Ffmpeg.Number(VorbisQuality(isMono ? kbps * 2 : kbps))],
                 });
-                bool isSmall = sound.Channels.StartsWith("mono", StringComparison.Ordinal);
                 if (target == Formats.Mp3 || limit is not null)
-                    arguments.AddRange(["-ac", isSmall || kbps < 48 ? "1" : "2"]);
+                    arguments.AddRange(["-ac", isMono || kbps < 48 ? "1" : "2"]);
+                else if (target == Formats.Opus && !isMono && !sound.Channels.StartsWith("stereo", StringComparison.Ordinal))
+                    arguments.AddRange(["-af", "aformat=channel_layouts=mono|stereo|3.0|quad|5.0|5.1|6.1|7.1"]); // it knows speakers behind, but not beside
                 if (kbps < 48 && target != Formats.Opus)
                     arguments.AddRange(["-ar", "22050"]);
-                else if (target == Formats.Mp3 && sound.Rate > 48000 || target == Formats.M4a && sound.Rate > 48000)
+                else if (target != Formats.Opus && sound.Rate > 48000)
                     arguments.AddRange(["-ar", "48000"]);
             }
 
@@ -525,7 +548,7 @@ internal static class Media
                 arguments.AddRange(["-movflags", "+faststart"]);
             AddDetails(arguments, options);
             arguments.AddRange(["-f", target.Id switch { "m4a" => "ipod", "ogg" => "ogg", "opus" => "opus", _ => target.Id }, "file:" + file.Path]);
-            Ffmpeg.Run(arguments, done => progress(Math.Clamp(done.TotalSeconds / seconds, 0, 1)), stop);
+            isWhole &= Ffmpeg.Run(arguments, done => progress(Math.Clamp(done.TotalSeconds / seconds, 0, 1)), stop);
             long size = new FileInfo(file.Path).Length;
             if (limit is null || size <= limit)
                 break;
@@ -533,14 +556,17 @@ internal static class Media
                 throw new ConversionException(new("{0} keeps everything, so it can't get smaller. Choose MP3 or Opus.", target.Name));
             shrink *= Math.Min(0.95, 0.98 * limit.Value / size);
             if (attempt == 4)
-                throw new ConversionException("This is too long to get that small.");
+                throw new ConversionException(SoundTooLong);
         }
 
         if (again && options is { RemoveDetails: false, RemoveLocation: false } && new FileInfo(file.Path).Length >= source.Size)
             throw new NothingToDoException(NothingToDoException.AsSmallAsItGets);
-        var note = Check(file.Path, info, stop);
-        return ([file.Keep(Path.GetFileNameWithoutExtension(source.Path), target.Extension, options.KeepDates ? source : null)], note);
+        var note = Check(file.Path, info, stop) ?? (isWhole ? null : Problems.PartsDamaged);
+        return ([file.Keep(Path.GetFileNameWithoutExtension(source.Path), target.Extension, options.KeepDates ? source : null, stop)], note);
     }
+
+    /// <summary>Vorbis takes a bitrate only at some sample rates, but a quality from -1 to 10 always. In stereo, this is about the same.</summary>
+    private static double VorbisQuality(int kbps) => Math.Clamp(kbps <= 128 ? (kbps - 64) / 16.0 : kbps <= 256 ? kbps / 32.0 : 8 + (kbps - 256) / 64.0, -1, 10);
 
     /// <summary>What the original has lost does not come back with more kilobits.</summary>
     private static int NoMoreThan(SoundStream original, int kbps, Options options) =>
@@ -556,7 +582,7 @@ internal static class Media
     {
         using var folder = new TemporaryFolder();
         string text = Path.Combine(folder.Path, "in" + source.Format.Extension);
-        File.WriteAllText(text, Texts.Read(source.Path), new UTF8Encoding(false));
+        File.WriteAllText(text, Texts.Read(source.Path, out var note), new UTF8Encoding(false));
         using var file = new SafeFile(Conversion.FolderOf(source, options), target.Extension);
         try
         {
@@ -569,14 +595,16 @@ internal static class Media
 
         if (new FileInfo(file.Path).Length < 12)
             throw new ConversionException(Problems.Damaged);
-        return ([file.Keep(Path.GetFileNameWithoutExtension(source.Path), target.Extension, options.KeepDates ? source : null)], null);
+        Images.CheckSize(new FileInfo(file.Path).Length, options);
+        return ([file.Keep(Path.GetFileNameWithoutExtension(source.Path), target.Extension, options.KeepDates ? source : null, stop)], note);
     }
 }
 
 /// <summary>A folder that is gone when it is not needed anymore.</summary>
 internal sealed class TemporaryFolder : IDisposable
 {
-    public string Path { get; } = Directory.CreateTempSubdirectory("oddconverter-").FullName;
+    /// <summary>The number tells the next start whether the one who made it still runs.</summary>
+    public string Path { get; } = Directory.CreateTempSubdirectory($"oddconverter-{Environment.ProcessId}-").FullName;
 
     public void Dispose() => SafeFile.Delete(Path);
 }

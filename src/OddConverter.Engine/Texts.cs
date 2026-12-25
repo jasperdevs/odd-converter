@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
 using Markdig;
@@ -9,7 +10,8 @@ internal static class Texts
 {
     static Texts() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
-    public static string Read(string path)
+    /// <param name="note">When the letters may be wrong.</param>
+    public static string Read(string path, out Message? note)
     {
         byte[] bytes;
         try
@@ -23,30 +25,49 @@ internal static class Texts
             throw new ConversionException(Problems.Explain(ex), ex);
         }
 
-        return Decode(bytes);
+        return Decode(bytes, out note);
     }
 
-    internal static string Decode(byte[] bytes)
+    internal static string Decode(byte[] bytes, out Message? note)
     {
-        ReadOnlySpan<byte> all = bytes;
-        if (all.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF])) return Encoding.UTF8.GetString(all[3..]);
-        if (all.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xFE])) return Encoding.Unicode.GetString(all[2..]);
-        if (all.StartsWith((ReadOnlySpan<byte>)[0xFE, 0xFF])) return Encoding.BigEndianUnicode.GetString(all[2..]);
+        note = null;
+        if (TwoBytes(bytes) is { } two) return two.GetString(bytes).TrimStart('\uFEFF');
+        if (bytes.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF])) return Encoding.UTF8.GetString(bytes.AsSpan(3));
         try
         {
             return new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes);
         }
         catch (DecoderFallbackException)
         {
-            return Encoding.GetEncoding(1252).GetString(bytes); // files from older Windows programs
+            // Files from older Windows programs have the letters of their country, which is most likely the one of this computer.
+            note = Problems.LettersGuessed;
+            int page = CultureInfo.CurrentCulture.TextInfo.ANSICodePage;
+            return Encoding.GetEncoding(page is >= 874 and <= 1258 ? page : 1252).GetString(bytes);
         }
+    }
+
+    /// <summary>Whether each letter takes two bytes. Without the mark that says so, every second byte is often 0, which other text never has.</summary>
+    internal static Encoding? TwoBytes(ReadOnlySpan<byte> text)
+    {
+        if (text.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xFE])) return Encoding.Unicode;
+        if (text.StartsWith((ReadOnlySpan<byte>)[0xFE, 0xFF])) return Encoding.BigEndianUnicode;
+        text = text[..Math.Min(text.Length, 4096)];
+        int first = 0, second = 0;
+        for (int i = 0; i + 1 < text.Length; i += 2)
+        {
+            first += text[i] == 0 ? 1 : 0;
+            second += text[i + 1] == 0 ? 1 : 0;
+        }
+
+        // Even Chinese has commas, digits and line ends.
+        return Math.Max(first, second) < Math.Max(1, text.Length / 40) ? null : second > first * 2 ? Encoding.Unicode : first > second * 2 ? Encoding.BigEndianUnicode : null;
     }
 
     public static (string[] Files, Message? Note) Convert(Source source, Options options)
     {
         string name = Path.GetFileNameWithoutExtension(source.Path);
         var how = new MarkdownPipelineBuilder().UseAdvancedExtensions().UseYamlFrontMatter().Build();
-        string body = Markdown.ToHtml(Read(source.Path), how);
+        string body = Markdown.ToHtml(Read(source.Path, out var note), how);
         string page = $$"""
             <!doctype html>
             <html>
@@ -73,6 +94,6 @@ internal static class Texts
             </html>
 
             """;
-        return ([Images.Save(new UTF8Encoding(false).GetBytes(page.ReplaceLineEndings("\n")), Conversion.FolderOf(source, options), name, Formats.Html, options.KeepDates ? source : null)], null);
+        return ([Images.Save(new UTF8Encoding(false).GetBytes(page.ReplaceLineEndings("\n")), source, Formats.Html, options)], note);
     }
 }

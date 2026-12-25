@@ -4,6 +4,7 @@ using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace OddConverter.Engine;
 
@@ -12,7 +13,7 @@ namespace OddConverter.Engine;
 /// package imageio-ffmpeg on PyPI, which holds one file that runs by itself. The address and the SHA-256 are fixed, so
 /// everyone has exactly the same one. It is under GPL v3; THIRD-PARTY-NOTICES says where its source is.
 /// </summary>
-public static class Ffmpeg
+public static partial class Ffmpeg
 {
     private const string Host = "https://files.pythonhosted.org/packages/";
     private const string Package = "imageio_ffmpeg-0.8.2-py3-none-";
@@ -22,8 +23,8 @@ public static class Ffmpeg
     private static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };
     private static readonly SemaphoreSlim Gate = new(1, 1);
 
-    /// <summary>The folder it is kept in. The app and the command line set it.</summary>
-    public static string Folder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify), "OddConverter", "parts");
+    /// <summary>The folder it is kept in.</summary>
+    public static string Folder { get; set; } = Path.Combine(DataFolder.Find(), "parts");
 
     private static string OwnPath => Path.Combine(Folder, "ffmpeg-0.8.2", OperatingSystem.IsWindows() ? "ffmpeg.exe" : "ffmpeg");
 
@@ -80,33 +81,7 @@ public static class Ffmpeg
         await using var package = new FileStream(partial + ".zip", FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 1 << 16, FileOptions.DeleteOnClose | FileOptions.Asynchronous);
         try
         {
-            using (var response = await Http.GetAsync(build.Address, HttpCompletionOption.ResponseHeadersRead, stop).ConfigureAwait(false))
-            {
-                response.EnsureSuccessStatusCode();
-                await using var source = await response.Content.ReadAsStreamAsync(stop).ConfigureAwait(false);
-                var buffer = new byte[1 << 16];
-                long length = response.Content.Headers.ContentLength ?? build.Megabytes * 1_000_000L;
-                while (true)
-                {
-                    using var patience = CancellationTokenSource.CreateLinkedTokenSource(stop);
-                    patience.CancelAfter(TimeSpan.FromSeconds(45));
-                    int read;
-                    try
-                    {
-                        read = await source.ReadAsync(buffer, patience.Token).ConfigureAwait(false);
-                    }
-                    catch (OperationCanceledException) when (!stop.IsCancellationRequested)
-                    {
-                        throw new HttpRequestException("Nothing arrived for 45 seconds.");
-                    }
-
-                    if (read == 0)
-                        break;
-                    await package.WriteAsync(buffer.AsMemory(0, read), stop).ConfigureAwait(false);
-                    progress?.Invoke(Math.Min(0.97, 0.97 * package.Length / length));
-                }
-            }
-
+            await FetchAsync(build.Address, package, build.Megabytes * 1_000_000L, TimeSpan.FromSeconds(45), progress, stop).ConfigureAwait(false);
             package.Position = 0;
             if (!System.Convert.ToHexString(await SHA256.HashDataAsync(package, stop).ConfigureAwait(false)).Equals(build.Hash, StringComparison.OrdinalIgnoreCase))
                 throw new ConversionException("The download was damaged. Try again.");
@@ -118,12 +93,37 @@ public static class Ffmpeg
                 await from.CopyToAsync(to, stop).ConfigureAwait(false);
             if (!OperatingSystem.IsWindows())
                 File.SetUnixFileMode(partial, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
-            File.Move(partial, target, overwrite: true);
+            SafeFile.WhenFree(() => File.Move(partial, target, overwrite: true), stop);
             progress?.Invoke(1);
         }
         finally
         {
             File.Delete(partial);
+        }
+    }
+
+    /// <param name="patience">How long nothing at all may arrive, from the first moment on.</param>
+    internal static async Task FetchAsync(string address, Stream to, long length, TimeSpan patience, Action<double>? progress, CancellationToken stop)
+    {
+        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        waiting.CancelAfter(patience);
+        try
+        {
+            using var response = await Http.GetAsync(address, HttpCompletionOption.ResponseHeadersRead, waiting.Token).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            length = response.Content.Headers.ContentLength ?? length;
+            await using var source = await response.Content.ReadAsStreamAsync(waiting.Token).ConfigureAwait(false);
+            var buffer = new byte[1 << 16];
+            for (int read; (read = await source.ReadAsync(buffer, waiting.Token).ConfigureAwait(false)) > 0;)
+            {
+                await to.WriteAsync(buffer.AsMemory(0, read), stop).ConfigureAwait(false);
+                progress?.Invoke(Math.Min(0.97, 0.97 * to.Length / length));
+                waiting.CancelAfter(patience);
+            }
+        }
+        catch (OperationCanceledException) when (!stop.IsCancellationRequested)
+        {
+            throw new HttpRequestException("Nothing arrived for too long.");
         }
     }
 
@@ -166,12 +166,26 @@ public static class Ffmpeg
 
     /// <summary>Runs it until it is done.</summary>
     /// <param name="progress">How far into the result it is.</param>
+    /// <returns>Whether all could be read. It ends well even when parts of a file are damaged.</returns>
     /// <exception cref="FfmpegException">It failed.</exception>
-    internal static void Run(IEnumerable<string> arguments, Action<TimeSpan>? progress, CancellationToken stop, string? folder = null)
+    internal static bool Run(IEnumerable<string> arguments, Action<TimeSpan>? progress, CancellationToken stop, string? folder = null)
     {
         var (code, errors) = Start(["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-progress", "pipe:1", "-nostats", .. arguments], progress, folder, null, stop);
         if (code != 0)
             throw new FfmpegException(errors);
+        // Many a good MP3 has a cut-off piece of sound at its end.
+        var damage = Damage().Matches(errors);
+        return damage.Count == 0 || damage is [{ Value: var only }] && only.Contains("mp3", StringComparison.Ordinal);
+    }
+
+    [GeneratedRegex(@"^.*(Error submitting packet to decoder|Decoding error:|error while decoding|corrupt decoded frame|invalid as first byte of an EBML).*$", RegexOptions.Multiline)] private static partial Regex Damage();
+
+    /// <summary>How long a file is that does not say so itself, like what browsers record.</summary>
+    internal static TimeSpan Measure(string path, CancellationToken stop)
+    {
+        var length = TimeSpan.Zero;
+        Run(["-i", "file:" + path, "-map", "0:v?", "-map", "0:a?", "-c", "copy", "-f", "null", "-"], done => length = done, stop);
+        return length;
     }
 
     private static (int Code, string Errors) Start(IEnumerable<string> arguments, Action<TimeSpan>? progress, string? folder, TimeSpan? patience, CancellationToken stop, Action<string>? output = null)

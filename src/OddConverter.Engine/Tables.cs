@@ -23,26 +23,43 @@ internal static partial class Tables
     private static readonly JsonSerializerOptions Readable = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private static readonly JsonDocumentOptions Forgiving = new() { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip, MaxDepth = 256 };
 
-    public static (string[] Files, Message? Note) Convert(Source source, Format target, Options options)
+    public static (string[] Files, Message? Note) Convert(Source source, Format target, Options options, CancellationToken stop)
     {
-        string folder = Conversion.FolderOf(source, options), name = Path.GetFileNameWithoutExtension(source.Path);
-        var datesOf = options.KeepDates ? source : null;
+        string name = Path.GetFileNameWithoutExtension(source.Path);
+        Message? note = null;
         if (source.Format.Kind == Kind.Data && target.Kind == Kind.Data)
-            return ([Images.Save(ToText(ReadData(source), target), folder, name, target, datesOf)], null);
+            return ([Images.Save(ToText(ReadData(source, out note), target, ref note), source, target, options, stop)], note);
 
-        var sheets = source.Format.Kind == Kind.Data ? [FromJson(ReadData(source), name)]
-            : source.Format == Formats.Csv || source.Format == Formats.Tsv ? [new Sheet(name, ParseText(Texts.Read(source.Path), source.Format == Formats.Tsv ? '\t' : null))]
-            : ReadExcel(source);
+        List<Sheet> sheets;
+        if (source.Format.Kind == Kind.Data)
+        {
+            sheets = [FromJson(ReadData(source, out note), name)];
+        }
+        else if (source.Format == Formats.Csv || source.Format == Formats.Tsv)
+        {
+            sheets = [new Sheet(name, ParseText(Texts.Read(source.Path, out note), source.Format == Formats.Tsv ? '\t' : null, out bool isOpen))];
+            if (isOpen)
+                note = new("A quotation mark is never closed, so the rest of the table became one cell.") { IsLoss = true };
+        }
+        else
+        {
+            sheets = ReadExcel(source);
+        }
+
         sheets = [.. sheets.Where(sheet => sheet.Rows.Count > 0)];
         if (sheets.Count == 0)
             throw new ConversionException("The table is empty.");
         if (target == Formats.Xlsx)
-            return ([Images.Save(ExcelWriter.Write(sheets), folder, name, target, datesOf)],
-                sheets.Any(sheet => sheet.Rows.Any(row => row.Any(cell => cell is string text && text.Length > ExcelWriter.MostLetters))) ? new("Excel can't hold very long text in one cell, so some of it was cut.") : null);
-        if (sheets.Count == 1)
-            return ([Images.Save(ToBytes(sheets[0], target), folder, name, target, datesOf)], null);
+        {
+            if (sheets.Any(sheet => sheet.Rows.Any(row => row.Any(cell => cell is string text && text.Length > ExcelWriter.MostLetters))))
+                note ??= new("Excel can't hold very long text in one cell, so some of it was cut.") { IsLoss = true };
+            return ([Images.Save(ExcelWriter.Write(sheets), source, target, options, stop)], note);
+        }
 
-        using var all = new SafeFile(folder, "");
+        if (sheets.Count == 1)
+            return ([Images.Save(ToBytes(sheets[0], target), source, target, options, stop)], note);
+
+        using var all = new SafeFile(Conversion.FolderOf(source, options), "");
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var sheet in sheets)
         {
@@ -50,10 +67,12 @@ internal static partial class Tables
             string unique = clean.Length == 0 ? "Sheet" : clean;
             for (int i = 2; !used.Add(unique); i++)
                 unique = $"{clean} ({i})";
-            File.WriteAllBytes(Path.Combine(all.Path, unique + target.Extension), ToBytes(sheet, target));
+            var bytes = ToBytes(sheet, target);
+            Images.CheckSize(bytes.Length, options);
+            File.WriteAllBytes(Path.Combine(all.Path, unique + target.Extension), bytes);
         }
 
-        string kept = all.Keep(name, "", datesOf);
+        string kept = all.Keep(name, "", options.KeepDates ? source : null, stop);
         return ([.. Directory.GetFiles(kept).Order(StringComparer.Ordinal)], new("{0} sheets, in a folder.", sheets.Count));
     }
 
@@ -98,14 +117,21 @@ internal static partial class Tables
     private static string Rounded(double number)
     {
         string text = number.ToString("G15", CultureInfo.InvariantCulture);
-        return text.Contains('E', StringComparison.Ordinal) && Math.Abs(number) is < 1e28 and > 1e-20 ? ((decimal)number).ToString(CultureInfo.InvariantCulture) : text;
+        return text.Contains('E', StringComparison.Ordinal) && Exact(text) is { } plain ? plain.ToString(CultureInfo.InvariantCulture) : text;
+    }
+
+    /// <summary>A number of up to 15 digits without an exponent, or null when it is too small or too large for that.</summary>
+    private static decimal? Exact(string number)
+    {
+        static string Digits(IFormattable value) => value.ToString("E14", CultureInfo.InvariantCulture);
+        return decimal.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal exact) && Digits(exact) == Digits(double.Parse(number, CultureInfo.InvariantCulture)) ? exact : null;
     }
 
     // Excel
 
     private static List<Sheet> ReadExcel(Source source)
     {
-        _ = Texts.Decode([]); // the letters of old files
+        _ = Texts.Decode([], out _); // the letters of old files
         try
         {
             using var file = new FileStream(source.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -153,7 +179,8 @@ internal static partial class Tables
     // CSV
 
     /// <param name="between">Found out when it is null: many countries use a semicolon.</param>
-    internal static List<object?[]> ParseText(string text, char? between)
+    /// <param name="isOpen">A quotation mark was never closed.</param>
+    internal static List<object?[]> ParseText(string text, char? between, out bool isOpen)
     {
         if (text.StartsWith("sep=", StringComparison.OrdinalIgnoreCase) && text.Length > 5)
         {
@@ -203,6 +230,7 @@ internal static partial class Tables
             }
         }
 
+        isOpen = quoted;
         Trim(rows);
         return rows;
     }
@@ -272,6 +300,7 @@ internal static partial class Tables
             return new Sheet(name, [.. list.Select(item => item!.AsArray().Select(Cell).ToArray())]);
 
         var columns = new List<string>();
+        var titles = new HashSet<string>();
         var known = new Dictionary<string, int>();
         var rows = new List<Dictionary<int, object?>>();
         foreach (var item in list)
@@ -280,7 +309,7 @@ internal static partial class Tables
             if (item is JsonObject fields)
                 Flatten(fields, "", row);
             else
-                row[Column("value")] = Cell(item);
+                row[Column("value", "value")] = Cell(item);
             rows.Add(row);
         }
 
@@ -288,12 +317,16 @@ internal static partial class Tables
             throw new ConversionException("This would become a table with too many columns.");
         return new Sheet(name, [[.. columns], .. rows.Select(row => Enumerable.Range(0, columns.Count).Select(i => row.GetValueOrDefault(i)).ToArray())]);
 
-        int Column(string title)
+        // "a.b" can be a name, and also a name in a name. Those are two columns.
+        int Column(string place, string title)
         {
-            if (!known.TryGetValue(title, out int index))
+            if (!known.TryGetValue(place, out int index))
             {
-                known[title] = index = columns.Count;
-                columns.Add(title);
+                known[place] = index = columns.Count;
+                string unique = title;
+                for (int i = 2; !titles.Add(unique); i++)
+                    unique = $"{title} ({i})";
+                columns.Add(unique);
             }
 
             return index;
@@ -304,9 +337,9 @@ internal static partial class Tables
             foreach (var (key, value) in fields)
             {
                 if (value is JsonObject { Count: > 0 } inner)
-                    Flatten(inner, prefix + key + ".", row);
+                    Flatten(inner, prefix + key + "\0", row);
                 else
-                    row[Column(prefix + key)] = Cell(value);
+                    row[Column(prefix + key, (prefix + key).Replace('\0', '.'))] = Cell(value);
             }
         }
     }
@@ -316,15 +349,23 @@ internal static partial class Tables
         null => null,
         JsonValue single when single.GetValueKind() == JsonValueKind.String => single.GetValue<string>(),
         JsonValue single when single.GetValueKind() is JsonValueKind.True or JsonValueKind.False => single.GetValueKind() == JsonValueKind.True,
-        JsonValue single when single.ToJsonString() is var text => text.Count(char.IsAsciiDigit) <= 15 && decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal number) ? number : text,
+        JsonValue single => Number(single.ToJsonString()),
         _ => value.ToJsonString(new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }),
     };
 
+    /// <summary>Tables hold 15 digits. What has more stays as it was written, as text.</summary>
+    private static object Number(string text)
+    {
+        if (text.Split('e', 'E')[0].Count(char.IsAsciiDigit) > 15)
+            return text;
+        return Exact(text) is { } exact ? exact : double.Parse(text, CultureInfo.InvariantCulture) is var number && double.IsFinite(number) ? number : text;
+    }
+
     // JSON, YAML and TOML
 
-    private static JsonNode? ReadData(Source source)
+    private static JsonNode? ReadData(Source source, out Message? note)
     {
-        string text = Texts.Read(source.Path);
+        string text = Texts.Read(source.Path, out note);
         try
         {
             if (source.Format == Formats.Json)
@@ -351,7 +392,7 @@ internal static partial class Tables
         }
     }
 
-    private static byte[] ToText(JsonNode? data, Format target)
+    private static byte[] ToText(JsonNode? data, Format target, ref Message? note)
     {
         string text;
         if (target == Formats.Json)
@@ -362,14 +403,14 @@ internal static partial class Tables
         {
             var writer = new StringWriter { NewLine = "\n" };
             new YamlStream(new YamlDocument(ToYaml(data))).Save(writer, assignAnchors: false);
-            text = writer.ToString().ReplaceLineEndings("\n");
+            text = writer.ToString();
             text = text.EndsWith("...\n", StringComparison.Ordinal) ? text[..^4] : text;
         }
         else
         {
             if (data is not JsonObject table)
                 throw new ConversionException("TOML can only hold names with values, and this is a list.");
-            text = TomlSerializer.Serialize(ToToml(table)).ReplaceLineEndings("\n");
+            text = TomlSerializer.Serialize(ToToml(table, ref note));
         }
 
         return new UTF8Encoding(false).GetBytes(text.TrimEnd('\n') + "\n");
@@ -432,7 +473,8 @@ internal static partial class Tables
     }
 
     [GeneratedRegex(@"^-?(0|[1-9]\d*)(\.\d+)?([eE][-+]?\d+)?$")] private static partial Regex JsonNumber();
-    [GeneratedRegex(@"^[-+]?(\.\d+|\d+(\.\d*)?)([eE][-+]?\d+)?$")] private static partial Regex YamlNumber();
+    // 01234 would be a number too, but whoever writes it so means a zip code.
+    [GeneratedRegex(@"^[-+]?(\.\d+|(0|[1-9]\d*)(\.\d*)?)([eE][-+]?\d+)?$")] private static partial Regex YamlNumber();
     [GeneratedRegex(@"^([-+]?[.\d]|0x|0o|~|\d{4}-)|^(null|true|false|yes|no|on|off|y|n|\.nan|\.inf)$", RegexOptions.IgnoreCase)] private static partial Regex LooksLikeMore();
 
     private static YamlNode ToYaml(JsonNode? node)
@@ -449,8 +491,11 @@ internal static partial class Tables
                 return node.GetValueKind() == JsonValueKind.String ? Word(node.GetValue<string>()) : new YamlScalarNode(node.ToJsonString()) { Style = ScalarStyle.Plain };
         }
 
-        static YamlScalarNode Word(string text) => new(text) { Style = text.Length == 0 || LooksLikeMore().IsMatch(text) ? ScalarStyle.DoubleQuoted : text.Contains('\n', StringComparison.Ordinal) ? ScalarStyle.Literal : ScalarStyle.Any };
+        // Only text with simple lines looks right without quotes. In quotes, every letter has a way to be written.
+        static YamlScalarNode Word(string text) => new(text) { Style = text.Length == 0 || LooksLikeMore().IsMatch(text) || NeedsQuotes().IsMatch(text) ? ScalarStyle.DoubleQuoted : text.Contains('\n', StringComparison.Ordinal) ? ScalarStyle.Literal : ScalarStyle.Any };
     }
+
+    [GeneratedRegex(@"[\p{Cc}\u2028\u2029\uFEFF-[\n]]|^\s|\n\n\z|[^\S\n](\n|\z)")] private static partial Regex NeedsQuotes();
 
     private static JsonNode? FromToml(object? value) => value switch
     {
@@ -465,40 +510,46 @@ internal static partial class Tables
         _ => JsonValue.Create(value.ToString()),
     };
 
-    private static TomlTable ToToml(JsonObject fields)
+    private static TomlTable ToToml(JsonObject fields, ref Message? note)
     {
         var table = new TomlTable();
         // Simple values come first: after a [heading], everything belongs to that.
         foreach (var (key, value) in fields.OrderBy(pair => pair.Value is JsonObject || pair.Value is JsonArray { Count: > 0 } list && list.All(item => item is JsonObject) ? 1 : 0))
-            if (value is not null) // TOML has no word for nothing
-                table[key] = ToTomlValue(value);
+            if (value is not null)
+                table[key] = ToTomlValue(value, ref note);
+            else
+                note ??= new("TOML can't hold empty values, so they were left out.") { IsLoss = true };
         return table;
     }
 
-    private static object ToTomlValue(JsonNode value)
+    private static object ToTomlValue(JsonNode value, ref Message? note)
     {
         switch (value)
         {
             case JsonObject inner:
-                return ToToml(inner);
+                return ToToml(inner, ref note);
             case JsonArray { Count: > 0 } list when list.All(item => item is JsonObject):
                 var tables = new TomlTableArray();
                 foreach (var item in list)
-                    tables.Add(ToToml(item!.AsObject()));
+                    tables.Add(ToToml(item!.AsObject(), ref note));
                 return tables;
             case JsonArray list:
                 var items = new TomlArray();
                 foreach (var item in list)
-                    items.Add(item is null ? throw new ConversionException("There is an empty place in a list, and TOML can't hold that.") : ToTomlValue(item));
+                    items.Add(item is null ? throw new ConversionException("There is an empty place in a list, and TOML can't hold that.") : ToTomlValue(item, ref note));
                 return items;
             default:
-                return value.GetValueKind() switch
-                {
-                    JsonValueKind.String => value.GetValue<string>(),
-                    JsonValueKind.True => true,
-                    JsonValueKind.False => false,
-                    _ => long.TryParse(value.ToJsonString(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long whole) ? (object)whole : double.Parse(value.ToJsonString(), CultureInfo.InvariantCulture),
-                };
+                if (value.GetValueKind() == JsonValueKind.String)
+                    return value.GetValue<string>();
+                if (value.GetValueKind() is JsonValueKind.True or JsonValueKind.False)
+                    return value.GetValueKind() == JsonValueKind.True;
+                string text = value.ToJsonString();
+                if (long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long whole))
+                    return whole;
+                if (text.AsSpan().IndexOfAny('.', 'e', 'E') >= 0 && double.Parse(text, CultureInfo.InvariantCulture) is var number && double.IsFinite(number))
+                    return number;
+                note ??= new("TOML can't hold numbers that large, so they became text.") { IsLoss = true };
+                return text;
         }
     }
 }

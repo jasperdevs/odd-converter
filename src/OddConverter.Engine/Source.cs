@@ -40,14 +40,18 @@ public sealed record Source(string Path, Format Format, long Size, bool IsAnimat
     }
 
     /// <summary>All files in there that can be converted, also from folders below. Hidden ones and links are left out.</summary>
-    /// <param name="left">Called for a file that was given by name and can't be used.</param>
+    /// <param name="left">Called for a file that can't be used. In a folder, files of other kinds are none of anyone's business.</param>
     public static IEnumerable<Source> Find(IEnumerable<string> paths, Action<string, Message>? left = null, bool below = true, CancellationToken stop = default)
     {
         var seen = new HashSet<string>(OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
         foreach (var path in paths)
         {
             stop.ThrowIfCancellationRequested();
-            if (Directory.Exists(path))
+            if (path.Length == 0 || path.Contains('\0', StringComparison.Ordinal))
+            {
+                left?.Invoke(path, Problems.Missing);
+            }
+            else if (Directory.Exists(path))
             {
                 var root = System.IO.Path.GetFullPath(path);
                 var files = Directory.EnumerateFiles(root, "*", new EnumerationOptions { RecurseSubdirectories = below, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint });
@@ -56,7 +60,10 @@ public sealed record Source(string Path, Format Format, long Size, bool IsAnimat
                     stop.ThrowIfCancellationRequested();
                     if (Formats.Find(System.IO.Path.GetExtension(file)) is not { } likely || Formats.Text == likely || Formats.Html == likely || !seen.Add(file))
                         continue;
-                    if (Try(file, root, null) is { } found)
+                    // Macs leave a small file like this beside each photo on a USB stick.
+                    if (System.IO.Path.GetFileName(file).StartsWith("._", StringComparison.Ordinal))
+                        continue;
+                    if (Try(file, root, (name, reason) => { if (reason != Problems.Unknown) left?.Invoke(name, reason); }) is { } found)
                         yield return found;
                 }
             }
@@ -134,9 +141,21 @@ public sealed record Source(string Path, Format Format, long Size, bool IsAnimat
             throw new ConversionException(Problems.Damaged);
         // Text files, and media whose beginning is not always the same: FFmpeg finds out.
         bool isText = named.Kind is Kind.Table or Kind.Data or Kind.Subtitles or Kind.Document;
-        if (isText && head.IndexOf((byte)0) >= 0 && !(head[0] is 0xFF or 0xFE) && head[1] != 0 && head[0] != 0)
+        if (isText && head.IndexOf((byte)0) >= 0 && Texts.TwoBytes(head) is null)
             throw new ConversionException(Problems.Damaged);
+        if (named == Formats.Ts && !LooksLikeTs(head))
+            return null; // TypeScript, most likely
         return named;
+    }
+
+    /// <summary>A video like this has the same byte at the beginning of every packet.</summary>
+    private static bool LooksLikeTs(ReadOnlySpan<byte> head)
+    {
+        foreach (int packet in (int[])[188, 192, 204])
+            for (int i = 0; i < packet && i + 2 * packet < head.Length; i++)
+                if (head[i] == 0x47 && head[i + packet] == 0x47 && head[i + 2 * packet] == 0x47)
+                    return true;
+        return false;
     }
 
     private static Format Brand(ReadOnlySpan<byte> head, Format? named)
@@ -163,7 +182,7 @@ public sealed record Source(string Path, Format Format, long Size, bool IsAnimat
         return text.TrimStart('\uFEFF', ' ', '\r', '\n', '\t').StartsWith('<') && text.Contains("<svg", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool StartsList(ReadOnlySpan<byte> head) => Encoding.UTF8.GetString(head).TrimStart('\uFEFF', ' ', '\r', '\n', '\t').StartsWith('[');
+    private static bool StartsList(ReadOnlySpan<byte> head) => (Texts.TwoBytes(head) ?? Encoding.UTF8).GetString(head).TrimStart('\uFEFF', ' ', '\r', '\n', '\t').StartsWith('[');
 
     private static bool IsMoving(Format format, ReadOnlySpan<byte> head, string path)
     {

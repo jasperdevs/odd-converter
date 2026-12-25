@@ -84,6 +84,61 @@ public sealed class MediaTests(Samples samples)
     }
 
     [Fact]
+    public void Videos_that_are_small_already_fit_as_another_kind_too()
+    {
+        Ffmpeg.Run(["-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=2", "-vf", "noise=alls=12:allf=t", "-c:v", "libx265", "-preset", "medium", "-crf", "34", "-x265-params", "log-level=error", "-pix_fmt", "yuv420p", samples["dense.mov"]], null, default);
+        long most = new FileInfo(samples["dense.mov"]).Length + 2000;
+        Assert.True(new FileInfo(Make("dense.mov", Formats.Mp4).Path).Length > most, "this shows nothing");
+        Assert.InRange(new FileInfo(Make("dense.mov", Formats.Mp4, new Options { MaxBytes = most }).Path).Length, most / 3, most);
+    }
+
+    [Fact]
+    public void Lost_sound_tracks_are_named()
+    {
+        Ffmpeg.Run(["-i", samples["large.mkv"], "-map", "0:v", "-map", "0:a", "-map", "0:a", "-c", "copy", samples["two.mkv"]], null, default);
+        var (_, info, job) = Make("two.mkv", Formats.Mp4, new Options { MaxBytes = 300_000 });
+        Assert.Single(info.Sounds);
+        Assert.Equal((true, "There was only room for one of the 2 sound tracks."), (job.Message!.IsLoss, job.Message.ToString()));
+        Assert.Equal(2, Make("two.mkv", Formats.Mp4).Info.Sounds.Count);
+    }
+
+    [Fact]
+    public void Videos_without_a_length_fit()
+    {
+        // Browsers record like this: written in one go, so the length is not in the file.
+        Ffmpeg.Run(["-i", samples["film.webm"], "-c", "copy", "-live", "1", "-f", "webm", samples["recorded.webm"]], null, default);
+        Assert.Equal(TimeSpan.Zero, MediaInfo.Read(samples["recorded.webm"], default).Length);
+        long most = new FileInfo(samples["recorded.webm"]).Length / 2;
+        var (path, info, _) = Make("recorded.webm", Formats.Mp4, new Options { MaxBytes = most });
+        Assert.InRange(new FileInfo(path).Length, 1000, most);
+        Assert.InRange(info.Length.TotalSeconds, 1.8, 2.3);
+        Assert.InRange(new FileInfo(Make("recorded.webm", Formats.Mp3, new Options { MaxBytes = 12_000 }).Path).Length, 3000, 12_000);
+    }
+
+    [Fact]
+    public void Sound_of_every_rate_becomes_Ogg_and_Opus()
+    {
+        foreach (var (rate, channels) in new[] { (8000, "mono"), (11025, "mono"), (16000, "mono"), (22050, "mono"), (48000, "mono"), (88200, "stereo"), (96000, "stereo"), (48000, "5.1(side)") })
+        {
+            string name = $"{rate}{channels}.{(channels.StartsWith('5') ? "ac3" : "wav")}";
+            Ffmpeg.Run(["-f", "lavfi", "-i", $"sine=440:d=1:r={rate}", "-af", $"aformat=channel_layouts={channels}", samples[name]], null, default);
+            foreach (var target in new[] { Formats.Ogg, Formats.Opus })
+                Assert.InRange(Make(name, target, new Options { Quality = Quality.Best }).Info.Length.TotalSeconds, 0.9, 1.2);
+        }
+
+        Assert.StartsWith("5.1", Make("480005.1(side).ac3", Formats.Opus).Info.Sound!.Channels, StringComparison.Ordinal);
+        Assert.InRange(new FileInfo(Make("song.wav", Formats.Ogg, new Options { MaxBytes = 12_000 }).Path).Length, 3000, 12_000);
+    }
+
+    [Fact]
+    public void Pixels_that_are_not_square_stay_in_shape()
+    {
+        Ffmpeg.Run(["-i", samples["film.mp4"], "-vf", "scale=360:288,setsar=64/45", "-c:v", "libx264", samples["dvd.mp4"]], null, default);
+        var video = Make("dvd.mp4", Formats.Gif).Info.Video!;
+        Assert.Equal(16 / 9.0, (double)video.Width / video.Height, 0.03);
+    }
+
+    [Fact]
     public void Location_can_be_removed()
     {
         Assert.Contains("+52.5200", Ffmpeg.Describe(Make("film.mp4", Formats.Mov).Path, default), StringComparison.Ordinal);
@@ -130,6 +185,13 @@ public sealed class MediaTests(Samples samples)
         File.WriteAllBytes(samples["cut.mp4"], bytes[..(bytes.Length / 3)]);
         var job = samples.Convert("cut.mp4", Formats.WebM);
         Assert.Contains("damaged", job.Message?.Text ?? "nothing said", StringComparison.Ordinal);
+
+        Ffmpeg.Run(["-i", samples["large.mkv"], "-c:v", "libx264", "-b:v", "1500k", "-pix_fmt", "yuv420p", samples["hole.mp4"]], null, default);
+        bytes = File.ReadAllBytes(samples["hole.mp4"]);
+        Array.Clear(bytes, bytes.Length / 2, 20_000);
+        File.WriteAllBytes(samples["hole.mp4"], bytes);
+        foreach (var target in new[] { Formats.WebM, Formats.Gif, Formats.Mp3 })
+            Assert.Equal(Problems.PartsDamaged, Make("hole.mp4", target).Job.Message);
         File.WriteAllBytes(samples["noise.mp4"], [.. bytes[..40], .. Enumerable.Range(0, 5000).Select(i => (byte)(i * 7))]);
         job = samples.Convert("noise.mp4", Formats.Mp3);
         Assert.Equal((State.Failed, Problems.Damaged), (job.State, job.Message!));

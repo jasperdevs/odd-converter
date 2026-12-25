@@ -22,7 +22,6 @@ internal static class Images
     /// <summary>A picture is about this many bytes in memory, for deciding how many to open at once.</summary>
     public const long TypicalMemory = 600L << 20;
 
-    private static readonly Message TooSmall = new("It can't get that small.");
 
     public static (string[] Files, Message? Note) Convert(Source source, Format target, Options options, Action<double> progress, CancellationToken stop)
     {
@@ -31,11 +30,11 @@ internal static class Images
             throw new NothingToDoException(NothingToDoException.FitsAlready);
         string folder = Conversion.FolderOf(source, options), name = Path.GetFileNameWithoutExtension(source.Path);
         if (source.IsAnimated && (target == Formats.Gif || target == Formats.WebP))
-            return ([ConvertMoving(source, target, options, folder, name, stop)], null);
+            return ([ConvertMoving(source, target, options, stop)], null);
 
         using var pages = Read(source, options, all: source.Format == Formats.Tiff);
         progress(0.4);
-        Message? note = source.IsAnimated ? new("Only the first picture of the animation.") : null;
+        Message? note = Moves(source) ? OnlyFirst : null;
         if (pages.Count == 1)
         {
             stop.ThrowIfCancellationRequested();
@@ -45,7 +44,7 @@ internal static class Images
             progress(0.9);
             if (source.Format == target && bytes.Length >= source.Size && options is { MaxPixels: null, RemoveLocation: false, RemoveDetails: false })
                 throw new NothingToDoException(NothingToDoException.AsSmallAsItGets);
-            return ([Save(bytes, folder, name, target, options.KeepDates ? source : null)], note);
+            return ([Save(bytes, source, target, options, stop)], note);
         }
 
         using var all = new SafeFile(folder, "");
@@ -57,13 +56,41 @@ internal static class Images
             progress(0.4 + 0.5 * (i + 1) / pages.Count);
         }
 
-        string kept = all.Keep(name, "", options.KeepDates ? source : null);
+        string kept = all.Keep(name, "", options.KeepDates ? source : null, stop);
         return ([.. Directory.GetFiles(kept).Order(StringComparer.Ordinal)], new("{0} pages, in a folder.", pages.Count));
     }
 
-    internal static string Save(byte[] bytes, string folder, string name, Format target, Source? datesOf)
+    internal static readonly Message OnlyFirst = new("Only the first picture of the animation is in the result.") { IsLoss = true };
+
+    /// <summary>Whether there are more pictures than the first. For AVIF and JPEG XL, only looking further inside tells.</summary>
+    internal static bool Moves(Source source)
     {
-        using var file = new SafeFile(folder, target.Extension);
+        if (source.IsAnimated || source.Format != Formats.Avif && source.Format != Formats.Jxl)
+            return source.IsAnimated;
+        using var pictures = new MagickImageCollection();
+        pictures.Ping(ReadFile(source.Path), new MagickReadSettings { Format = Coder(source) });
+        return pictures.Count > 1;
+    }
+
+    /// <summary>
+    /// A JPG that ends too early still opens, and is grey from there on. The picture library only warns about that, as it does
+    /// about strange bytes between two parts or a missing end mark, which many good photos have.
+    /// </summary>
+    internal static bool IsDamage(MagickException warning) =>
+        warning.Message.Contains("premature end of data", StringComparison.OrdinalIgnoreCase) || warning.Message.Contains("bad Huffman code", StringComparison.OrdinalIgnoreCase)
+        || warning.RelatedExceptions.Any(IsDamage);
+
+    /// <summary>What does not get smaller has to be small enough already.</summary>
+    internal static void CheckSize(long size, Options options)
+    {
+        if (size > options.MaxBytes)
+            throw new ConversionException(new("It would be {0}, and it can't get smaller.", ByteSize.Show(size)));
+    }
+
+    internal static string Save(byte[] bytes, Source source, Format target, Options options, CancellationToken stop = default)
+    {
+        CheckSize(bytes.Length, options);
+        using var file = new SafeFile(Conversion.FolderOf(source, options), target.Extension);
         try
         {
             File.WriteAllBytes(file.Path, bytes);
@@ -73,7 +100,7 @@ internal static class Images
             throw new ConversionException(Problems.Explain(ex), ex);
         }
 
-        return file.Keep(name, target.Extension, datesOf);
+        return file.Keep(Path.GetFileNameWithoutExtension(source.Path), target.Extension, options.KeepDates ? source : null, stop);
     }
 
     /// <summary>Upright, in the right size, and with only the details that should stay.</summary>
@@ -89,13 +116,15 @@ internal static class Images
         }
 
         var pages = new MagickImageCollection();
+        bool isDamaged = false;
+        pages.Warning += (_, warning) => isDamaged |= IsDamage(warning.Exception);
         try
         {
             if (source.Format == Formats.Svg)
                 ReadDrawing(pages, file, settings, options.MaxPixels);
             else
                 pages.Read(file, settings);
-            if (pages.Count == 0)
+            if (pages.Count == 0 || isDamaged)
                 throw new ConversionException(Problems.Damaged);
             if (source.Format == Formats.Ico)
                 KeepLargest(pages);
@@ -110,7 +139,7 @@ internal static class Images
         }
     }
 
-    private static byte[] ReadFile(string path)
+    internal static byte[] ReadFile(string path)
     {
         try
         {
@@ -273,11 +302,19 @@ internal static class Images
             picture.Alpha(AlphaAction.Off);
         }
 
-        if (target == Formats.Ico)
-            return EncodeIcon(picture);
+        if ((target == Formats.WebP ? 16_383 : target == Formats.Jpg ? 65_535 : (int?)null) is { } side && Math.Max(picture.Width, picture.Height) > side)
+            throw new ConversionException(new("{0} can't hold pictures with more than {1} pixels on a side.", target.Name, side));
         // These have no place for a color profile, so the colors have to be the usual ones.
-        if ((target == Formats.Gif || target == Formats.Bmp) && picture.GetColorProfile() is not null)
+        if ((target == Formats.Gif || target == Formats.Bmp || target == Formats.Ico) && picture.GetColorProfile() is not null)
             picture.TransformColorSpace(ColorProfiles.SRGB);
+        if (target == Formats.Ico)
+        {
+            // Without the largest pictures, an icon is still an icon.
+            foreach (uint most in (uint[])[256, 128, 64, 48, 32, 24, 16])
+                if (EncodeIcon(picture, most) is var icon && (options.MaxBytes is not { } room || icon.Length <= room))
+                    return icon;
+            throw new ConversionException(Problems.TooSmall);
+        }
 
         int quality = options.ExactQuality is { } exact ? Math.Clamp(exact, 1, 100) : target.Id switch
         {
@@ -333,7 +370,7 @@ internal static class Images
                 break;
         }
 
-        throw new ConversionException(TooSmall);
+        throw new ConversionException(Problems.TooSmall);
     }
 
     private static byte[] Write(IMagickImage<ushort> picture, Format target, int quality)
@@ -372,10 +409,10 @@ internal static class Images
     }
 
     /// <summary>All sizes that Windows asks for, square, with see-through edges.</summary>
-    private static byte[] EncodeIcon(IMagickImage<ushort> picture)
+    private static byte[] EncodeIcon(IMagickImage<ushort> picture, uint most)
     {
         var sizes = new List<(uint Size, byte[] File)>();
-        uint largest = Math.Min(256, Math.Max(picture.Width, picture.Height));
+        uint largest = Math.Min(most, Math.Max(picture.Width, picture.Height));
         foreach (uint size in (uint[])[256, 128, 64, 48, 32, 24, 16])
         {
             if (size > largest && size != 16)
@@ -410,7 +447,7 @@ internal static class Images
         return file.ToArray();
     }
 
-    private static string ConvertMoving(Source source, Format target, Options options, string folder, string name, CancellationToken stop)
+    private static string ConvertMoving(Source source, Format target, Options options, CancellationToken stop)
     {
         using var frames = ReadFrames(source, options);
         byte[]? file = null;
@@ -431,7 +468,7 @@ internal static class Images
             {
                 if (source.Format == target && file.Length >= source.Size && options.MaxPixels is null)
                     throw new NothingToDoException(NothingToDoException.AsSmallAsItGets);
-                return Save(file, folder, name, target, options.KeepDates ? source : null);
+                return Save(file, source, target, options, stop);
             }
 
             double scale = Math.Clamp(Math.Sqrt((double)limit / file.Length) * 0.95, 0.3, 0.9);
@@ -441,7 +478,7 @@ internal static class Images
                 frame.Resize(new Percentage(scale * 100));
         }
 
-        throw new ConversionException(TooSmall);
+        throw new ConversionException(Problems.TooSmall);
     }
 
     /// <summary>GIF has 256 colors, and a pixel is see-through or not.</summary>
@@ -465,9 +502,13 @@ internal static class Images
     internal static MagickImageCollection ReadFrames(Source source, Options options)
     {
         var frames = new MagickImageCollection();
+        bool isDamaged = false;
+        frames.Warning += (_, warning) => isDamaged |= IsDamage(warning.Exception);
         try
         {
             frames.Read(ReadFile(source.Path), new MagickReadSettings { Format = Coder(source), BackgroundColor = MagickColors.Transparent });
+            if (isDamaged)
+                throw new ConversionException(Problems.Damaged);
             frames.Coalesce();
             foreach (var frame in frames)
             {

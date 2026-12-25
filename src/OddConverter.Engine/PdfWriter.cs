@@ -19,7 +19,7 @@ internal static class PdfWriter
         }
 
         CheckSize(file.Path, options);
-        return ([file.Keep(Path.GetFileNameWithoutExtension(source.Path), ".pdf", options.KeepDates ? source : null)], null);
+        return ([file.Keep(Path.GetFileNameWithoutExtension(source.Path), ".pdf", options.KeepDates ? source : null, stop)], Images.Moves(source) ? Images.OnlyFirst : null);
     }
 
     /// <summary>One PDF of all of them, in their order. A picture that can't be read is left out, and said so.</summary>
@@ -56,7 +56,7 @@ internal static class PdfWriter
         }
 
         CheckSize(file.Path, options);
-        string kept = file.Keep(name, ".pdf");
+        string kept = file.Keep(name, ".pdf", stop: stop);
         foreach (var (job, page) in pages)
             done(job, [kept], jobs.Count == 1 ? null : new Message("Page {0}", page));
     }
@@ -64,7 +64,7 @@ internal static class PdfWriter
     private static void CheckSize(string path, Options options)
     {
         if (options.MaxBytes is { } most && new FileInfo(path).Length > most)
-            throw new ConversionException("It can't get that small.");
+            throw new ConversionException(Problems.TooSmall);
     }
 
     private sealed record Page(int Width, int Height, int Turn, byte[] Data, string Filter, bool IsGray, byte[]? Profile);
@@ -72,8 +72,9 @@ internal static class PdfWriter
     private static IEnumerable<Page> Prepare(Source source, Options options, long? limit, CancellationToken stop)
     {
         if (source.Format == Formats.Jpg && options.MaxPixels is null && options.ExactQuality is null && options.Quality != Quality.Small
-            && (limit is null || source.Size < limit - 2000) && Untouched(File.ReadAllBytes(source.Path)) is { } photo)
+            && (limit is null || source.Size < limit - 2000) && Images.ReadFile(source.Path) is var jpg && Untouched(jpg) is { } photo)
         {
+            CheckWhole(jpg);
             yield return photo;
             yield break;
         }
@@ -98,6 +99,19 @@ internal static class PdfWriter
                 yield return Untouched(file) ?? throw new ConversionException(Problems.Damaged);
             }
         }
+    }
+
+    /// <summary>Reads all of a photo, but at an eighth of its size, which is much faster.</summary>
+    private static void CheckWhole(byte[] jpg)
+    {
+        var settings = new MagickReadSettings { Format = MagickFormat.Jpeg };
+        settings.SetDefine(MagickFormat.Jpeg, "size", "64x64");
+        using var picture = new MagickImage();
+        bool isDamaged = false;
+        picture.Warning += (_, warning) => isDamaged |= Images.IsDamage(warning.Exception);
+        picture.Read(jpg, settings);
+        if (isDamaged)
+            throw new ConversionException(Problems.Damaged);
     }
 
     /// <summary>What is inside a PNG is just what a PDF can hold too.</summary>

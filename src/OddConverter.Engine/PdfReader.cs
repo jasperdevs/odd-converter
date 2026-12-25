@@ -79,7 +79,7 @@ internal static class PdfReader
         string result = text.ToString().Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\uFFFE", "-", StringComparison.Ordinal).Trim();
         if (result.Length == 0)
             throw new ConversionException("There is no text in this PDF, only pictures.");
-        return ([Images.Save(new UTF8Encoding(false).GetBytes(result + "\n"), Conversion.FolderOf(source, options), Path.GetFileNameWithoutExtension(source.Path), Formats.Text, options.KeepDates ? source : null)], null);
+        return ([Images.Save(new UTF8Encoding(false).GetBytes(result + "\n"), source, Formats.Text, options, stop)], null);
     }
 
     private static (string[], Message?) ToPictures(nint document, int count, Source source, Format target, Options options, Action<double> progress, CancellationToken stop)
@@ -88,7 +88,7 @@ internal static class PdfReader
         if (count == 1)
         {
             using var picture = Draw(document, 0, options);
-            return ([Images.Save(Images.Encode(picture, target, options, stop), folder, name, target, options.KeepDates ? source : null)], null);
+            return ([Images.Save(Images.Encode(picture, target, options, stop), source, target, options, stop)], null);
         }
 
         using var all = new SafeFile(folder, "");
@@ -101,7 +101,7 @@ internal static class PdfReader
             progress((i + 1.0) / count);
         }
 
-        string kept = all.Keep(name, "", options.KeepDates ? source : null);
+        string kept = all.Keep(name, "", options.KeepDates ? source : null, stop);
         return ([.. Directory.GetFiles(kept).Order(StringComparer.Ordinal)], new("{0} pages, in a folder.", count));
     }
 

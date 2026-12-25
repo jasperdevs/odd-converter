@@ -199,7 +199,7 @@ public static class Conversion
             Kind.Subtitles => Media.ConvertSubtitles(source, target, options, stop),
             Kind.Document when source.Format == Formats.Pdf => PdfReader.Convert(source, target, options, progress, stop),
             Kind.Document => Texts.Convert(source, options),
-            _ => Tables.Convert(source, target, options),
+            _ => Tables.Convert(source, target, options, stop),
         };
     }
 
