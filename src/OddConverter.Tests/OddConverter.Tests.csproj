@@ -8,6 +8,7 @@
     <IsPackable>false</IsPackable>
     <RollForward>Major</RollForward>
     <NoWarn>$(NoWarn);xUnit1051</NoWarn>
+    <DefineConstants Condition="'$(RuntimeIdentifier)' == 'osx-x64'">$(DefineConstants);MAGICK14</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
@@ -18,6 +19,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Compile Include="..\OddConverter.Engine\Magick14.cs" Link="Magick14.cs" />
     <None Include="files\**" CopyToOutputDirectory="PreserveNewest" LinkBase="files" />
     <ProjectReference Include="..\OddConverter.Engine\OddConverter.Engine.csproj" />
   </ItemGroup>
