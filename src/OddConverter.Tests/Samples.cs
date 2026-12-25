@@ -105,7 +105,7 @@ public sealed class Samples : IDisposable
         File.WriteAllText(this["words.srt"], "1\n00:00:00,000 --> 00:00:01,500\nHällo <i>you</i>\n");
         Make("film.mp4", [.. ordinary, "-metadata", "title=Holiday", "-metadata", "location=+52.5200+013.4050/", "-movflags", "+faststart"]);
         Make("large.mkv", ["-c:v", "libx264", "-preset", "veryfast", "-crf", "1", "-pix_fmt", "yuv420p", "-c:a", "flac"]);
-        Make("film.webm", "-c:v", "libvpx-vp9", "-cpu-used", "8", "-deadline", "realtime", "-c:a", "libopus");
+        Make("film.webm", [.. Ffmpeg.Has("libvpx-vp9") ? ["-c:v", "libvpx-vp9", "-cpu-used", "8", "-deadline", "realtime"] : (string[])["-c:v", "libsvtav1", "-preset", "12", "-pix_fmt", "yuv420p"], "-c:a", "libopus"]);
         Make("film.avi", "-c:v", "mpeg4", "-q:v", "3", "-c:a", "libmp3lame");
         Make("film.wmv", "-c:v", "wmv2", "-c:a", "wmav2");
         Make("film.mpg", "-c:v", "mpeg2video", "-q:v", "3", "-c:a", "mp2");

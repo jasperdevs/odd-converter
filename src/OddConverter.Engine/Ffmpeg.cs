@@ -137,6 +137,26 @@ public static class Ffmpeg
 
     internal static string Number(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);
 
+    private static HashSet<string>? _encoders;
+
+    /// <summary>Not every system's FFmpeg can write everything: the one for Windows on Arm has no VP9.</summary>
+    internal static bool Has(string encoder)
+    {
+        if (_encoders is null)
+        {
+            var found = new HashSet<string>();
+            Start(["-hide_banner", "-encoders"], null, null, TimeSpan.FromMinutes(1), CancellationToken.None, line =>
+            {
+                var words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (words.Length > 1)
+                    found.Add(words[1]);
+            });
+            _encoders = found;
+        }
+
+        return _encoders.Contains(encoder);
+    }
+
     /// <summary>What FFmpeg says about a file, as text.</summary>
     internal static string Describe(string path, CancellationToken stop)
     {
@@ -154,7 +174,7 @@ public static class Ffmpeg
             throw new FfmpegException(errors);
     }
 
-    private static (int Code, string Errors) Start(IEnumerable<string> arguments, Action<TimeSpan>? progress, string? folder, TimeSpan? patience, CancellationToken stop)
+    private static (int Code, string Errors) Start(IEnumerable<string> arguments, Action<TimeSpan>? progress, string? folder, TimeSpan? patience, CancellationToken stop, Action<string>? output = null)
     {
         stop.ThrowIfCancellationRequested();
         var info = new ProcessStartInfo(Program)
@@ -211,8 +231,12 @@ public static class Ffmpeg
             return text.ToString();
         }, CancellationToken.None);
         while (process.StandardOutput.ReadLine() is { } line)
+        {
+            output?.Invoke(line);
             if (line.StartsWith("out_time_us=", StringComparison.Ordinal) && long.TryParse(line.AsSpan(12), NumberStyles.Integer, CultureInfo.InvariantCulture, out long done))
                 progress?.Invoke(TimeSpan.FromMicroseconds(Math.Max(0, done)));
+        }
+
         process.WaitForExit();
         stop.ThrowIfCancellationRequested();
         if (stuck || limit.IsCancellationRequested)

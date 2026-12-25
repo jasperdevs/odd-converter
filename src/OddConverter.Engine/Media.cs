@@ -64,7 +64,9 @@ internal static class Media
         using var logs = new TemporaryFolder();
         var codecToUse = options.Codec != VideoCodec.Auto ? options.Codec : target == Formats.WebM ? VideoCodec.Vp9 : VideoCodec.H264;
         if (target == Formats.WebM && codecToUse is VideoCodec.H264 or VideoCodec.H265)
-            codecToUse = target == Formats.WebM ? VideoCodec.Vp9 : codecToUse;
+            codecToUse = VideoCodec.Vp9;
+        if (codecToUse == VideoCodec.Vp9 && !Ffmpeg.Has("libvpx-vp9"))
+            codecToUse = VideoCodec.Av1;
 
         if (copies)
         {
@@ -257,7 +259,7 @@ internal static class Media
             filters.Add($"scale={width}:{height}:flags=lanczos");
         else if (width % 2 != 0 || height % 2 != 0)
             filters.Add("crop=trunc(iw/2)*2:trunc(ih/2)*2");
-        if (video.IsHdr && codec is VideoCodec.H264 or VideoCodec.Vp9 && video.IsHdr)
+        if (video.IsHdr && codec is VideoCodec.H264 or VideoCodec.Vp9)
             filters.Add(ToOrdinaryColors(video));
         return filters.Count == 0 ? null : string.Join(',', filters);
     }
@@ -275,7 +277,7 @@ internal static class Media
 
     private static string NameOf(VideoCodec codec) => codec switch { VideoCodec.H265 => "hevc", VideoCodec.Av1 => "av1", VideoCodec.Vp9 => "vp9", _ => "h264" };
 
-    private static string Software(VideoCodec codec) => codec switch { VideoCodec.H265 => "libx265", VideoCodec.Av1 => "libaom-av1", VideoCodec.Vp9 => "libvpx-vp9", _ => "libx264" };
+    private static string Software(VideoCodec codec) => codec switch { VideoCodec.H265 => "libx265", VideoCodec.Av1 => Ffmpeg.Has("libsvtav1") ? "libsvtav1" : "libaom-av1", VideoCodec.Vp9 => "libvpx-vp9", _ => "libx264" };
 
     private static string[] WithoutQuality(string[] encoder)
     {
@@ -303,6 +305,7 @@ internal static class Media
             "libx264" => ["-preset", "medium", "-crf", $"{Level(26, 20, 16)}", .. cap, "-profile:v", "high"],
             "libx265" => ["-preset", "fast", "-crf", $"{Level(28, 23, 18)}", .. cap, "-tag:v", "hvc1", "-x265-params", "log-level=error"],
             "libvpx-vp9" => ["-crf", $"{Level(37, 31, 24)}", "-b:v", most == 0 ? "0" : $"{most}k", "-row-mt", "1", "-deadline", "good", "-cpu-used", "4", "-tile-columns", "2"],
+            "libsvtav1" => ["-preset", "7", "-crf", $"{Level(40, 32, 24)}", .. cap],
             "libaom-av1" => ["-crf", $"{Level(38, 30, 23)}", "-b:v", most == 0 ? "0" : $"{most}k", "-row-mt", "1", "-cpu-used", "6", "-tiles", "2x2"],
             _ when name.EndsWith("nvenc", StringComparison.Ordinal) => ["-preset", "p5", "-rc", "vbr", "-cq", $"{Level(29, 23, 19)}", "-b:v", "0", .. cap],
             _ when name.EndsWith("qsv", StringComparison.Ordinal) => ["-preset", "slower", "-global_quality", $"{Level(28, 22, 18)}", .. cap],
@@ -426,6 +429,8 @@ internal static class Media
                 {
                     "mp4" or "mov" => ["-filter_complex", $"[0:v]{size},format=rgba,split[a][b];[a]drawbox=color=white:t=fill:replace=1[c];[c][b]overlay=format=auto,format=yuv420p", "-c:v", "libx264", "-crf", $"{quality}", "-preset", "medium", "-movflags", "+faststart", "-f", target.Id],
                     "mkv" => ["-vf", size, "-c:v", "libx264", "-crf", $"{quality}", "-pix_fmt", "yuv420p", "-f", "matroska"],
+                    // Without VP9 there is only AV1, and that can't be see-through.
+                    "webm" when !Ffmpeg.Has("libvpx-vp9") => ["-filter_complex", $"[0:v]{size},format=rgba,split[a][b];[a]drawbox=color=white:t=fill:replace=1[c];[c][b]overlay=format=auto,format=yuv420p", "-c:v", "libsvtav1", "-preset", "7", "-crf", $"{quality + 10}", "-f", "webm"],
                     "webm" => ["-vf", size, "-c:v", "libvpx-vp9", "-crf", $"{quality + 8}", "-b:v", "0", "-pix_fmt", "yuva420p", "-auto-alt-ref", "0", "-f", "webm"],
                     "gif" => ["-filter_complex", $"[0:v]{size},split[a][b];[a]palettegen[p];[b][p]paletteuse", "-loop", "0", "-f", "gif"],
                     _ => ["-vf", size, "-c:v", "libwebp_anim", "-quality", $"{options.ExactQuality ?? options.Pick(60, 80, 92) - attempt * 6}", "-loop", "0", "-f", "webp"],
