@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CopyCommand, PageHeader } from "../components/Page";
+import { PageHeader } from "../components/Page";
 import { GitHubIcon } from "../components/Icons";
 import ReleaseCard from "../components/ReleaseCard";
 import { isProgram } from "../data/systems";
@@ -33,11 +33,6 @@ export default function Downloads() {
       {withPrograms && withPrograms.length > shown && (
         <button type="button" className="button" onClick={() => setShown((n) => n + PAGE_SIZE)}>{t(shown === 1 ? "dl.older" : "dl.more")}</button>
       )}
-
-      <div className="commands">
-        <CopyCommand label={t("dl.cliWindows")} command={'& "$env:LOCALAPPDATA\\JasperDevs.OddConverter\\current\\oddconvert.exe" photo.heic --to jpg'} />
-        <CopyCommand label={t("dl.cliMac")} command="/Applications/OddConverter.app/Contents/MacOS/OddConverter convert photo.heic --to jpg" />
-      </div>
     </div>
   );
 }

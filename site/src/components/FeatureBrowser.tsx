@@ -28,7 +28,7 @@ export default function FeatureBrowser() {
   useEffect(() => {
     const box = list.current!.getBoundingClientRect();
     const item = list.current!.querySelector("[aria-pressed=true]")!.getBoundingClientRect();
-    list.current!.scrollBy({ left: item.left + item.width / 2 - box.left - box.width / 2, behavior: "smooth" });
+    list.current!.scrollBy({ left: item.left + item.width / 2 - box.left - box.width / 2, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }, [feature]);
 
   const ready = () => {

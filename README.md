@@ -5,7 +5,7 @@
 <p align="center">
   Drop your files and press Convert. Pictures, videos, sound, PDFs, and tables, all on your own computer.
   <br />
-  Free and open source. No uploads, no account, no ads.
+  OddConverter is fast, free, open source, and modern. No uploads, no account, no ads.
 </p>
 
 <p align="center">
@@ -65,28 +65,49 @@ It never changes, deletes, or overwrites a file you had. Dates, rotation, color 
 
 Word, PowerPoint, and e-books are left out, because the results would be bad without the app that made them.
 
-## Command line
+## In the terminal too
 
 <p align="center">
   <img src="site/public/assets/site/commands.webp" alt="A folder and a video are converted in a terminal" width="100%" />
 </p>
 
-Everything the window can do, `oddconverter` can do too. It is in every download, and needs no administrator.
+Everything OddConverter does, a script can do as well. `oddconverter` is in every download, and needs no administrator.
+
+Turn a photo of an iPhone into a JPG:
 
 ```bash
 oddconverter photo.heic --to jpg
-oddconverter *.heic --to jpg
-oddconverter holiday --to webp --size 1920 -o small
-oddconverter clip.mov --fit 10MB
-oddconverter *.jpg -o album.pdf
-oddconverter - --to jpg < photo.heic > photo.jpg
 ```
 
-It works with pipes, gives answers as JSON for scripts, and never overwrites a file unless you say `--yes`. `oddconverter --help` shows the rest. [All commands](docs/COMMANDS.md), and the same [side by side with the window](docs/FEATURES.md).
+Make smaller copies of a whole folder:
+
+```bash
+oddconverter holiday --to webp --size 1920 -o small
+```
+
+Make a video fit into 10 MB:
+
+```bash
+oddconverter clip.mov --fit 10MB
+```
+
+Put pictures into one PDF:
+
+```bash
+oddconverter *.jpg -o album.pdf
+```
+
+Get the answers as JSON, for a script:
+
+```bash
+oddconverter holiday --to jpg --json
+```
+
+It works with pipes, and never overwrites a file unless you say `--yes`. [All commands](docs/COMMANDS.md), and the same [side by side with the window](docs/FEATURES.md).
 
 ## Build from source
 
-You need the [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0) or newer.
+You need the [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0) or newer, and [Rust](https://rustup.rs).
 
 ```bash
 git clone --recurse-submodules --shallow-submodules https://github.com/jasperdevs/odd-converter.git

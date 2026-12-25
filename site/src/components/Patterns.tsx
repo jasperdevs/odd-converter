@@ -164,12 +164,12 @@ const tiles: [string, ReactNode][] = [
 
 /** What each fact is about, in the same order. */
 const factPictures: [string, ReactNode][] = [
+  [FAINT, <><path d="M8 36h26M4 52h22M10 68h24" {...stroke(MIDDLE)} /><Mark x={64} y={52} size={54} fill={SOLID} className="across-less" /></>],
   [SOLID, <g className="heartbeat"><path d="M50 87C22 68 10 53 10 36a21 21 0 0 1 40-9 21 21 0 0 1 40 9c0 17-12 32-40 51z" fill={WHITE} /><Mark x={50} y={47} size={40} fill={SOLID} /></g>],
+  [LIGHT, <><path d="M30 30 10 50l20 20M70 30l20 20-20 20" {...stroke(WHITE, 7)} /><Mark x={50} y={50} size={36} className="half-turn" /></>],
   [FAINT, <><path d="M50 18H20a8 8 0 0 0-8 8v48a8 8 0 0 0 8 8h30z" fill={WHITE} /><path d="M50 18h30a8 8 0 0 1 8 8v48a8 8 0 0 1-8 8H50z" fill={BLACK} /><Mark x={50} y={50} size={42} fill={MIDDLE} className="half-turn" /></>],
   [DARK, <><rect x="10" y="17" width="80" height="54" rx="7" fill={WHITE} /><path d="M50 72v12m-17 0h34" {...stroke(WHITE, 6)} /><Mark x={50} y={44} size={42} fill={SOLID} className="stay-in" /></>],
   [FAINT, <><circle cx="50" cy="36" r="17" fill={SOLID} /><path d="M18 86a32 27 0 0 1 64 0z" fill={SOLID} /><path className="slash" pathLength={1} d="M18 16 82 88" {...stroke(BLACK, 7)} /></>],
-  [SOLID, <>{sheet(FAINT, 36, 50, 1.1)}<g className="across-less">{sheet(WHITE, 62, 56, 1.1)}<Mark x={62} y={58} size={26} fill={SOLID} /></g></>],
-  [LIGHT, <g className="plug-in"><path d="M36 10h28v22H36z" fill={FAINT} /><path d="M43 17h5v7h-5zM52 17h5v7h-5z" fill={LIGHT} /><rect x="26" y="32" width="48" height="58" rx="9" fill={WHITE} /><Mark x={50} y={61} size={34} fill={SOLID} /></g>],
 ];
 
 export const FactPicture = ({ of }: { of: number }) => {

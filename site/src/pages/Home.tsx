@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { discord } from "../components/Layout";
 import { useReleases } from "../hooks/useReleases";
+import Commands from "../components/Commands";
 import Comparison from "../components/Comparison";
 import FeatureBrowser from "../components/FeatureBrowser";
 import FeaturePicture from "../components/FeaturePicture";
@@ -10,11 +11,13 @@ import { DownloadIcon, GitHubIcon, systemIcons } from "../components/Icons";
 import { Name } from "../components/Logo";
 import { BigLogo, FactPicture, OddOneOut, QuestionTiles, Rings, FileLine } from "../components/Patterns";
 import Numbers from "../components/Numbers";
+import Race, { time } from "../components/Race";
 import StickerPile from "../components/StickerPile";
 import Yours from "../components/Yours";
 import { featureText, highlights } from "../data/features";
+import speed from "../data/speed.json";
 import { here, isForThisProcessor, isProgram, systemOf, systems } from "../data/systems";
-import { linked, blog, start, t } from "../i18n";
+import { language, linked, blog, start, t } from "../i18n";
 
 const facts = [1, 2, 3, 4, 5, 6] as const;
 function Help() {
@@ -59,7 +62,7 @@ export default function Home() {
   const list = useRef<HTMLDivElement>(null);
   const choose = (n: number) => {
     list.current!.querySelectorAll("details").forEach((item, i) => { item.open = i === n - 1 && !item.open; });
-    list.current!.children[n - 1].scrollIntoView({ block: "nearest", behavior: "smooth" });
+    list.current!.children[n - 1].scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
 
   return (
@@ -68,7 +71,7 @@ export default function Home() {
         <div className="hero-name"><Name /></div>
         {/* A hyphen that does not break, so "Screenshot-Tool" stays on one line. */}
         <h1>{t("home.tagline").replace(/-/g, "\u2011")}</h1>
-        <p>{t("home.desc")}</p>
+        <p>{t("home.desc")} {t("home.words")}</p>
         <GetButtons href={download} soon={soon} />
         <ul className="systems">
           {systems.map((system) => <li key={system}><Link to="/downloads/">{systemIcons[system]}{system}</Link></li>)}
@@ -106,10 +109,21 @@ export default function Home() {
             <div key={n}>
               <FactPicture of={n} />
               <dt>{t(`fact.${n}.t`)}</dt>
-              <dd>{t(`fact.${n}.d`)}</dd>
+              <dd>{t(`fact.${n}.d`, { time: time(speed.tasks.photos[0].ms) })}</dd>
             </div>
           ))}
         </dl>
+        <div className="races">
+          <Race task="photos" />
+          <Race task="video" />
+        </div>
+        <p className="quiet">{t("race.how", { computer: speed.computer, version: speed.tasks.photos[0].name.split(" ")[1], date: new Date(speed.date).toLocaleDateString(language, { dateStyle: "long", timeZone: "UTC" }) })} <a href="https://github.com/jasperdevs/odd-converter/blob/main/docs-internal/SPEED.md">{t("race.repeat")}</a></p>
+      </section>
+
+      <section className="wrap section">
+        <h2>{t("term.t")}</h2>
+        <p className="lead">{t("term.d")}</p>
+        <Commands />
       </section>
 
       <FileLine />

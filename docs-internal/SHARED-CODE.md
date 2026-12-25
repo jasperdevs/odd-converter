@@ -16,6 +16,7 @@ OddSnap is a shallow submodule in `external/odd-snap`, pinned to a commit of its
 | `WhatsNewWindow` | `src/OddConverter/UI` | OddSnap's has its own addresses in it |
 | `SettingsWindow` | `src/OddConverter/UI` | OddSnap's is full of its own settings. Ours has the same frame, menu, sizes and rows |
 | `DoneMessage` | `src/OddConverter/UI` | OddSnap's toast is made for screenshots |
+| `TitleBar` | `src/OddConverter.Desktop/TitleBar.Desktop.cs` | On a Mac the tools of the main window are in the title bar, on glass. OddSnap has a sidebar there |
 | `Windows.UI.ViewManagement.UISettings` | `src/OddConverter/Shared/UISettings.Windows.cs` | OddSnap's `Theme.Windows.cs` asks Windows for the accent color with it. The real one adds 25 MB, so this makes the one call itself |
 | The website | `site/` | Started as OddSnap's: same layout, font and parts, other color, movement, demo, texts and pictures |
 

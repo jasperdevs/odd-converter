@@ -50,9 +50,9 @@ export default function Layout() {
             <NavLink to="/downloads/">{t("nav.downloads")}</NavLink>
             <NavLink to="/donate/">{t("nav.donate")}</NavLink>
             <a href={discord} className="discord" target="_blank" rel="noopener noreferrer" aria-label="Discord" title="Discord"><DiscordIcon /></a>
-            <a href={repo} target="_blank" rel="noopener noreferrer" aria-label={stars > 0 ? `${t("nav.stars")}: ${stars.toLocaleString(language)}` : "GitHub"}>
+            <a href={repo} target="_blank" rel="noopener noreferrer" aria-label={stars > 0 ? `GitHub, ${t("nav.stars")}: ${stars.toLocaleString(language)}` : "GitHub"} title="GitHub">
               <GitHubIcon />
-              <span>{stars > 0 ? stars.toLocaleString(language) : "GitHub"}</span>
+              {stars > 0 && <span>{stars.toLocaleString(language)}</span>}
             </a>
           </nav>
         </div>

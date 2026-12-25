@@ -1,7 +1,7 @@
 {
   "apps": ["OddConverter", "File Converter", "HandBrake", "VERT", "Permute", "CloudConvert"],
   "rows": [
-    ["c.price", [null, "fact.1.t"], [null, "fact.1.t"], [null, "fact.1.t"], [null, "fact.1.t"], [null, "$14.99"], [null, "c.tenDay"]],
+    ["c.price", [null, "fact.2.t"], [null, "fact.2.t"], [null, "fact.2.t"], [null, "fact.2.t"], [null, "$14.99"], [null, "c.tenDay"]],
     ["c.systems", [null, "Windows, Mac, Linux"], [null, "Windows"], [null, "Windows, Mac, Linux"], [null, "c.browser"], [null, "Mac"], [null, "c.browser"]],
     ["c.size", [null, "26 MB"], [null, "61 MB"], [null, "27 MB"], [null, "c.nothing"], [null, "52 MB"], [null, "c.nothing"]],
     ["c.stays", ["yes"], [null, "c.unknown"], [null, "c.unknown"], ["partly", "c.someVideos"], [null, "c.unknown"], ["no", "c.uploads"]],

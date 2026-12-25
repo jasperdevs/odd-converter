@@ -2,7 +2,7 @@ import FeaturePicture from "./FeaturePicture";
 import { featureText, features } from "../data/features";
 import { language, t, type Key } from "../i18n";
 
-// Counted with "oddconvert --formats".
+// Counted with "oddconverter formats --json".
 const amounts: [number, Key][] = [[56, "yours.reads"], [32, "yours.makes"], [0, "yours.limit"], [0, "yours.uploads"]];
 
 /** What it converts. */
