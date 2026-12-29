@@ -3,7 +3,7 @@
 Opens the pages in a browser that nobody sees, 1280, 390 and 320 wide, and says
 - which heading or big number isn't Oddface 400 without letter spacing, and which language should not have it
 - which heading is wider than its column
-- what is in the menu besides Downloads, Donate, Discord, GitHub, or is missing there
+- what is in the menu besides Downloads, Donate, GitHub, or is missing there
 - whether all-three.webp is there, in 1600 x 827 (or 2400 x 1240 for sharp screens), on the app's color
 - which part of a page and which picture has the color of another app
 - in which picture a Mac window has a colored sidebar or toolbar (it looks beside the three buttons of the window)
@@ -69,7 +69,7 @@ LOOK = r"""(plain) => {
 
 MENU = r"""() => [...document.querySelectorAll('header nav a, header nav button')].filter(e => e.checkVisibility() && e.getBoundingClientRect().width > 2).map(e => {
   const to = e.href || '';
-  return /\/downloads\/?$/.test(to) ? 'Downloads' : /\/donate\/?$/.test(to) ? 'Donate' : to === 'https://discord.gg/SbqR2C2wBC' ? 'Discord' : /^https:\/\/github\.com\/jasperdevs\/[\w-]+\/?$/.test(to) ? 'GitHub' : `"${(e.getAttribute('aria-label') || e.innerText).trim()}"`;
+  return /\/downloads\/?$/.test(to) ? 'Downloads' : /\/donate\/?$/.test(to) ? 'Donate' : /^https:\/\/github\.com\/jasperdevs\/[\w-]+\/?$/.test(to) ? 'GitHub' : `"${(e.getAttribute('aria-label') || e.innerText).trim()}"`;
 })"""
 
 PICTURES = """() => [...document.querySelectorAll('img, source, video')].flatMap(e => [e.currentSrc, e.src, e.poster, ...(e.srcset || '').split(',').map(s => s.trim().split(' ')[0])])
@@ -181,7 +181,7 @@ class Check:
         if not self.app: sys.exit("Which app is this? Add <html data-app=\"OddZip\">, see design/color.md.")
         if self.app != "OddSnap" and app[0] != self.app: self.fault(f'<html data-app="{self.app}"> is missing, so the page has no color of its own')
         for width, menu in menus.items():
-            if menu != ["Downloads", "Donate", "Discord", "GitHub"]: self.fault(f"the menu at {width} is {', '.join(menu) or 'empty'}. It has to be Downloads, Donate, Discord, GitHub")
+            if menu != ["Downloads", "Donate", "GitHub"]: self.fault(f"the menu at {width} is {', '.join(menu) or 'empty'}. It has to be Downloads, Donate, GitHub")
         names = list(dict.fromkeys([""] + [l[len(home):] for l in links if l.startswith(home) and not re.search(r"\.\w+$", l)]))
         other = [n for n in names if re.match(r"^[a-z]{2}(-[a-z]+)?/", n)]
         # Every page in English, and the first one in every other language.

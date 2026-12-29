@@ -213,7 +213,6 @@ public sealed partial class SettingsWindow : Window
 
         page.Children.Add(WindowParts.Heading("Links"));
         page.Children.Add(Parts.Opens('\uE943', "GitHub", "The source code. Report a bug here.", () => Opener.Page(Links.Code)));
-        page.Children.Add(Parts.Opens('\uE8F2', "Discord", "Ask a question or talk to others.", () => Opener.Page(Links.Discord)));
         page.Children.Add(Parts.Opens('\uE774', "Website", null, () => Opener.Page(Links.Website)));
         page.Children.Add(Parts.Opens('\uE72E', "Privacy", "Nothing you convert leaves your computer.", () => Opener.Page(Links.Privacy)));
         page.Children.Add(Parts.Opens('\uE8F1', "Licenses", null, () => Opener.Page(Links.Notices)));

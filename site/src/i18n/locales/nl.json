@@ -97,7 +97,7 @@
   "q.11.q": "Hoe werk ik OddConverter bij?",
   "q.11.a": "Het haalt zelf updates op en installeert ze wanneer je het sluit. Dat kun je uitzetten in de instellingen.",
   "q.12.q": "Waar krijg ik hulp?",
-  "q.12.a": "In de [Discord]. Het is één server voor alle apps van de familie. Werkt er iets niet, open dan een issue op GitHub.",
+  "q.12.a": "Open een [issue op GitHub] als je een vraag hebt of als er iets niet werkt.",
   "s.label": "Functies",
   "s.play": "Afspelen",
   "s.pause": "Pauzeren",

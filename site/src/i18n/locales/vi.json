@@ -97,7 +97,7 @@
   "q.11.q": "Cập nhật OddConverter thế nào?",
   "q.11.a": "Nó tự tải bản cập nhật và cài khi bạn đóng ứng dụng. Bạn có thể tắt trong cài đặt.",
   "q.12.q": "Tôi nhận hỗ trợ ở đâu?",
-  "q.12.a": "Trên [Discord]. Đó là một máy chủ chung cho mọi ứng dụng cùng họ. Nếu có gì không hoạt động, hãy mở issue trên GitHub.",
+  "q.12.a": "Hãy mở [issue trên GitHub] nếu bạn có câu hỏi hoặc có gì không hoạt động.",
   "s.label": "Tính năng",
   "s.play": "Phát",
   "s.pause": "Tạm dừng",

@@ -97,7 +97,7 @@
   "q.11.q": "Wie aktualisiere ich OddConverter?",
   "q.11.a": "Es holt sich Updates selbst und installiert sie, wenn du es schließt. Das kannst du in den Einstellungen ausschalten.",
   "q.12.q": "Wo bekomme ich Hilfe?",
-  "q.12.a": "Im [Discord]. Es ist ein Server für alle Apps der Familie. Wenn etwas nicht funktioniert, eröffne ein Issue auf GitHub.",
+  "q.12.a": "Eröffne ein [Issue auf GitHub], wenn du eine Frage hast oder etwas nicht funktioniert.",
   "s.label": "Funktionen",
   "s.play": "Abspielen",
   "s.pause": "Pause",

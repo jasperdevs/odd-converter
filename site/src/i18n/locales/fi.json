@@ -97,7 +97,7 @@
   "q.11.q": "Miten päivitän OddConverterin?",
   "q.11.a": "Se hakee päivitykset itse ja asentaa ne, kun suljet sen. Voit poistaa tämän käytöstä asetuksissa.",
   "q.12.q": "Mistä saan apua?",
-  "q.12.a": "[Discord]-palvelimelta. Se on yhteinen kaikille perheen sovelluksille. Jos jokin ei toimi, avaa GitHubiin issue.",
+  "q.12.a": "Avaa [issue GitHubiin], jos sinulla on kysyttävää tai jokin ei toimi.",
   "s.label": "Ominaisuudet",
   "s.play": "Toista",
   "s.pause": "Keskeytä",

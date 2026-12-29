@@ -97,7 +97,7 @@
   "q.11.q": "¿Cómo actualizo OddConverter?",
   "q.11.a": "Recibe las actualizaciones solo y las instala cuando lo cierras. Puedes desactivarlo en la configuración.",
   "q.12.q": "¿Dónde consigo ayuda?",
-  "q.12.a": "En el [Discord]. Es un solo servidor para todas las apps de la familia. Si algo no funciona, abre una incidencia en GitHub.",
+  "q.12.a": "Abre una [incidencia en GitHub] si tienes una pregunta o algo no funciona.",
   "s.label": "Funciones",
   "s.play": "Reproducir",
   "s.pause": "Pausar",

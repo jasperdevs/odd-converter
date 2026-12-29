@@ -131,7 +131,7 @@ All three come from the same code. [ARCHITECTURE.md](ARCHITECTURE.md) explains h
 
 ## Contributing
 
-Ask in the [Discord](https://discord.gg/SbqR2C2wBC). It is one server for all apps of the family. Pull requests are welcome. For a larger change, open an issue first. Donations help keep OddConverter free.
+Ask or report a problem in the [issues](https://github.com/jasperdevs/odd-converter/issues). Pull requests are welcome. For a larger change, open an issue first. Donations help keep OddConverter free.
 
 <p>
   <a href="https://github.com/jasperdevs/odd-converter/issues/new/choose"><img src="assets/readme/report.svg" alt="Report a problem" height="48" /></a>

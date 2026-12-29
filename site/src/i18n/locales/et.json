@@ -97,7 +97,7 @@
   "q.11.q": "Kuidas ma OddConverterit uuendan?",
   "q.11.a": "See hangib uuendused ise ja installib need, kui selle sulged. Saad selle seadetes välja lülitada.",
   "q.12.q": "Kust ma abi saan?",
-  "q.12.a": "Meie serverist [Discord]. See on üks server kõigile pere rakendustele. Kui midagi ei tööta, ava GitHubis issue.",
+  "q.12.a": "Ava [GitHubis issue], kui sul on küsimus või midagi ei tööta.",
   "s.label": "Funktsioonid",
   "s.play": "Esita",
   "s.pause": "Peata",

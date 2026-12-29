@@ -97,7 +97,7 @@
   "q.11.q": "OddConverter'ı nasıl güncellerim?",
   "q.11.a": "Güncellemeleri kendisi alır ve kapattığında kurar. Bunu ayarlardan kapatabilirsin.",
   "q.12.q": "Nereden yardım alırım?",
-  "q.12.a": "[Discord] sunucusundan. Ailenin tüm uygulamaları için tek bir sunucu var. Bir şey çalışmıyorsa GitHub'da bir issue aç.",
+  "q.12.a": "Bir soru sormak istersen ya da bir şey çalışmıyorsa [GitHub'da bir issue] aç.",
   "s.label": "Özellikler",
   "s.play": "Oynat",
   "s.pause": "Duraklat",

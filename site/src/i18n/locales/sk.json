@@ -97,7 +97,7 @@
   "q.11.q": "Ako OddConverter aktualizujem?",
   "q.11.a": "Aktualizácie si sťahuje sám a nainštaluje ich, keď ho zavrieš. V nastaveniach sa to dá vypnúť.",
   "q.12.q": "Kde nájdem pomoc?",
-  "q.12.a": "Na [Discord]. Je to jeden server pre všetky aplikácie z rodiny. Ak niečo nefunguje, založ issue na GitHube.",
+  "q.12.a": "Založ [issue na GitHube], ak máš otázku alebo niečo nefunguje.",
   "s.label": "Funkcie",
   "s.play": "Prehrať",
   "s.pause": "Pozastaviť",

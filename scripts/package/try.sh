@@ -76,7 +76,7 @@ check "reads and writes pipes" terminal 'cat picture.png | oddconverter - --to j
 check "answers in JSON" terminal 'oddconverter picture.png --to bmp --json | python3 -c "import json, sys; assert json.loads(sys.stdin.readline())[\"state\"] == \"converted\""'
 check "a pipe that closes is no problem" terminal 'oddconverter formats | head -1'
 check "knows settings" terminal 'oddconverter settings remove-location on && test "$(oddconverter settings remove-location)" = on && oddconverter settings remove-location off'
-check "says where help is" terminal 'oddconverter about | grep -q discord.gg'
+check "says where help is" terminal 'oddconverter about | grep -q issues/new'
 for shell in bash zsh fish; do check "completions for $shell" terminal "oddconverter completions $shell | grep -q remove-location"; done
 # Ctrl+C, as a terminal sends it. What a shell starts beside it doesn't hear that, so Python starts it.
 "$(find "$data/parts" -name ffmpeg -type f)" -v error -f lavfi -i testsrc2=s=1920x1080:r=30:d=60 -c:v mpeg4 -q:v 3 "$work/long.avi" < /dev/null

@@ -97,7 +97,7 @@
   "q.11.q": "Kako da ažuriram OddConverter?",
   "q.11.a": "Sam preuzima ažuriranja i instalira ih kad ga zatvoriš. To možeš da isključiš u podešavanjima.",
   "q.12.q": "Gde mogu da dobijem pomoć?",
-  "q.12.a": "Na [Discord] serveru. To je jedan server za sve aplikacije iz porodice. Ako nešto ne radi, otvori prijavu (issue) na GitHubu.",
+  "q.12.a": "Otvori [prijavu (issue) na GitHubu] ako imaš pitanje ili nešto ne radi.",
   "s.label": "Funkcije",
   "s.play": "Pusti",
   "s.pause": "Pauziraj",

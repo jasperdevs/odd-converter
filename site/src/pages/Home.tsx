@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { discord } from "../components/Layout";
+import { repo } from "../components/Layout";
 import { useReleases } from "../hooks/useReleases";
 import Commands from "../components/Commands";
 import Comparison from "../components/Comparison";
@@ -22,7 +22,7 @@ import { language, linked, blog, start, t } from "../i18n";
 const facts = [1, 2, 3, 4, 5, 6] as const;
 function Help() {
   const [before, link, after] = linked("q.12.a");
-  return <>{before}<a href={discord} target="_blank" rel="noopener noreferrer">{link}</a>{after}</>;
+  return <>{before}<a href={`${repo}/issues`} target="_blank" rel="noopener noreferrer">{link}</a>{after}</>;
 }
 
 const questions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;

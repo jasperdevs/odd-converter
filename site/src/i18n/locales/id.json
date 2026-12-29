@@ -97,7 +97,7 @@
   "q.11.q": "Bagaimana cara memperbarui OddConverter?",
   "q.11.a": "Pembaruan diambil sendiri dan dipasang saat kamu menutupnya. Bisa dimatikan di pengaturan.",
   "q.12.q": "Di mana aku bisa minta bantuan?",
-  "q.12.a": "Di [Discord]. Satu server untuk semua aplikasi sekeluarga. Jika ada yang tidak berfungsi, buka issue di GitHub.",
+  "q.12.a": "Buka [issue di GitHub] jika ada pertanyaan atau ada yang tidak berfungsi.",
   "s.label": "Fitur",
   "s.play": "Putar",
   "s.pause": "Jeda",

@@ -112,7 +112,7 @@ internal static partial class Commands
     {
         foreach (var (name, value) in new[]
                  {
-                     ("version", Version), ("website", Links.Website), ("code", Links.Code), ("report", Links.Report), ("discord", Links.Discord), ("donate", Links.Donate),
+                     ("version", Version), ("website", Links.Website), ("code", Links.Code), ("report", Links.Report), ("donate", Links.Donate),
                      ("privacy", Links.Privacy), ("licenses", Links.Notices), ("settings", AppPaths.SettingsFile), ("logs", Log.Folder),
                  })
             run.Result(new(name, value), Plain.NameAndValue, one => $"{one.Name,-9} {one.Value}");

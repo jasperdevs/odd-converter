@@ -97,7 +97,7 @@
   "q.11.q": "Com actualitzo OddConverter?",
   "q.11.a": "Rep les actualitzacions tot sol i les instal·la quan el tanques. Ho pots desactivar a la configuració.",
   "q.12.q": "On puc trobar ajuda?",
-  "q.12.a": "Al [Discord]. És un sol servidor per a totes les aplicacions de la família. Si alguna cosa no funciona, obre una incidència a GitHub.",
+  "q.12.a": "Obre una [incidència a GitHub] si tens una pregunta o alguna cosa no funciona.",
   "s.label": "Funcions",
   "s.play": "Reprodueix",
   "s.pause": "Pausa",

@@ -86,7 +86,7 @@ Check 'answers in JSON' ((oddconverter picture.png --to bmp --json | ConvertFrom
 oddconverter settings remove-location on
 Check 'knows settings' ((oddconverter settings remove-location) -eq 'on')
 oddconverter settings remove-location off
-Check 'says where help is' ([bool]((oddconverter about) -match 'discord.gg'))
+Check 'says where help is' ([bool]((oddconverter about) -match 'issues/new'))
 Check 'has completions' ([bool]((oddconverter completions powershell) -match 'remove-location'))
 Check 'knows that it is in the terminal' ((oddconverter settings terminal) -eq 'on')
 oddconverter settings terminal off

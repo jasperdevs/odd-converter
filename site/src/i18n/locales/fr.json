@@ -97,7 +97,7 @@
   "q.11.q": "Comment mettre à jour OddConverter ?",
   "q.11.a": "Il récupère les mises à jour tout seul et les installe quand vous le fermez. Vous pouvez désactiver ça dans les paramètres.",
   "q.12.q": "Où trouver de l'aide ?",
-  "q.12.a": "Sur le [Discord]. C'est un seul serveur pour toutes les applications de la famille. Si quelque chose ne marche pas, ouvrez un ticket sur GitHub.",
+  "q.12.a": "Ouvrez un [ticket sur GitHub] si vous avez une question ou si quelque chose ne marche pas.",
   "s.label": "Fonctionnalités",
   "s.play": "Lecture",
   "s.pause": "Pause",

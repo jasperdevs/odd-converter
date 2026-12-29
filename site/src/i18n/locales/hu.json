@@ -97,7 +97,7 @@
   "q.11.q": "Hogyan frissíthetem az OddConvertert?",
   "q.11.a": "Magától letölti a frissítéseket, és bezáráskor telepíti őket. Ezt a beállításokban kikapcsolhatod.",
   "q.12.q": "Hol kaphatok segítséget?",
-  "q.12.a": "A [Discord] szerveren. Egy szerver van a család minden alkalmazásához. Ha valami nem működik, nyiss egy issue-t a GitHubon.",
+  "q.12.a": "Nyiss egy [issue-t a GitHubon], ha kérdésed van, vagy valami nem működik.",
   "s.label": "Funkciók",
   "s.play": "Lejátszás",
   "s.pause": "Szünet",

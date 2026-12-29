@@ -97,7 +97,7 @@
   "q.11.q": "Kā atjaunināt OddConverter?",
   "q.11.a": "Tas pats saņem atjauninājumus un instalē tos, kad to aizver. To var izslēgt iestatījumos.",
   "q.12.q": "Kur saņemt palīdzību?",
-  "q.12.a": "Serverī [Discord]. Tas ir viens serveris visām saimes lietotnēm. Ja kaut kas nedarbojas, izveido pieteikumu (issue) vietnē GitHub.",
+  "q.12.a": "Izveido [pieteikumu (issue) vietnē GitHub], ja tev ir jautājums vai kaut kas nedarbojas.",
   "s.label": "Funkcijas",
   "s.play": "Atskaņot",
   "s.pause": "Pauze",

@@ -97,7 +97,7 @@
   "q.11.q": "Cum actualizez OddConverter?",
   "q.11.a": "Primește singur actualizările și le instalează când îl închizi. Poți dezactiva asta din setări.",
   "q.12.q": "Unde primesc ajutor?",
-  "q.12.a": "Pe [Discord]. Este un singur server pentru toate aplicațiile din familie. Dacă ceva nu merge, deschide un issue pe GitHub.",
+  "q.12.a": "Deschide un [issue pe GitHub] dacă ai o întrebare sau ceva nu merge.",
   "s.label": "Funcții",
   "s.play": "Redă",
   "s.pause": "Pauză",
